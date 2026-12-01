@@ -811,6 +811,104 @@ async function runSnapshotTests() {
   dom.window.close();
 }
 
+// ── Capacity Check (pre-generation calculator) ────────────────────────────────
+// Boots the app WITHOUT generating — the panel is a Setup-tab calculator.
+async function bootSetupOnly() {
+  const dom = new JSDOM(html, {
+    runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true,
+    url: 'file://' + htmlPath.replace(/\\/g, '/'),
+    beforeParse(win) {
+      win.alert = function() {}; win.confirm = function() { return true; };
+      win.prompt = function() { return ''; }; win.scrollTo = function() {};
+      win.console = { log: function(){}, warn: function(){}, error: function(){} };
+    }
+  });
+  await new Promise(function(resolve) {
+    const d = dom.window.document;
+    if (d.readyState !== 'loading') setTimeout(resolve, 80);
+    else d.addEventListener('DOMContentLoaded', function() { setTimeout(resolve, 80); });
+  });
+  await tick(250); // let the debounced capacity render fire
+  return dom;
+}
+
+function teamsOf(n) { const a = []; for (let i = 0; i < n; i++) a.push('T' + (i + 1)); return a; }
+
+async function runCapacityTests() {
+  section('CAPACITY 1 — Court-size default by age');
+  const dom = await bootSetupOnly();
+  const { window } = dom;
+  const fn = window._testExports;
+  check('U12 MIXED → half court', fn.capDefaultCourtSize('U12 MIXED') === 'half');
+  check('U14 BOYS → half court',  fn.capDefaultCourtSize('U14 BOYS') === 'half');
+  check('U16 GIRLS → full court', fn.capDefaultCourtSize('U16 GIRLS') === 'full');
+  check('U18 BOYS → full court',  fn.capDefaultCourtSize('U18 BOYS') === 'full');
+  check('No age in name → full court', fn.capDefaultCourtSize('Open Men') === 'full');
+
+  section('CAPACITY 2 — March scenario: 2 split halls, Calella afternoons only');
+  // U12/U14 play on half courts; U16/U18 need the whole hall.
+  const marchDivs = [
+    ['U12 MIXED', 5, 'half'], ['U14 GIRLS', 5, 'half'], ['U14 BOYS', 8, 'half'],
+    ['U16 GIRLS', 5, 'full'], ['U16 BOYS', 8, 'full'], ['U18 BOYS', 5, 'full']
+  ].map(function(x) { return { name: x[0], teams: teamsOf(x[1]), size: x[2] }; });
+  const calellaMornings = [0, 1, 2].map(function(d) {
+    return { venue: 'Calella', day: d, beforeTime: '14:30', afterTime: '' };
+  });
+  const base = {
+    divisions: marchDivs,
+    sites: [{ name: 'Calella', numCourts: 2, splitHall: true }, { name: 'Sant Pol', numCourts: 2, splitHall: true }],
+    dayHours: [{ start: '09:00', end: '19:00' }, { start: '09:00', end: '19:00' }, { start: '09:00', end: '19:00' }],
+    lunchS: '13:30', lunchE: '14:30', blackouts: calellaMornings, maxGPD: 2
+  };
+  const m = fn.capacityModel(base);
+  const byName = {}; m.divs.forEach(function(d) { byName[d.name] = d; });
+  check('5-team league: 10 group games + 1 Final', byName['U12 MIXED'].rr === 10 && byName['U12 MIXED'].po === 1,
+    byName['U12 MIXED'].rr + '+' + byName['U12 MIXED'].po);
+  check('8 teams: 2 groups of 4 → 12 group + 6 playoff', byName['U16 BOYS'].rr === 12 && byName['U16 BOYS'].po === 6,
+    byName['U16 BOYS'].rr + '+' + byName['U16 BOYS'].po);
+  check('Per day: Sant Pol 7 + Calella 4 = 11 court slots',
+    m.days.every(function(d) { return d.S === 11 && d.R === 0; }), m.days.map(function(d) { return d.S; }).join('/'));
+  check('Total available = 33', m.checks.all.avail === 33, m.checks.all.avail);
+  check('League check (Days 1–2): need 48, have 22', m.checks.league.need === 48 && m.checks.league.avail === 22,
+    m.checks.league.need + ' vs ' + m.checks.league.avail);
+  check('Whole tournament: need 60, have 33', m.checks.all.need === 60, m.checks.all.need);
+  check('Status = short', m.status === 'short', m.status);
+
+  section('CAPACITY 3 — 20:30 slot on Days 1–2 adds 4 court slots');
+  const late = Object.assign({}, base, { dayHours: [
+    { start: '09:00', end: '20:30' }, { start: '09:00', end: '20:30' }, { start: '09:00', end: '19:00' }] });
+  const m2 = fn.capacityModel(late);
+  check('Total available = 37', m2.checks.all.avail === 37, m2.checks.all.avail);
+
+  section('CAPACITY 4 — Without split halls every court is a full court');
+  const noSplit = Object.assign({}, base, { sites: [{ name: 'Calella', numCourts: 2 }, { name: 'Sant Pol', numCourts: 2 }] });
+  const m3 = fn.capacityModel(noSplit);
+  check('Total available = 66 ordinary court slots', m3.checks.all.avail === 66 && m3.days[0].R === 22, m3.checks.all.avail);
+  check('Need = 80 games, one court each', m3.checks.all.need === 80, m3.checks.all.need);
+
+  section('CAPACITY 5 — Small tournament fits; packing prefers split halls for half-court games');
+  const small = Object.assign({}, base, { divisions: [
+    { name: 'U12 MIXED', teams: teamsOf(4), size: 'half' }, { name: 'U18 BOYS', teams: teamsOf(4), size: 'full' }] });
+  const m4 = fn.capacityModel(small);
+  // 4-team league = 6 + Final. Half: 7 × ½ = 3.5. Full: 7. Need 10.5 of 33.
+  check('Need = 10.5 court slots', m4.checks.all.need === 10.5, m4.checks.all.need);
+  check('Status = ok', m4.status === 'ok', m4.status);
+
+  section('CAPACITY 6 — maxGPD warning when a group needs more games than days allow');
+  const tooMany = Object.assign({}, base, { maxGPD: 1, divisions: [{ name: 'U18 BOYS', teams: teamsOf(5), size: 'full' }] });
+  const m5 = fn.capacityModel(tooMany);
+  check('Warns: 4 group games, 1/day over 2 days', m5.warnings.length === 1 && m5.status !== 'ok', m5.warnings.join(' | '));
+
+  section('CAPACITY 7 — Panel renders on the Setup tab and snapshot carries court sizes');
+  const out = window.document.getElementById('capacityOut');
+  check('Capacity panel rendered', out && /Checks/.test(out.textContent) && out.querySelectorAll('.cap-teams').length > 0,
+    out ? out.querySelectorAll('.cap-teams').length + ' division rows' : 'missing');
+  const snap = fn.buildSnapshot();
+  check('Snapshot has capacityCourtSize', snap && typeof snap.capacityCourtSize === 'object');
+
+  dom.window.close();
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 (async function main() {
   console.log('=======================================================');
@@ -821,6 +919,7 @@ async function runSnapshotTests() {
   try { await runIntegrationTests(); } catch (e) { console.error('Integration tests crashed:', e.message, e.stack); failed++; }
   try { await runShuttleTests(); } catch (e) { console.error('Shuttle tests crashed:', e.message, e.stack); failed++; }
   try { await runSnapshotTests(); } catch (e) { console.error('Snapshot tests crashed:', e.message, e.stack); failed++; }
+  try { await runCapacityTests(); } catch (e) { console.error('Capacity tests crashed:', e.message, e.stack); failed++; }
 
   console.log('\n═══════════════════════════════════════════════════════');
   console.log(' Results: ' + passed + ' passed, ' + failed + ' failed');
