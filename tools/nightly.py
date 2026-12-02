@@ -52,6 +52,11 @@ def _workers():
     return max(1, min(8, os.cpu_count() or 4))
 
 
+def solver_seed(seed):
+    """CP-SAT takes a 32-bit seed; any run seed is folded into that range."""
+    return int(seed) % 2147483647
+
+
 # ── The pass/fail rule ───────────────────────────────────────────────────────
 
 def _without_playoffs(sched, divs):
@@ -154,7 +159,7 @@ def solve_and_judge(label, config, seed, minutes, must_solve):
     import scheduler
     t0 = time.time()
     try:
-        result = scheduler.solve_schedule(dict(config, solverSettings={'randomSeed': seed, 'numWorkers': _workers()}),
+        result = scheduler.solve_schedule(dict(config, solverSettings={'randomSeed': solver_seed(seed), 'numWorkers': _workers()}),
                                           time_limit=int(minutes * 60))
         row = judge(config, result)
     except Exception:

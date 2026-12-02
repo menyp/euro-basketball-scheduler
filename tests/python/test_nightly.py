@@ -90,6 +90,16 @@ def test_random_setups_are_valid_and_repeatable(index):
     assert len(cfg['setupFields']['dayHours']) == int(cfg['setupFields']['nDays'])
 
 
+@pytest.mark.parametrize('seed', [1, 2147483646, 46939606107])
+def test_any_run_seed_fits_the_solver(seed):
+    from scheduler import _configure_solver
+    from ortools.sat.python import cp_model
+    solver = cp_model.CpSolver()
+    ctx = {'solver_settings': {'random_seed': nightly.solver_seed(seed), 'num_workers': 1}}
+    _configure_solver(solver, ctx, 1)          # a seed out of range raises here
+    assert 0 <= solver.parameters.random_seed < 2 ** 31
+
+
 def test_random_setups_differ_by_seed():
     assert nightly.random_setup(1, 0) != nightly.random_setup(2, 0)
 

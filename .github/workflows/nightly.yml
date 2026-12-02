@@ -98,7 +98,7 @@ jobs:
       - name: Solve random setups and check with the referee
         # The seed is printed in the summary; rerun one setup with
         # python tools/nightly.py random --seed <seed> --only <n>
-        run: python tools/nightly.py random --seed ${{ github.run_id }} --count ${{ github.event_name == 'pull_request' && 4 || 10 }} --minutes-per-phase 1
+        run: python tools/nightly.py random --seed ${{ github.run_number }} --count ${{ github.event_name == 'pull_request' && 4 || 10 }} --minutes-per-phase 1
       - name: Keep the failing setups
         if: failure()
         uses: actions/upload-artifact@v4
