@@ -75,10 +75,8 @@ BUGS = [
        "    required = ctx.get('required_training_games') or []\n    if not required:\n        return []\n"
        "    raise RuntimeError('planted bug')\n")], ['python']),
     ('P4', 'Blank-day rotation skips its rest and venue-change checks', 'scheduler.py',
-     [('                        if rule_rest and same_v and gap < 180:\n                            ok = False\n'
-       '                            break\n                        if rule_venue_rest and not same_v and gap < 270:\n'
-       '                            ok = False\n                            break\n',
-       '                        pass\n')], ['python']),
+     [('                if not _keeps_rest(t1_load + t2_load, s_min, slot_venue, ctx):\n                    continue\n',
+       '')], ['python']),
     ('P5', 'Server time helper is one minute off', 'scheduler.py',
      [('    return int(parts[0]) * 60 + int(parts[1] if len(parts) > 1 else 0)',
        '    return int(parts[0]) * 60 + int(parts[1] if len(parts) > 1 else 0) + 1')], ['python']),
@@ -122,7 +120,34 @@ BUGS = [
     ('S7', 'Generate route hides solver errors', 'app.py',
      [('            return jsonify(result), 422', '            return jsonify(result), 200')], ['python']),
     ('S8', 'No-blank-day warnings are dropped', 'scheduler.py',
-     [("    sched['noBlankDayWarnings'] = remaining", "    sched['noBlankDayWarnings'] = None")], ['python']),
+     [("    sched['noBlankDayWarnings'] = unplaced + remaining", "    sched['noBlankDayWarnings'] = None")], ['python']),
+
+    # ── The steps after the solve obey the rules (story 3.7) ──
+    ('T1', 'Training game with an open opponent ignores venue rules', 'scheduler.py',
+     [("        team_courts = (all_courts if allowed is None else set(allowed)) - team_blocked_courts.get((div, team), set())",
+       "        team_courts = all_courts")], ['python']),
+    ('T2', 'Training game with an open opponent ignores the late arrival', 'scheduler.py',
+     [("        arrival = team_arrival_min.get((div, team, day), -1)", "        arrival = -1")], ['python']),
+    ('T3', 'Steps after the solve ignore playoff games a team may play', 'scheduler.py',
+     [("                for t in members.get((div, m.group(1)), []):", "                for t in []:")], ['python']),
+    ('T4', 'Requested training games are invisible to the later steps', 'scheduler.py',
+     [("        sched['trainingGames'] = list(required_games)\n", "")], ['python']),
+    ('T5', 'Requested training game may go where a team of its group is barred', 'scheduler.py',
+     [("pick = _pick(eff_allowed, True) or _pick(eff_allowed, False)",
+       "pick = _pick(eff_allowed, True) or _pick(div_allowed, True) or _pick(eff_allowed, False)")], ['python']),
+    ('T6', 'Requested training game ignores late arrivals in its group', 'scheduler.py',
+     [("        latest_arrival = max([team_arrival_min.get((div_name, tm, day), -1) for tm in group_teams] or [-1])",
+       "        latest_arrival = -1")], ['python']),
+    ('T7', 'Blank-day rotation ignores the games limit of a playoff day', 'scheduler.py',
+     [("            day_limit = max(max_gpd - 1, 1)", "            day_limit = max_gpd"),
+      ("        if _most_games(t1_load) >= max_gpd or _most_games(t2_load) >= max_gpd:\n            return None\n", "")],
+     ['python']),
+    ('T8', 'Blank-day rotation uses the slots kept for playoffs', 'scheduler.py',
+     [("            if s_idx not in window:\n", "            if False:\n")], ['python']),
+    ('T9', 'Blank-day rotation moves a group game after the playoffs began', 'scheduler.py',
+     [("            if first_po is not None and (dest_day, s_min) >= first_po:\n", "            if False:\n")], ['python']),
+    ('T10', "Blank-day rotation takes away a team's only main-venue group game", 'scheduler.py',
+     [("                if must_stay_main and c_idx not in main_courts:\n", "                if False:\n")], ['python']),
 
     # ── The solver model (caught by the fingerprint, story 2.6) ──
     ('E1', 'Phase 1: same-venue rest shortened to 120 minutes', 'scheduler.py',
@@ -141,6 +166,8 @@ BUGS = [
     ('R2', 'Referee stops checking court double-booking', 'referee.py',
      [("            if b['start'] - a['start'] < SLOT_MINUTES:\n                _break(breaks, 'court_double_booked'",
        "            if False:\n                _break(breaks, 'court_double_booked'")], ['python']),
+    ('R3', 'Referee stops checking the main-venue group game', 'referee.py',
+     [('    _check_main_venue(setup, games, breaks)\n', '')], ['python']),
 ]
 
 
