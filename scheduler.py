@@ -642,6 +642,7 @@ def _build_context(config):
         'max_gpd': max_gpd,
         'rule_rest': rule_rest, 'rule_venue_rest': rule_venue_rest,
         'rule_no_blank_day': rule_no_blank_day,
+        'cpsat_random_seed': config.get('cpsat_random_seed'),  # SPIKE
         'main_venue_final': main_venue_final, 'main_venue_3rd': main_venue_3rd,
         'main_venue_sf': main_venue_sf,
         'main_venue_final_mode': main_venue_final_mode,
@@ -987,8 +988,15 @@ def _solve_phase1(ctx, forbidden_cells, time_limit, hints=None):
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = time_limit
-    # Lever A: scale workers to available cores (CP-SAT scales near-linearly).
-    solver.parameters.num_workers = min(16, os.cpu_count() or 8)
+    # SPIKE: when cpsat_random_seed is set, use single-thread + fixed seed
+    # for full determinism per seed. Otherwise default multi-thread behavior.
+    cpsat_seed = ctx.get('cpsat_random_seed')
+    if cpsat_seed is not None:
+        solver.parameters.num_workers = 1
+        solver.parameters.random_seed = int(cpsat_seed)
+    else:
+        # Lever A: scale workers to available cores (CP-SAT scales near-linearly).
+        solver.parameters.num_workers = min(16, os.cpu_count() or 8)
     status = solver.solve(model)
     _progress(f"Phase 1 status: {ctx['status_names'].get(status, status)}")
 
@@ -1533,8 +1541,14 @@ def _solve_phase2(ctx, rr_result, rr_occupied, time_limit, po_excluded_cells=Non
 
     po_solver = cp_model.CpSolver()
     po_solver.parameters.max_time_in_seconds = time_limit
-    # Lever A: scale workers to available cores (CP-SAT scales near-linearly).
-    po_solver.parameters.num_workers = min(16, os.cpu_count() or 8)
+    # SPIKE: per-seed determinism (matches Phase 1 setup).
+    cpsat_seed = ctx.get('cpsat_random_seed')
+    if cpsat_seed is not None:
+        po_solver.parameters.num_workers = 1
+        po_solver.parameters.random_seed = int(cpsat_seed)
+    else:
+        # Lever A: scale workers to available cores (CP-SAT scales near-linearly).
+        po_solver.parameters.num_workers = min(16, os.cpu_count() or 8)
     po_status = po_solver.solve(po_model)
     _progress(f"Phase 2 status: {ctx['status_names'].get(po_status, po_status)}")
 
