@@ -1,0 +1,25 @@
+{
+ "fixtures": {
+  "awkward-a": {
+   "phase1": "ccf8fa9340294705ec9858625131c0038c493bcc1d07275fafed1616745b2e25",
+   "phase2": "8f9fd433aa2b88f3b3e9d9a3f52149a6ab4b76d9d10fb28be85e61365ecaba13"
+  },
+  "awkward-b": {
+   "phase1": "7c1294294b3d83982bd7f87e1178c1533b56adb2ecad5904008841a977a61264",
+   "phase2": "42be4e0db6b80372357ddad85efa259d2f4a008927d6385e0459ad3bf4b054e3"
+  },
+  "awkward-c": {
+   "phase1": "fb328cb9382b483108a6fd9e9e813669bd8b486ea7c2cb4a2788078888ffa3fe"
+  },
+  "june-2026": {
+   "phase1": "efcae71d2b684cbfe2eeff2739f51330ea808115b35fd74b92a5bea363f96fa6"
+  },
+  "march-2027-planned": {
+   "phase1": "a2b319b40132120a6a9e070dd449f2f754f7da4bad7a58b6ec2be793f390e159"
+  },
+  "sample-default": {
+   "phase1": "96f8d00369323038c75505ebb67f991b87aaef0f37e5dcae6540248ce949eb19"
+  }
+ },
+ "ortools": "9.15.6755"
+}
