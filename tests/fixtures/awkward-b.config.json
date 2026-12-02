@@ -1,0 +1,170 @@
+{
+ "_about": "Awkward division sizes (15, 17 teams) grouped by the page itself. Synthetic names. Made with tests/tools/make-fixtures.js.",
+ "divisions": [
+  {
+   "name": "U14 BOYS",
+   "color": "#FF6B00",
+   "teams": [
+    "U14 BOYS T01",
+    "U14 BOYS T02",
+    "U14 BOYS T03",
+    "U14 BOYS T04",
+    "U14 BOYS T05",
+    "U14 BOYS T06",
+    "U14 BOYS T07",
+    "U14 BOYS T08",
+    "U14 BOYS T09",
+    "U14 BOYS T10",
+    "U14 BOYS T11",
+    "U14 BOYS T12",
+    "U14 BOYS T13",
+    "U14 BOYS T14",
+    "U14 BOYS T15"
+   ],
+   "manualGroups": [
+    [
+     "U14 BOYS T01",
+     "U14 BOYS T08",
+     "U14 BOYS T09"
+    ],
+    [
+     "U14 BOYS T02",
+     "U14 BOYS T07",
+     "U14 BOYS T10",
+     "U14 BOYS T15"
+    ],
+    [
+     "U14 BOYS T03",
+     "U14 BOYS T06",
+     "U14 BOYS T11",
+     "U14 BOYS T14"
+    ],
+    [
+     "U14 BOYS T04",
+     "U14 BOYS T05",
+     "U14 BOYS T12",
+     "U14 BOYS T13"
+    ]
+   ]
+  },
+  {
+   "name": "U16 GIRLS",
+   "color": "#3B82F6",
+   "teams": [
+    "U16 GIRLS T01",
+    "U16 GIRLS T02",
+    "U16 GIRLS T03",
+    "U16 GIRLS T04",
+    "U16 GIRLS T05",
+    "U16 GIRLS T06",
+    "U16 GIRLS T07",
+    "U16 GIRLS T08",
+    "U16 GIRLS T09",
+    "U16 GIRLS T10",
+    "U16 GIRLS T11",
+    "U16 GIRLS T12",
+    "U16 GIRLS T13",
+    "U16 GIRLS T14",
+    "U16 GIRLS T15",
+    "U16 GIRLS T16",
+    "U16 GIRLS T17"
+   ],
+   "manualGroups": [
+    [
+     "U16 GIRLS T01",
+     "U16 GIRLS T10",
+     "U16 GIRLS T11"
+    ],
+    [
+     "U16 GIRLS T02",
+     "U16 GIRLS T09",
+     "U16 GIRLS T12"
+    ],
+    [
+     "U16 GIRLS T03",
+     "U16 GIRLS T08",
+     "U16 GIRLS T13"
+    ],
+    [
+     "U16 GIRLS T04",
+     "U16 GIRLS T07",
+     "U16 GIRLS T14",
+     "U16 GIRLS T17"
+    ],
+    [
+     "U16 GIRLS T05",
+     "U16 GIRLS T06",
+     "U16 GIRLS T15",
+     "U16 GIRLS T16"
+    ]
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "name": "Blanes",
+   "numCourts": 5
+  },
+  {
+   "name": "Santa Susanna",
+   "numCourts": 2
+  },
+  {
+   "name": "Palafolls",
+   "numCourts": 2
+  },
+  {
+   "name": "Pineda",
+   "numCourts": 1
+  }
+ ],
+ "setupFields": {
+  "nDays": "3",
+  "maxGPD": "2",
+  "lS": "13:30",
+  "lE": "14:30",
+  "mainVenue": "Blanes",
+  "secondaryVenue": "",
+  "ruleRest": true,
+  "ruleVenueRest": true,
+  "venueRestMandatory": true,
+  "ruleNoBlankDay": true,
+  "mainVenueFinal": true,
+  "mainVenue3rd": true,
+  "mainVenueSF": false,
+  "mainVenueFinalMode": "mandatory",
+  "mainVenue3rdMode": "mandatory",
+  "mainVenueSFMode": "mandatory",
+  "dayHours": [
+   {
+    "start": "09:00",
+    "end": "19:00"
+   },
+   {
+    "start": "09:00",
+    "end": "19:00"
+   },
+   {
+    "start": "09:00",
+    "end": "17:30"
+   }
+  ],
+  "finalTimes": "17:30"
+ },
+ "venueRules": [
+  {
+   "divName": "U18 BOYS",
+   "venues": [
+    "Blanes"
+   ],
+   "mode": "mandatory"
+  }
+ ],
+ "teamVenueRules": [],
+ "zoneVenueRules": [],
+ "venueBlackouts": [],
+ "teamAvailability": [],
+ "teamZones": [],
+ "teamPax": [],
+ "requiredTrainingGames": []
+}
