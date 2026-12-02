@@ -1,9 +1,9 @@
 {
  "awkward-a": {
   "blank_team_days": 0,
-  "breaks": 6,
+  "breaks": 7,
   "breaks_by_rule": {
-   "bracket_shape": 4,
+   "bracket_shape": 5,
    "max_per_day": 1,
    "team_double_booked": 1
   },
@@ -16,9 +16,9 @@
  },
  "awkward-b": {
   "blank_team_days": 0,
-  "breaks": 1,
+  "breaks": 2,
   "breaks_by_rule": {
-   "bracket_shape": 1
+   "bracket_shape": 2
   },
   "no_main_venue": 0,
   "placed": 52,
@@ -29,9 +29,10 @@
  },
  "march-2027-planned": {
   "blank_team_days": 108,
-  "breaks": 64,
+  "breaks": 70,
   "breaks_by_rule": {
-   "all_group_games": 64
+   "all_group_games": 64,
+   "bracket_shape": 6
   },
   "no_main_venue": 36,
   "placed": 0,

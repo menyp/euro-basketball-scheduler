@@ -127,7 +127,7 @@ def table(rows):
         cells = []
         for k in keys:
             b = base.get(k) if base else None
-            cells.append(str(now[k]) if b is None or b == now[k] else '%s → %s' % (b, now[k]))
+            cells.append(str(now[k]) if b is None or b == now[k] else '%s -> %s' % (b, now[k]))
         out.append('| %s | %s |' % (name, ' | '.join(cells)))
     return '\n'.join(out)
 

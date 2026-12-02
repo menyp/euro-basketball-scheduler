@@ -6,6 +6,7 @@ score better, update the baseline: `python tools/quality_scores.py --update`.
 """
 import importlib.util
 import json
+import os
 import pathlib
 
 import pytest
@@ -56,6 +57,10 @@ def test_quality_is_not_worse_than_the_baseline(name):
     base = json.loads(qs.BASELINE.read_text(encoding='utf-8'))[name]
     now, _secs = qs.run(name, qs.QUICK[name])
     worse = qs.compare(base, now)
+    summary = os.environ.get('GITHUB_STEP_SUMMARY')
+    if summary:   # show the scores on the CI run page, so the CI machine's numbers are visible
+        with open(summary, 'a', encoding='utf-8') as f:
+            f.write('\n### Quality scores: %s\n\n%s\n' % (name, qs.table([(name, base, now)])))
     assert not worse, '\n'.join(['%s got worse:' % name] + ['  %s: %s -> %s' % w for w in worse]
                                 + [qs.table([(name, base, now)]),
                                    'If this is intended, explain why in the pull request.'])
