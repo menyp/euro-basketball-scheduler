@@ -405,6 +405,18 @@ def check(config, sched, unscheduled=None):
     tokens = _resolve_sides(games, setup, breaks)
     entries = _team_entries(games, tokens, setup)
 
+    # Today every division ends with playoffs (at least a Final). A division
+    # with teams but no playoff game at all means its bracket was never built.
+    with_playoffs = {g['div'] for g in games if g['kind'] == 'playoff'}
+    n_groups = defaultdict(int)
+    for (div, _letter) in setup.groups:
+        n_groups[div] += 1
+    for div in sorted(setup.div_teams):
+        if div not in with_playoffs:
+            _break(breaks, 'bracket_shape', None, '%s (%d group%s) has no playoff games at all'
+                   % (div, n_groups[div], '' if n_groups[div] == 1 else 's'), teams=[])
+            breaks[-1]['div'] = div
+
     _check_group_games(setup, games, breaks)
     for u in unscheduled or []:
         _break(breaks, 'not_placed', None, 'Not placed: %s' % _describe_unplaced(u))
