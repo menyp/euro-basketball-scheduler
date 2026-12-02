@@ -1,0 +1,804 @@
+{
+"rr_occupied": [
+[
+0,
+0,
+0
+],
+[
+0,
+0,
+1
+],
+[
+0,
+0,
+2
+],
+[
+0,
+0,
+3
+],
+[
+0,
+0,
+4
+],
+[
+0,
+0,
+5
+],
+[
+0,
+0,
+9
+],
+[
+0,
+1,
+0
+],
+[
+0,
+1,
+1
+],
+[
+0,
+1,
+2
+],
+[
+0,
+2,
+0
+],
+[
+0,
+2,
+1
+],
+[
+0,
+3,
+0
+],
+[
+0,
+3,
+1
+],
+[
+0,
+3,
+2
+],
+[
+0,
+5,
+5
+],
+[
+0,
+5,
+6
+],
+[
+0,
+5,
+7
+],
+[
+0,
+6,
+0
+],
+[
+0,
+6,
+1
+],
+[
+0,
+6,
+2
+],
+[
+0,
+6,
+7
+],
+[
+0,
+6,
+8
+],
+[
+1,
+0,
+0
+],
+[
+1,
+0,
+1
+],
+[
+1,
+0,
+2
+],
+[
+1,
+0,
+3
+],
+[
+1,
+0,
+5
+],
+[
+1,
+0,
+6
+],
+[
+1,
+1,
+0
+],
+[
+1,
+1,
+1
+],
+[
+1,
+1,
+2
+],
+[
+1,
+1,
+3
+],
+[
+1,
+1,
+4
+],
+[
+1,
+2,
+0
+],
+[
+1,
+3,
+0
+],
+[
+1,
+3,
+1
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+3
+],
+[
+1,
+3,
+4
+],
+[
+1,
+4,
+7
+],
+[
+1,
+4,
+8
+]
+],
+"rr_result": [
+{
+"color": "#FF6B00",
+"court": "Court 3",
+"courtIdx": 2,
+"day": 0,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group A",
+"loc": "Blanes",
+"minutes": 1140,
+"slotIdx": 6,
+"t1": "U14 BOYS T01",
+"t2": "U14 BOYS T08",
+"time": "19:00"
+},
+{
+"color": "#FF6B00",
+"court": "Court 1",
+"courtIdx": 0,
+"day": 0,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group A",
+"loc": "Blanes",
+"minutes": 720,
+"slotIdx": 2,
+"t1": "U14 BOYS T01",
+"t2": "U14 BOYS T09",
+"time": "12:00"
+},
+{
+"color": "#FF6B00",
+"court": "Court 7",
+"courtIdx": 7,
+"day": 1,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group A",
+"loc": "Palafolls",
+"minutes": 960,
+"slotIdx": 4,
+"t1": "U14 BOYS T08",
+"t2": "U14 BOYS T09",
+"time": "16:00"
+},
+{
+"color": "#FF6B00",
+"court": "Court 1",
+"courtIdx": 0,
+"day": 0,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group B",
+"loc": "Blanes",
+"minutes": 540,
+"slotIdx": 0,
+"t1": "U14 BOYS T02",
+"t2": "U14 BOYS T07",
+"time": "09:00"
+},
+{
+"color": "#FF6B00",
+"court": "Court 3",
+"courtIdx": 2,
+"day": 1,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group B",
+"loc": "Blanes",
+"minutes": 870,
+"slotIdx": 3,
+"t1": "U14 BOYS T02",
+"t2": "U14 BOYS T10",
+"time": "14:30"
+},
+{
+"color": "#FF6B00",
+"court": "Court 7",
+"courtIdx": 7,
+"day": 0,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group B",
+"loc": "Palafolls",
+"minutes": 1140,
+"slotIdx": 6,
+"t1": "U14 BOYS T02",
+"t2": "U14 BOYS T15",
+"time": "19:00"
+},
+{
+"color": "#FF6B00",
+"court": "Santa Susanna Court 1",
+"courtIdx": 5,
+"day": 0,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group B",
+"loc": "Santa Susanna",
+"minutes": 1050,
+"slotIdx": 5,
+"t1": "U14 BOYS T07",
+"t2": "U14 BOYS T10",
+"time": "17:30"
+},
+{
+"color": "#FF6B00",
+"court": "Court 4",
+"courtIdx": 3,
+"day": 1,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group B",
+"loc": "Blanes",
+"minutes": 870,
+"slotIdx": 3,
+"t1": "U14 BOYS T07",
+"t2": "U14 BOYS T15",
+"time": "14:30"
+},
+{
+"color": "#FF6B00",
+"court": "Court 2",
+"courtIdx": 1,
+"day": 1,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group B",
+"loc": "Blanes",
+"minutes": 630,
+"slotIdx": 1,
+"t1": "U14 BOYS T10",
+"t2": "U14 BOYS T15",
+"time": "10:30"
+},
+{
+"color": "#FF6B00",
+"court": "Court 2",
+"courtIdx": 1,
+"day": 1,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group C",
+"loc": "Blanes",
+"minutes": 870,
+"slotIdx": 3,
+"t1": "U14 BOYS T03",
+"t2": "U14 BOYS T06",
+"time": "14:30"
+},
+{
+"color": "#FF6B00",
+"court": "Court 3",
+"courtIdx": 2,
+"day": 0,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group C",
+"loc": "Blanes",
+"minutes": 540,
+"slotIdx": 0,
+"t1": "U14 BOYS T03",
+"t2": "U14 BOYS T11",
+"time": "09:00"
+},
+{
+"color": "#FF6B00",
+"court": "Court 1",
+"courtIdx": 0,
+"day": 1,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group C",
+"loc": "Blanes",
+"minutes": 630,
+"slotIdx": 1,
+"t1": "U14 BOYS T03",
+"t2": "U14 BOYS T14",
+"time": "10:30"
+},
+{
+"color": "#FF6B00",
+"court": "Santa Susanna Court 1",
+"courtIdx": 5,
+"day": 1,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group C",
+"loc": "Santa Susanna",
+"minutes": 540,
+"slotIdx": 0,
+"t1": "U14 BOYS T06",
+"t2": "U14 BOYS T11",
+"time": "09:00"
+},
+{
+"color": "#FF6B00",
+"court": "Court 11",
+"courtIdx": 9,
+"day": 0,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group C",
+"loc": "Pineda",
+"minutes": 540,
+"slotIdx": 0,
+"t1": "U14 BOYS T06",
+"t2": "U14 BOYS T14",
+"time": "09:00"
+},
+{
+"color": "#FF6B00",
+"court": "Court 1",
+"courtIdx": 0,
+"day": 0,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group C",
+"loc": "Blanes",
+"minutes": 870,
+"slotIdx": 3,
+"t1": "U14 BOYS T11",
+"t2": "U14 BOYS T14",
+"time": "14:30"
+},
+{
+"color": "#FF6B00",
+"court": "Court 3",
+"courtIdx": 2,
+"day": 1,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group D",
+"loc": "Blanes",
+"minutes": 540,
+"slotIdx": 0,
+"t1": "U14 BOYS T04",
+"t2": "U14 BOYS T05",
+"time": "09:00"
+},
+{
+"color": "#FF6B00",
+"court": "Santa Susanna Court 1",
+"courtIdx": 5,
+"day": 0,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group D",
+"loc": "Santa Susanna",
+"minutes": 540,
+"slotIdx": 0,
+"t1": "U14 BOYS T04",
+"t2": "U14 BOYS T12",
+"time": "09:00"
+},
+{
+"color": "#FF6B00",
+"court": "Court 2",
+"courtIdx": 1,
+"day": 0,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group D",
+"loc": "Blanes",
+"minutes": 1140,
+"slotIdx": 6,
+"t1": "U14 BOYS T04",
+"t2": "U14 BOYS T13",
+"time": "19:00"
+},
+{
+"color": "#FF6B00",
+"court": "Court 1",
+"courtIdx": 0,
+"day": 0,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group D",
+"loc": "Blanes",
+"minutes": 1140,
+"slotIdx": 6,
+"t1": "U14 BOYS T05",
+"t2": "U14 BOYS T12",
+"time": "19:00"
+},
+{
+"color": "#FF6B00",
+"court": "Court 8",
+"courtIdx": 8,
+"day": 1,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group D",
+"loc": "Palafolls",
+"minutes": 960,
+"slotIdx": 4,
+"t1": "U14 BOYS T05",
+"t2": "U14 BOYS T13",
+"time": "16:00"
+},
+{
+"color": "#FF6B00",
+"court": "Court 4",
+"courtIdx": 3,
+"day": 1,
+"divName": "U14 BOYS",
+"group": "U14 BOYS Group D",
+"loc": "Blanes",
+"minutes": 540,
+"slotIdx": 0,
+"t1": "U14 BOYS T12",
+"t2": "U14 BOYS T13",
+"time": "09:00"
+},
+{
+"color": "#3B82F6",
+"court": "Court 1",
+"courtIdx": 0,
+"day": 1,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group A",
+"loc": "Blanes",
+"minutes": 720,
+"slotIdx": 2,
+"t1": "U16 GIRLS T01",
+"t2": "U16 GIRLS T10",
+"time": "12:00"
+},
+{
+"color": "#3B82F6",
+"court": "Court 2",
+"courtIdx": 1,
+"day": 0,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group A",
+"loc": "Blanes",
+"minutes": 540,
+"slotIdx": 0,
+"t1": "U16 GIRLS T01",
+"t2": "U16 GIRLS T11",
+"time": "09:00"
+},
+{
+"color": "#3B82F6",
+"court": "Court 2",
+"courtIdx": 1,
+"day": 0,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group A",
+"loc": "Blanes",
+"minutes": 870,
+"slotIdx": 3,
+"t1": "U16 GIRLS T10",
+"t2": "U16 GIRLS T11",
+"time": "14:30"
+},
+{
+"color": "#3B82F6",
+"court": "Court 3",
+"courtIdx": 2,
+"day": 0,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group B",
+"loc": "Blanes",
+"minutes": 630,
+"slotIdx": 1,
+"t1": "U16 GIRLS T02",
+"t2": "U16 GIRLS T09",
+"time": "10:30"
+},
+{
+"color": "#3B82F6",
+"court": "Court 8",
+"courtIdx": 8,
+"day": 0,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group B",
+"loc": "Palafolls",
+"minutes": 1140,
+"slotIdx": 6,
+"t1": "U16 GIRLS T02",
+"t2": "U16 GIRLS T12",
+"time": "19:00"
+},
+{
+"color": "#3B82F6",
+"court": "Court 4",
+"courtIdx": 3,
+"day": 1,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group B",
+"loc": "Blanes",
+"minutes": 630,
+"slotIdx": 1,
+"t1": "U16 GIRLS T09",
+"t2": "U16 GIRLS T12",
+"time": "10:30"
+},
+{
+"color": "#3B82F6",
+"court": "Court 3",
+"courtIdx": 2,
+"day": 1,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group C",
+"loc": "Blanes",
+"minutes": 630,
+"slotIdx": 1,
+"t1": "U16 GIRLS T03",
+"t2": "U16 GIRLS T08",
+"time": "10:30"
+},
+{
+"color": "#3B82F6",
+"court": "Court 7",
+"courtIdx": 7,
+"day": 0,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group C",
+"loc": "Palafolls",
+"minutes": 1050,
+"slotIdx": 5,
+"t1": "U16 GIRLS T03",
+"t2": "U16 GIRLS T13",
+"time": "17:30"
+},
+{
+"color": "#3B82F6",
+"court": "Court 5",
+"courtIdx": 4,
+"day": 0,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group C",
+"loc": "Blanes",
+"minutes": 540,
+"slotIdx": 0,
+"t1": "U16 GIRLS T08",
+"t2": "U16 GIRLS T13",
+"time": "09:00"
+},
+{
+"color": "#3B82F6",
+"court": "Court 1",
+"courtIdx": 0,
+"day": 1,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group D",
+"loc": "Blanes",
+"minutes": 870,
+"slotIdx": 3,
+"t1": "U16 GIRLS T04",
+"t2": "U16 GIRLS T07",
+"time": "14:30"
+},
+{
+"color": "#3B82F6",
+"court": "Court 1",
+"courtIdx": 0,
+"day": 0,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group D",
+"loc": "Blanes",
+"minutes": 630,
+"slotIdx": 1,
+"t1": "U16 GIRLS T04",
+"t2": "U16 GIRLS T14",
+"time": "10:30"
+},
+{
+"color": "#3B82F6",
+"court": "Court 5",
+"courtIdx": 4,
+"day": 1,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group D",
+"loc": "Blanes",
+"minutes": 630,
+"slotIdx": 1,
+"t1": "U16 GIRLS T04",
+"t2": "U16 GIRLS T17",
+"time": "10:30"
+},
+{
+"color": "#3B82F6",
+"court": "Court 2",
+"courtIdx": 1,
+"day": 1,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group D",
+"loc": "Blanes",
+"minutes": 540,
+"slotIdx": 0,
+"t1": "U16 GIRLS T07",
+"t2": "U16 GIRLS T14",
+"time": "09:00"
+},
+{
+"color": "#3B82F6",
+"court": "Court 2",
+"courtIdx": 1,
+"day": 0,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group D",
+"loc": "Blanes",
+"minutes": 720,
+"slotIdx": 2,
+"t1": "U16 GIRLS T07",
+"t2": "U16 GIRLS T17",
+"time": "12:00"
+},
+{
+"color": "#3B82F6",
+"court": "Santa Susanna Court 2",
+"courtIdx": 6,
+"day": 0,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group D",
+"loc": "Santa Susanna",
+"minutes": 1050,
+"slotIdx": 5,
+"t1": "U16 GIRLS T14",
+"t2": "U16 GIRLS T17",
+"time": "17:30"
+},
+{
+"color": "#3B82F6",
+"court": "Court 4",
+"courtIdx": 3,
+"day": 0,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group E",
+"loc": "Blanes",
+"minutes": 540,
+"slotIdx": 0,
+"t1": "U16 GIRLS T05",
+"t2": "U16 GIRLS T06",
+"time": "09:00"
+},
+{
+"color": "#3B82F6",
+"court": "Santa Susanna Court 2",
+"courtIdx": 6,
+"day": 1,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group E",
+"loc": "Santa Susanna",
+"minutes": 540,
+"slotIdx": 0,
+"t1": "U16 GIRLS T05",
+"t2": "U16 GIRLS T15",
+"time": "09:00"
+},
+{
+"color": "#3B82F6",
+"court": "Court 5",
+"courtIdx": 4,
+"day": 1,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group E",
+"loc": "Blanes",
+"minutes": 870,
+"slotIdx": 3,
+"t1": "U16 GIRLS T05",
+"t2": "U16 GIRLS T16",
+"time": "14:30"
+},
+{
+"color": "#3B82F6",
+"court": "Court 3",
+"courtIdx": 2,
+"day": 0,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group E",
+"loc": "Blanes",
+"minutes": 870,
+"slotIdx": 3,
+"t1": "U16 GIRLS T06",
+"t2": "U16 GIRLS T15",
+"time": "14:30"
+},
+{
+"color": "#3B82F6",
+"court": "Court 1",
+"courtIdx": 0,
+"day": 1,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group E",
+"loc": "Blanes",
+"minutes": 540,
+"slotIdx": 0,
+"t1": "U16 GIRLS T06",
+"t2": "U16 GIRLS T16",
+"time": "09:00"
+},
+{
+"color": "#3B82F6",
+"court": "Court 2",
+"courtIdx": 1,
+"day": 0,
+"divName": "U16 GIRLS",
+"group": "U16 GIRLS Group E",
+"loc": "Blanes",
+"minutes": 630,
+"slotIdx": 1,
+"t1": "U16 GIRLS T15",
+"t2": "U16 GIRLS T16",
+"time": "10:30"
+}
+]
+}

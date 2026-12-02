@@ -285,6 +285,14 @@ def test_the_same_semi_final_pairing_twice_is_caught():
     assert {'bracket_shape', 'team_double_booked'} <= found
 
 
+def test_a_division_without_any_playoff_game_is_caught():
+    # Today's bracket builder makes nothing for 5 groups (17-20 teams).
+    s = schedule(day2=[])
+    report = referee.check(config(), s)
+    assert rules(report) == {'bracket_shape'}
+    assert 'no playoff games' in report['breaks'][0]['message']
+
+
 def test_a_final_with_nothing_feeding_it_is_caught():
     day2 = [game('', '', '12:00', lbl='FINAL')]
     assert 'bracket_shape' in rules(referee.check(bracket_config(), bracket_schedule(day2)))
