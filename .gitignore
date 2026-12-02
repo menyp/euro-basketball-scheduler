@@ -29,3 +29,6 @@ htmlcov/
 # Debug / scratch output from CLI scheduler runs
 test_*.json
 schedule_output.json
+
+# Failing setups written by tools/nightly.py
+/nightly-out/
