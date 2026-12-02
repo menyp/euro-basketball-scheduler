@@ -1,0 +1,240 @@
+{
+ "_about": "Awkward division sizes (18, 19, 20 teams) grouped by the page itself. Synthetic names. Made with tests/tools/make-fixtures.js.",
+ "divisions": [
+  {
+   "name": "U12 MIXED",
+   "color": "#FF6B00",
+   "teams": [
+    "U12 MIXED T01",
+    "U12 MIXED T02",
+    "U12 MIXED T03",
+    "U12 MIXED T04",
+    "U12 MIXED T05",
+    "U12 MIXED T06",
+    "U12 MIXED T07",
+    "U12 MIXED T08",
+    "U12 MIXED T09",
+    "U12 MIXED T10",
+    "U12 MIXED T11",
+    "U12 MIXED T12",
+    "U12 MIXED T13",
+    "U12 MIXED T14",
+    "U12 MIXED T15",
+    "U12 MIXED T16",
+    "U12 MIXED T17",
+    "U12 MIXED T18"
+   ],
+   "manualGroups": [
+    [
+     "U12 MIXED T01",
+     "U12 MIXED T10",
+     "U12 MIXED T11"
+    ],
+    [
+     "U12 MIXED T02",
+     "U12 MIXED T09",
+     "U12 MIXED T12"
+    ],
+    [
+     "U12 MIXED T03",
+     "U12 MIXED T08",
+     "U12 MIXED T13",
+     "U12 MIXED T18"
+    ],
+    [
+     "U12 MIXED T04",
+     "U12 MIXED T07",
+     "U12 MIXED T14",
+     "U12 MIXED T17"
+    ],
+    [
+     "U12 MIXED T05",
+     "U12 MIXED T06",
+     "U12 MIXED T15",
+     "U12 MIXED T16"
+    ]
+   ]
+  },
+  {
+   "name": "U14 BOYS",
+   "color": "#3B82F6",
+   "teams": [
+    "U14 BOYS T01",
+    "U14 BOYS T02",
+    "U14 BOYS T03",
+    "U14 BOYS T04",
+    "U14 BOYS T05",
+    "U14 BOYS T06",
+    "U14 BOYS T07",
+    "U14 BOYS T08",
+    "U14 BOYS T09",
+    "U14 BOYS T10",
+    "U14 BOYS T11",
+    "U14 BOYS T12",
+    "U14 BOYS T13",
+    "U14 BOYS T14",
+    "U14 BOYS T15",
+    "U14 BOYS T16",
+    "U14 BOYS T17",
+    "U14 BOYS T18",
+    "U14 BOYS T19"
+   ],
+   "manualGroups": [
+    [
+     "U14 BOYS T01",
+     "U14 BOYS T10",
+     "U14 BOYS T11"
+    ],
+    [
+     "U14 BOYS T02",
+     "U14 BOYS T09",
+     "U14 BOYS T12",
+     "U14 BOYS T19"
+    ],
+    [
+     "U14 BOYS T03",
+     "U14 BOYS T08",
+     "U14 BOYS T13",
+     "U14 BOYS T18"
+    ],
+    [
+     "U14 BOYS T04",
+     "U14 BOYS T07",
+     "U14 BOYS T14",
+     "U14 BOYS T17"
+    ],
+    [
+     "U14 BOYS T05",
+     "U14 BOYS T06",
+     "U14 BOYS T15",
+     "U14 BOYS T16"
+    ]
+   ]
+  },
+  {
+   "name": "U18 GIRLS",
+   "color": "#10B981",
+   "teams": [
+    "U18 GIRLS T01",
+    "U18 GIRLS T02",
+    "U18 GIRLS T03",
+    "U18 GIRLS T04",
+    "U18 GIRLS T05",
+    "U18 GIRLS T06",
+    "U18 GIRLS T07",
+    "U18 GIRLS T08",
+    "U18 GIRLS T09",
+    "U18 GIRLS T10",
+    "U18 GIRLS T11",
+    "U18 GIRLS T12",
+    "U18 GIRLS T13",
+    "U18 GIRLS T14",
+    "U18 GIRLS T15",
+    "U18 GIRLS T16",
+    "U18 GIRLS T17",
+    "U18 GIRLS T18",
+    "U18 GIRLS T19",
+    "U18 GIRLS T20"
+   ],
+   "manualGroups": [
+    [
+     "U18 GIRLS T01",
+     "U18 GIRLS T10",
+     "U18 GIRLS T11",
+     "U18 GIRLS T20"
+    ],
+    [
+     "U18 GIRLS T02",
+     "U18 GIRLS T09",
+     "U18 GIRLS T12",
+     "U18 GIRLS T19"
+    ],
+    [
+     "U18 GIRLS T03",
+     "U18 GIRLS T08",
+     "U18 GIRLS T13",
+     "U18 GIRLS T18"
+    ],
+    [
+     "U18 GIRLS T04",
+     "U18 GIRLS T07",
+     "U18 GIRLS T14",
+     "U18 GIRLS T17"
+    ],
+    [
+     "U18 GIRLS T05",
+     "U18 GIRLS T06",
+     "U18 GIRLS T15",
+     "U18 GIRLS T16"
+    ]
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "name": "Blanes",
+   "numCourts": 5
+  },
+  {
+   "name": "Santa Susanna",
+   "numCourts": 2
+  },
+  {
+   "name": "Palafolls",
+   "numCourts": 2
+  },
+  {
+   "name": "Pineda",
+   "numCourts": 1
+  }
+ ],
+ "setupFields": {
+  "nDays": "3",
+  "maxGPD": "2",
+  "lS": "13:30",
+  "lE": "14:30",
+  "mainVenue": "Blanes",
+  "secondaryVenue": "",
+  "ruleRest": true,
+  "ruleVenueRest": true,
+  "venueRestMandatory": true,
+  "ruleNoBlankDay": true,
+  "mainVenueFinal": true,
+  "mainVenue3rd": true,
+  "mainVenueSF": false,
+  "mainVenueFinalMode": "mandatory",
+  "mainVenue3rdMode": "mandatory",
+  "mainVenueSFMode": "mandatory",
+  "dayHours": [
+   {
+    "start": "09:00",
+    "end": "19:00"
+   },
+   {
+    "start": "09:00",
+    "end": "19:00"
+   },
+   {
+    "start": "09:00",
+    "end": "17:30"
+   }
+  ],
+  "finalTimes": "17:30"
+ },
+ "venueRules": [
+  {
+   "divName": "U18 BOYS",
+   "venues": [
+    "Blanes"
+   ],
+   "mode": "mandatory"
+  }
+ ],
+ "teamVenueRules": [],
+ "zoneVenueRules": [],
+ "venueBlackouts": [],
+ "teamAvailability": [],
+ "teamZones": [],
+ "teamPax": [],
+ "requiredTrainingGames": []
+}

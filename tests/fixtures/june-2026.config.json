@@ -1,0 +1,594 @@
+{
+ "_about": "June 2026 event setup, anonymised (7 divisions, 88 teams). Made with tools/anonymise_setup.py.",
+ "divisions": [
+  {
+   "name": "U12 MIXED",
+   "color": "#FF6B00",
+   "teams": [
+    "U12 MIXED T01 (IRE)",
+    "U12 MIXED T02 (USA)",
+    "U12 MIXED T03 (CHN)",
+    "U12 MIXED T04 (ENG)",
+    "U12 MIXED T05 (USA)",
+    "U12 MIXED T06 (FRA)",
+    "U12 MIXED T07 (ENG)",
+    "U12 MIXED T08 (IRE)",
+    "U12 MIXED T09 (GRE)",
+    "U12 MIXED T10 (ENG)",
+    "U12 MIXED T11 (IRE)",
+    "U12 MIXED T12 (LIT)"
+   ],
+   "manualGroups": [
+    [
+     "U12 MIXED T01 (IRE)",
+     "U12 MIXED T02 (USA)",
+     "U12 MIXED T03 (CHN)"
+    ],
+    [
+     "U12 MIXED T04 (ENG)",
+     "U12 MIXED T05 (USA)",
+     "U12 MIXED T06 (FRA)"
+    ],
+    [
+     "U12 MIXED T07 (ENG)",
+     "U12 MIXED T08 (IRE)",
+     "U12 MIXED T09 (GRE)"
+    ],
+    [
+     "U12 MIXED T10 (ENG)",
+     "U12 MIXED T11 (IRE)",
+     "U12 MIXED T12 (LIT)"
+    ]
+   ]
+  },
+  {
+   "name": "U14 BOYS",
+   "color": "#10B981",
+   "teams": [
+    "U14 BOYS T01 (IRE)",
+    "U14 BOYS T02 (IRE)",
+    "U14 BOYS T03 (ENG)",
+    "U14 BOYS T04 (IND)",
+    "U14 BOYS T05 (IRE)",
+    "U14 BOYS T06 (ENG)",
+    "U14 BOYS T07 (IRE)",
+    "U14 BOYS T08 (GRE)",
+    "U14 BOYS T09 (IRE)",
+    "U14 BOYS T10 (USA)",
+    "U14 BOYS T11 (IRE)",
+    "U14 BOYS T12 (ENG)",
+    "U14 BOYS T13 (IRE)",
+    "U14 BOYS T14 (USA)",
+    "U14 BOYS T15 (FRA)",
+    "U14 BOYS T16 (WAL)"
+   ],
+   "manualGroups": [
+    [
+     "U14 BOYS T01 (IRE)",
+     "U14 BOYS T02 (IRE)",
+     "U14 BOYS T03 (ENG)",
+     "U14 BOYS T04 (IND)"
+    ],
+    [
+     "U14 BOYS T05 (IRE)",
+     "U14 BOYS T06 (ENG)",
+     "U14 BOYS T07 (IRE)",
+     "U14 BOYS T08 (GRE)"
+    ],
+    [
+     "U14 BOYS T09 (IRE)",
+     "U14 BOYS T10 (USA)",
+     "U14 BOYS T11 (IRE)",
+     "U14 BOYS T12 (ENG)"
+    ],
+    [
+     "U14 BOYS T13 (IRE)",
+     "U14 BOYS T14 (USA)",
+     "U14 BOYS T15 (FRA)",
+     "U14 BOYS T16 (WAL)"
+    ]
+   ]
+  },
+  {
+   "name": "U16 BOYS",
+   "color": "#3B82F6",
+   "teams": [
+    "U16 BOYS T01 (CAD)",
+    "U16 BOYS T02 (USA)",
+    "U16 BOYS T03 (GER)",
+    "U16 BOYS T04 (SWI)",
+    "U16 BOYS T05 (GER)",
+    "U16 BOYS T06 (ENG)",
+    "U16 BOYS T07 (AUT)",
+    "U16 BOYS T08 (LIT)",
+    "U16 BOYS T09 (USA)",
+    "U16 BOYS T10 (ENG)",
+    "U16 BOYS T11 (COL)",
+    "U16 BOYS T12 (IRE)",
+    "U16 BOYS T13 (USA)",
+    "U16 BOYS T14 (CAD)",
+    "U16 BOYS T15 (FRA)",
+    "U16 BOYS T16 (ICE)"
+   ],
+   "manualGroups": [
+    [
+     "U16 BOYS T01 (CAD)",
+     "U16 BOYS T02 (USA)",
+     "U16 BOYS T03 (GER)",
+     "U16 BOYS T04 (SWI)"
+    ],
+    [
+     "U16 BOYS T05 (GER)",
+     "U16 BOYS T06 (ENG)",
+     "U16 BOYS T07 (AUT)",
+     "U16 BOYS T08 (LIT)"
+    ],
+    [
+     "U16 BOYS T09 (USA)",
+     "U16 BOYS T10 (ENG)",
+     "U16 BOYS T11 (COL)",
+     "U16 BOYS T12 (IRE)"
+    ],
+    [
+     "U16 BOYS T13 (USA)",
+     "U16 BOYS T14 (CAD)",
+     "U16 BOYS T15 (FRA)",
+     "U16 BOYS T16 (ICE)"
+    ]
+   ]
+  },
+  {
+   "name": "U18 BOYS",
+   "color": "#8B5CF6",
+   "teams": [
+    "U18 BOYS T01 (IND)",
+    "U18 BOYS T02 (MEX)",
+    "U18 BOYS T03 (USA)",
+    "U18 BOYS T04 (IRE)",
+    "U18 BOYS T05 (ICE)",
+    "U18 BOYS T06 (SCO)",
+    "U18 BOYS T07 (IRE)",
+    "U18 BOYS T08 (ENG)",
+    "U18 BOYS T09 (SWI)",
+    "U18 BOYS T10 (IRE)",
+    "U18 BOYS T11 (SWE)",
+    "U18 BOYS T12 (SWE)"
+   ],
+   "manualGroups": [
+    [
+     "U18 BOYS T01 (IND)",
+     "U18 BOYS T02 (MEX)",
+     "U18 BOYS T03 (USA)"
+    ],
+    [
+     "U18 BOYS T04 (IRE)",
+     "U18 BOYS T05 (ICE)",
+     "U18 BOYS T06 (SCO)"
+    ],
+    [
+     "U18 BOYS T07 (IRE)",
+     "U18 BOYS T08 (ENG)",
+     "U18 BOYS T09 (SWI)"
+    ],
+    [
+     "U18 BOYS T10 (IRE)",
+     "U18 BOYS T11 (SWE)",
+     "U18 BOYS T12 (SWE)"
+    ]
+   ]
+  },
+  {
+   "name": "U14 GIRLS",
+   "color": "#EC4899",
+   "teams": [
+    "U14 GIRLS T01 (IRE)",
+    "U14 GIRLS T02 (WAL)",
+    "U14 GIRLS T03 (ESP)",
+    "U14 GIRLS T04 (IRE)",
+    "U14 GIRLS T05 (WAL)",
+    "U14 GIRLS T06 (FRA)",
+    "U14 GIRLS T07 (IRE)",
+    "U14 GIRLS T08 (ENG)",
+    "U14 GIRLS T09 (MEX)",
+    "U14 GIRLS T10 (IRE)",
+    "U14 GIRLS T11 (ENG)",
+    "U14 GIRLS T12 (SWI)"
+   ],
+   "manualGroups": [
+    [
+     "U14 GIRLS T01 (IRE)",
+     "U14 GIRLS T02 (WAL)",
+     "U14 GIRLS T03 (ESP)"
+    ],
+    [
+     "U14 GIRLS T04 (IRE)",
+     "U14 GIRLS T05 (WAL)",
+     "U14 GIRLS T06 (FRA)"
+    ],
+    [
+     "U14 GIRLS T07 (IRE)",
+     "U14 GIRLS T08 (ENG)",
+     "U14 GIRLS T09 (MEX)"
+    ],
+    [
+     "U14 GIRLS T10 (IRE)",
+     "U14 GIRLS T11 (ENG)",
+     "U14 GIRLS T12 (SWI)"
+    ]
+   ]
+  },
+  {
+   "name": "U16 GIRLS",
+   "color": "#F59E0B",
+   "teams": [
+    "U16 GIRLS T01 (IRE)",
+    "U16 GIRLS T02 (CHI)",
+    "U16 GIRLS T03 (USA)",
+    "U16 GIRLS T04 (IRE)",
+    "U16 GIRLS T05 (SWI)",
+    "U16 GIRLS T06 (SLK)",
+    "U16 GIRLS T07 (IRE)",
+    "U16 GIRLS T08 (SWI)",
+    "U16 GIRLS T09 (SWE)",
+    "U16 GIRLS T10 (IRE)",
+    "U16 GIRLS T11 (IRE)",
+    "U16 GIRLS T12 (FRA)"
+   ],
+   "manualGroups": [
+    [
+     "U16 GIRLS T01 (IRE)",
+     "U16 GIRLS T02 (CHI)",
+     "U16 GIRLS T03 (USA)"
+    ],
+    [
+     "U16 GIRLS T04 (IRE)",
+     "U16 GIRLS T05 (SWI)",
+     "U16 GIRLS T06 (SLK)"
+    ],
+    [
+     "U16 GIRLS T07 (IRE)",
+     "U16 GIRLS T08 (SWI)",
+     "U16 GIRLS T09 (SWE)"
+    ],
+    [
+     "U16 GIRLS T10 (IRE)",
+     "U16 GIRLS T11 (IRE)",
+     "U16 GIRLS T12 (FRA)"
+    ]
+   ]
+  },
+  {
+   "name": "U18 GIRLS",
+   "color": "#EF4444",
+   "teams": [
+    "U18 GIRLS T01 (MEX)",
+    "U18 GIRLS T02 (ESP)",
+    "U18 GIRLS T03 (ITA)",
+    "U18 GIRLS T04 (USA)",
+    "U18 GIRLS T05 (MEX)",
+    "U18 GIRLS T06 (CHI)",
+    "U18 GIRLS T07 (SWE)",
+    "U18 GIRLS T08 (SWI)"
+   ],
+   "manualGroups": [
+    [
+     "U18 GIRLS T01 (MEX)",
+     "U18 GIRLS T02 (ESP)",
+     "U18 GIRLS T03 (ITA)",
+     "U18 GIRLS T04 (USA)"
+    ],
+    [
+     "U18 GIRLS T05 (MEX)",
+     "U18 GIRLS T06 (CHI)",
+     "U18 GIRLS T07 (SWE)",
+     "U18 GIRLS T08 (SWI)"
+    ]
+   ]
+  }
+ ],
+ "sites": [
+  {
+   "name": "Blanes",
+   "numCourts": 5
+  },
+  {
+   "name": "Palafolls",
+   "numCourts": 2
+  },
+  {
+   "name": "Pineda",
+   "numCourts": 1
+  },
+  {
+   "name": "Tordera",
+   "numCourts": 2
+  }
+ ],
+ "setupFields": {
+  "nDays": 3,
+  "maxGPD": 2,
+  "lS": "13:30",
+  "lE": "14:30",
+  "mainVenue": "Blanes",
+  "secondaryVenue": "",
+  "ruleRest": true,
+  "ruleVenueRest": true,
+  "venueRestMandatory": true,
+  "ruleNoBlankDay": true,
+  "mainVenueFinal": true,
+  "mainVenue3rd": true,
+  "mainVenueSF": false,
+  "mainVenueFinalMode": "mandatory",
+  "mainVenue3rdMode": "mandatory",
+  "mainVenueSFMode": "mandatory",
+  "dayHours": [
+   {
+    "start": "09:00",
+    "end": "19:00"
+   },
+   {
+    "start": "09:00",
+    "end": "19:00"
+   },
+   {
+    "start": "09:00",
+    "end": "17:30"
+   }
+  ],
+  "finalTimes": "17:30"
+ },
+ "venueRules": [
+  {
+   "divName": "U18 BOYS",
+   "venues": [
+    "Blanes",
+    "Pineda"
+   ],
+   "mode": "mandatory"
+  },
+  {
+   "divName": "U18 GIRLS",
+   "venues": [
+    "Blanes",
+    "Pineda"
+   ],
+   "mode": "mandatory"
+  },
+  {
+   "divName": "U16 BOYS",
+   "venues": [
+    "Blanes",
+    "Pineda",
+    "Tordera"
+   ],
+   "mode": "mandatory"
+  },
+  {
+   "divName": "U16 GIRLS",
+   "venues": [
+    "Blanes",
+    "Pineda",
+    "Tordera"
+   ],
+   "mode": "mandatory"
+  }
+ ],
+ "teamVenueRules": [
+  {
+   "teams": [
+    {
+     "div": "U12 MIXED",
+     "team": "U12 MIXED T02 (USA)"
+    },
+    {
+     "div": "U12 MIXED",
+     "team": "U12 MIXED T03 (CHN)"
+    },
+    {
+     "div": "U12 MIXED",
+     "team": "U12 MIXED T04 (ENG)"
+    },
+    {
+     "div": "U12 MIXED",
+     "team": "U12 MIXED T05 (USA)"
+    },
+    {
+     "div": "U12 MIXED",
+     "team": "U12 MIXED T06 (FRA)"
+    },
+    {
+     "div": "U12 MIXED",
+     "team": "U12 MIXED T07 (ENG)"
+    },
+    {
+     "div": "U12 MIXED",
+     "team": "U12 MIXED T08 (IRE)"
+    },
+    {
+     "div": "U12 MIXED",
+     "team": "U12 MIXED T09 (GRE)"
+    },
+    {
+     "div": "U12 MIXED",
+     "team": "U12 MIXED T11 (IRE)"
+    },
+    {
+     "div": "U12 MIXED",
+     "team": "U12 MIXED T12 (LIT)"
+    },
+    {
+     "div": "U14 BOYS",
+     "team": "U14 BOYS T09 (IRE)"
+    },
+    {
+     "div": "U14 BOYS",
+     "team": "U14 BOYS T11 (IRE)"
+    },
+    {
+     "div": "U14 BOYS",
+     "team": "U14 BOYS T13 (IRE)"
+    },
+    {
+     "div": "U14 BOYS",
+     "team": "U14 BOYS T14 (USA)"
+    },
+    {
+     "div": "U14 BOYS",
+     "team": "U14 BOYS T15 (FRA)"
+    },
+    {
+     "div": "U14 BOYS",
+     "team": "U14 BOYS T16 (WAL)"
+    },
+    {
+     "div": "U16 BOYS",
+     "team": "U16 BOYS T02 (USA)"
+    },
+    {
+     "div": "U16 BOYS",
+     "team": "U16 BOYS T04 (SWI)"
+    },
+    {
+     "div": "U16 BOYS",
+     "team": "U16 BOYS T05 (GER)"
+    },
+    {
+     "div": "U16 BOYS",
+     "team": "U16 BOYS T07 (AUT)"
+    },
+    {
+     "div": "U16 BOYS",
+     "team": "U16 BOYS T08 (LIT)"
+    },
+    {
+     "div": "U16 BOYS",
+     "team": "U16 BOYS T11 (COL)"
+    },
+    {
+     "div": "U16 BOYS",
+     "team": "U16 BOYS T12 (IRE)"
+    },
+    {
+     "div": "U16 BOYS",
+     "team": "U16 BOYS T13 (USA)"
+    },
+    {
+     "div": "U16 BOYS",
+     "team": "U16 BOYS T15 (FRA)"
+    },
+    {
+     "div": "U18 BOYS",
+     "team": "U18 BOYS T01 (IND)"
+    },
+    {
+     "div": "U18 BOYS",
+     "team": "U18 BOYS T02 (MEX)"
+    },
+    {
+     "div": "U18 BOYS",
+     "team": "U18 BOYS T03 (USA)"
+    },
+    {
+     "div": "U18 BOYS",
+     "team": "U18 BOYS T04 (IRE)"
+    },
+    {
+     "div": "U18 BOYS",
+     "team": "U18 BOYS T05 (ICE)"
+    },
+    {
+     "div": "U18 BOYS",
+     "team": "U18 BOYS T07 (IRE)"
+    },
+    {
+     "div": "U18 BOYS",
+     "team": "U18 BOYS T09 (SWI)"
+    },
+    {
+     "div": "U14 GIRLS",
+     "team": "U14 GIRLS T02 (WAL)"
+    },
+    {
+     "div": "U14 GIRLS",
+     "team": "U14 GIRLS T03 (ESP)"
+    },
+    {
+     "div": "U14 GIRLS",
+     "team": "U14 GIRLS T05 (WAL)"
+    },
+    {
+     "div": "U14 GIRLS",
+     "team": "U14 GIRLS T06 (FRA)"
+    },
+    {
+     "div": "U14 GIRLS",
+     "team": "U14 GIRLS T08 (ENG)"
+    },
+    {
+     "div": "U14 GIRLS",
+     "team": "U14 GIRLS T09 (MEX)"
+    },
+    {
+     "div": "U14 GIRLS",
+     "team": "U14 GIRLS T10 (IRE)"
+    },
+    {
+     "div": "U14 GIRLS",
+     "team": "U14 GIRLS T11 (ENG)"
+    },
+    {
+     "div": "U16 GIRLS",
+     "team": "U16 GIRLS T09 (SWE)"
+    },
+    {
+     "div": "U16 GIRLS",
+     "team": "U16 GIRLS T10 (IRE)"
+    },
+    {
+     "div": "U16 GIRLS",
+     "team": "U16 GIRLS T11 (IRE)"
+    },
+    {
+     "div": "U16 GIRLS",
+     "team": "U16 GIRLS T12 (FRA)"
+    },
+    {
+     "div": "U18 GIRLS",
+     "team": "U18 GIRLS T01 (MEX)"
+    },
+    {
+     "div": "U18 GIRLS",
+     "team": "U18 GIRLS T02 (ESP)"
+    },
+    {
+     "div": "U18 GIRLS",
+     "team": "U18 GIRLS T03 (ITA)"
+    },
+    {
+     "div": "U18 GIRLS",
+     "team": "U18 GIRLS T05 (MEX)"
+    },
+    {
+     "div": "U18 GIRLS",
+     "team": "U18 GIRLS T08 (SWI)"
+    }
+   ],
+   "venues": [
+    "Pineda"
+   ],
+   "mode": "mandatory"
+  }
+ ],
+ "venueBlackouts": [
+  {
+   "venue": "Pineda",
+   "day": 0,
+   "afterTime": "16:00",
+   "beforeTime": ""
+  }
+ ],
+ "teamAvailability": [],
+ "teamZones": [],
+ "teamPax": [],
+ "requiredTrainingGames": []
+}
