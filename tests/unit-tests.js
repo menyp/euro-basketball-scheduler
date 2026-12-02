@@ -796,6 +796,12 @@ async function runSnapshotTests() {
       && typeof snap.shuttleConfig.busCapacities === 'object',
     'keys=' + Object.keys(snap.shuttleConfig || {}).join(','));
 
+  section('SNAPSHOT 0b — Version is shown and saved');
+  const verEl = document.getElementById('appVersion');
+  check('Footer shows the version ("Version dev" when not released)',
+    verEl && verEl.textContent === 'Version dev', verEl ? verEl.textContent : 'missing');
+  check('Saved JSON carries appVersion', snap.appVersion === 'dev', String(snap.appVersion));
+
   section('SNAPSHOT 1 — XLSX day-header contract (first 10 columns validated)');
   // The full header carries free-form staff columns past J; the validator only
   // checks the first 10 (Time .. Visiting Team). The test enforces that
