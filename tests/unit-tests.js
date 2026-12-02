@@ -6,19 +6,13 @@
  *
  * Run: node unit-tests.js   (from tests/ directory after npm install)
  *
- * Covers:
- *  UNIT  1 — optimalChunkSize edge cases
- *  UNIT  2 — buildTimeSlots (slot generation + lunch exclusion)
- *  UNIT  3 — extractCountry parsing
- *  UNIT  4 — applyNationalMixing distribution
- *  UNIT  5 — isRoundRobinComplete correctness (post fix)
- *  INTG  6 — Chronological integrity (all RR before PO for every division)
- *  INTG  7 — Finals sequencing (SF ≥ 180 min before FINAL within same bracket)
- *  INTG  8 — No duplicate RR matchups
- *  INTG  9 — Mandatory division (Boys U18) always at main venue
- *  INTG 10 — National mixing quality (≤ 2 same-country teams per group)
- *  INTG 11 — Court allocation (Finals/3rd Place only at main venue)
- *  INTG 12 — Score propagation (computeStandings correctness)
+ * Blocks (each prints a section header when it runs):
+ *  UNIT      — pure helpers (chunking, time slots, countries, mixing, toM/toT)
+ *  INTG      — a generated sample schedule: ordering, finals, duplicates,
+ *              venue rules, mixing, standings, self-play, double-booking
+ *  SHUTTLE   — the shuttle planner's bus loads and risk levels
+ *  SNAPSHOT  — the JSON save shape, version, Excel header contract
+ *  EXCEL     — every game reaches the Excel day sheets
  */
 
 const path = require('path');

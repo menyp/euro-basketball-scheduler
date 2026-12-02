@@ -1,87 +1,88 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for AI coding sessions in this repository. Rewritten from the code in December 2026; the previous version described the app as it was in March 2026.
 
-## Project Overview
-Single-file tournament scheduler web app for the Euro Youth Basketball Cup.
-The entire app lives in `index.html` — no build tools, no frameworks, no npm.
-Open `index.html` directly in a browser to run it. No server needed.
+## What this is
 
-## Key Rules
-- **Never split into multiple files** unless explicitly asked
-- **Never add frameworks** (React, Vue, etc.) unless explicitly asked
-- **Preserve all default sample data** (teams, venues, dates) unless told otherwise
-- Keep the dark navy + orange (#FF6B00) color scheme
-- All JS is wrapped in an IIFE `(function(){ ... }())` to avoid Cloudflare injection issues
+A tournament scheduler for the Euro Youth Basketball Cup (EYBC). An organiser pastes teams, sets venues, days and rules, generates a schedule, enters scores, and exports hand-outs (Excel, CSV, print grid, JSON) and a shuttle bus plan.
 
-## Architecture
-- Single HTML file with embedded CSS and JS
-- State lives in plain JS variables: `divisions[]`, `sites[]`, `sched{}`
-- No localStorage — everything resets on page reload (intentional for POC)
-- Logo embedded as base64 PNG (no external image URLs)
+| Part | File | Role |
+| --- | --- | --- |
+| Page | `index.html` (about 11,700 lines, one file) | The whole UI, all exports, Edit Mode, standings, brackets, shuttle planner, Capacity Check, and a **fallback** scheduler written in JS |
+| Engine | `scheduler.py` | The real scheduler: Google OR-Tools CP-SAT. Entry point `solve_schedule(config)` |
+| Checker | `validator.py` | Checks a schedule against the hard rules; health report and comparison |
+| Server | `app.py` (Flask) | Serves `index.html`; `/api/generate`, `/api/validate`, `/api/health-report`, `/api/health`, `/api/progress` |
 
-## Main Tabs (in order)
-1. **Setup** — tournament info, paste teams, venues, number of days
-2. **Groups** — review/edit groups before generating; calls `ensureManualGroups()` then `renderGroups()`
-3. **Schedule** — round robin games rendered by day and division; score inputs
-4. **Standings** — W/L/PF/PA table computed live from locked scores; auto-sorted
-5. **Bracket** — finals slots with per-division datalist dropdowns; only visible once round robin is fully scored (`isRoundRobinComplete()`)
+Without the server (opening `index.html` directly, or GitHub Pages), Generate uses the JS fallback, which follows a different and smaller rulebook. The hosted copy is a Docker Hugging Face Space (`Dockerfile`, gunicorn).
 
-## Division and Groups Data Model
-Each division object has:
-- `name`, `color`, `teams[]` — base fields
-- `manualGroups[][]` — set by `ensureManualGroups()` (chunks teams into groups of ≤4); users can rearrange teams between groups in the Groups tab before generating
+## Hard rules
 
-When generating, pairings are built from `d.manualGroups` (not `d.teams` directly). Each game carries a `group` label like `"Boys U14 Group A"`.
+- **Never push to `main` and never merge.** Work on a branch, open a pull request, and the owner merges. Going live is a separate GitHub release ([docs/releasing.md](docs/releasing.md)).
+- **One story = one GitHub issue = one branch = one pull request.** The ordered list is the pinned Roadmap issue (#83). Discuss the approach before coding anything that is not already spelled out in the issue.
+- **Engine quality comes first.** A wrong schedule is the worst possible bug. Any change that can change a schedule must show, in its pull request, that no hard rule breaks and that quality did not get worse. The referee, the quality scores and the solver-input fingerprint will automate this; until they exist, compare before and after on the sample setup and say how.
+- **Rules change per event.** Add a rule this way: plain words → a setting with a default that leaves past events unchanged → a check and a planted-bug test → a test setup → the solver → the Setup screen. Never hard-code a number in a new place; the same rule written in several places has already drifted (rest after a venue change: 270 minutes in the solver, 180 in the page's Audit).
+- **Simple screens.** Show the owner a sketch before coding a screen change. For each screen story, answer "what could the user get wrong here?" and turn each answer into a test. Nothing that is sent to the solver may be hidden from the user.
+- **The repository is public.** No real team, club, player or passenger data in issues, commits or test files; anonymise real setups first. Give security issues neutral titles and keep the details out of the repo.
+- **Keep `index.html` one file**, with no framework and no build step, unless the owner approves story 6.5. All page JavaScript stays inside the one IIFE `(function () { ... }())`.
+- **Keep the dark navy + orange (`#FF6B00`) look.** Keep the logo embedded as base64.
+- **Keep the Excel day-sheet layout**: columns A to J and rows 1 to 3 are read by another tool.
+- **Keep the default sample data** (7 divisions, 88 teams; venues Blanes 5 courts, Santa Susanna 2, Palafolls 2, Pineda 1; lunch 13:30 to 14:30) unless the owner says otherwise. Tests depend on it.
 
-## Schedule Data Structure (`sched`)
+## Running and checking
+
+```bash
+pip install -r requirements-dev.txt      # once
+cd tests && npm ci && cd ..              # once
+
+python app.py                            # server + page at http://localhost:5000
+python tools/check_all.py                # every check CI runs, in one command
+```
+
+Separately:
+- `pytest` runs the fast Python tests; `pytest -m "slow or not slow"` runs all of them, solver included.
+- `pytest -m "slow or not slow" --cov` adds coverage of `app`, `scheduler` and `validator`. CI fails below 57%.
+- In `tests/`: `npm test` runs the page unit and smoke tests (offline jsdom), and `npm run lint` lints the page's script.
+- `ruff check app.py scheduler.py validator.py tests/python` lints Python (rules in `ruff.toml`).
+
+Run every check before asking for a merge. CI runs the same checks on every pull request.
+
+## The page (`index.html`)
+
+- **Tabs:** Setup, Groups, Schedule, Standings, Bracket. Until every group game has a score, the Bracket tab shows a notice; playoff slots fill in from the standings (`isRoundRobinComplete()`, `renderBrack()`).
+- **State** lives in variables inside the IIFE (about 45 of them; the main ones are `divisions`, `sites`, `sched`, the rule arrays, `teamZones`, `teamPax` and `shuttleConfig`). Many Setup values are read straight from the form fields when needed. Nothing is saved between reloads except the last solve's duration (in `localStorage`); story 3.12 adds save and restore.
+- **Generate:** the click handler calls `_runCPSatGenerate()` when the server answered `/api/health`, otherwise `_runGreedyGenerate()`. A solver result comes in through `_importSolverResult()`. Today a solver error also falls back silently; story 3.5 fixes that.
+- **Groups:** `ensureManualGroups()` splits each division into groups of at most `MAX_GROUP_SIZE = 5`, and the user can move teams on the Groups tab. Pairings come from `d.manualGroups`.
+- **Scores and standings:** score inputs write into `sched`; `computeGroupStandings()` is what the page uses (`computeStandings()` is older). `seedBracketFromStandings()` replaces placeholders such as "1st Group A" in playoff and training games.
+- **Other features:** Edit Mode (`commitMoveGame`), grid view, the Schedule Audit (`runScheduleAudit`), exports (`exportScheduleToXLSX`, CSV, print grid, JSON via `buildSnapshot` and `loadSnapshot`), Validate Edited Excel (`rebuildSchedFromExcel`), and the shuttle planner (`_shuttleBuildReport`).
+- **Test hooks:** `window._testExports` and `window._setSched` / `_setSites` etc. exist for the jsdom tests. Add to them rather than reaching into the IIFE another way.
+
+### Schedule data (`sched`)
+
 ```
 sched = {
-  gameDays: [               // one entry per round-robin day
-    {
-      label: "Day 1 — Round Robin",
-      divs: [
-        {
-          name, color,
-          groups: {          // keyed by group label string
-            "Boys U14 Group A": {
-              group: "Boys U14 Group A",
-              games: [{ time, t1, t2, court, score1, score2, locked }]
-            }
-          }
-          // NOTE: bracket/finals divs use `games[]` directly (no `groups`)
-        }
-      ]
-    }
-  ],
-  bracketDays: [            // always 1 entry (last day)
-    { label: "Day N — Semifinals & Finals",
-      divs: [{ name, color, teams[], games[{time,t1,t2,lbl,court,...}] }] }
-  ],
-  totalCourts: N
+  gameDays: [ { label, dayIndex?, divs: [ { name, color,
+                 groups: { "<group label>": { group, games: [game] } },  // group games
+                 games: [game] } ] } ],                                     // playoff games
+  bracketDays: [ ... ],   // a summary view of playoff games; the same games also sit in gameDays
+  totalCourts, courts: [ { court, loc } ],
+  daySlots: [ ["09:00", ...] ],   // each day's slot times; use these, not the Setup fields
+  trainingGames: [ { day, time, court, loc, divName, t1, t2 } ],
+  venueRestMandatory
 }
+game = { time, court, loc, t1, t2, lbl?, score1, score2, locked }
 ```
-**Critical:** Any code iterating `sched` must handle both shapes: `d.games` (bracket) and `d.groups[gk].games` (round robin). See `computeStandings`, `validateRoundRobin`, `isRoundRobinComplete`, and `renderDayBlock` for the pattern.
 
-## Scheduling Logic
-- `buildRounds(pairs)` — splits matchups into rounds where no team appears twice (used internally)
-- Main scheduling loop (inside the `genBtn` click handler) — slot-based greedy algorithm: iterates available court/time slots, picks the first unplaced matchup where both teams are free (120-min gap enforced) and neither team has hit `maxGPD` for that day
-- `placeGames(matchups, ...)` — used only for the finals/bracket day (places labeled SF/FINAL slots)
-- Round robin fills first `(nDays - 1)` days; if games overflow, extra days are added automatically (up to `MAX_EXTRA_DAYS = 10`)
-- Last day is always semifinals + finals bracket
-- Lunch break window is respected — no games placed during it
-- **Main-venue guarantee** (Step 4b): after all RR/PO placement, a swap pass ensures every team plays at least one RR game at the main venue. Uses same-slot court swaps (no timing changes) so Blanes utilization stays at 100%.
+Code that walks games must handle both `d.groups[gk].games` and `d.games`, and must not count playoff games twice (they appear in both `gameDays` and `bracketDays`).
 
-## Scoring and Bracket Flow
-- Score inputs: `<input class="score-in score1|score2" data-day data-div data-gi data-gk>`
-- Scores are written directly into `sched.gameDays[day].divs[div].groups[gk].games[gi]`
-- Editing a locked score requires modal confirmation (sets `game.locked = false`)
-- `isRoundRobinComplete()` — returns `false` if any non-`lbl` game lacks both scores; gates bracket rendering
-- `seedBracketFromStandings()` — once complete, auto-fills the FINAL slot with rank-1 vs rank-2
+### Rules the engine applies (main ones)
 
-## When Making Changes
-- Test with the default 8 divisions × mixed team counts × 10 courts × 3 days config
-- Verify no team plays twice on the same day
-- For grouped divisions, game count per group = n*(n-1)/2 where n = group size (≤4)
-- When touching game iteration, always handle both `d.games` and `d.groups[gk].games`
-- Keep file size under 100KB
+- At most `maxGPD` games per team per day; a team never plays twice in one slot.
+- Rest between a team's games: 180 minutes start to start at the same venue, 270 across venues (switchable).
+- Lunch window: no games. Venue hours and blocks; late team arrivals; division and team venue rules (Mandatory or High-Priority).
+- Group games come before playoffs. Finals, 3rd place and semi-finals follow the venue rules for those rounds.
+- Every team should play at least one group game at the main venue. This is best effort, not guaranteed.
+- After solving, training games can fill a team's blank day, and blank days are rotated between teams.
+
+## Where things are going
+
+The audit of December 2026 and the ordered plan are in the pinned Roadmap issue (#83). Product decisions are recorded in [docs/decisions.md](docs/decisions.md).
