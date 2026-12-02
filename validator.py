@@ -32,7 +32,7 @@ collides with a playoff game is still caught.
 from itertools import combinations
 from collections import defaultdict
 
-from scheduler import _build_context, _time_to_min, _min_to_time, _is_blacked_out
+from scheduler import _build_context, _time_to_min, _min_to_time, _is_blacked_out, _unmatched_rules
 
 
 def _norm(s):
@@ -315,6 +315,7 @@ def validate_schedule(config, games, original_games=None):
         'valid': all(c['passed'] for c in checks),
         'checks': checks,
         'notes': notes,
+        'unmatchedRules': _unmatched_rules(config, ctx),
     }
     if original_games is not None:
         result['health'] = compare_health(ctx, _build_recs(original_games, ctx), recs)
@@ -911,5 +912,6 @@ def report_health(config, games):
             _hr_back_to_back(ctx, rr),
             _hr_finals_atmosphere(ctx, recs),
             _hr_shuttle_balance(ctx, recs),
-        ]
+        ],
+        'unmatchedRules': _unmatched_rules(config, ctx),
     }

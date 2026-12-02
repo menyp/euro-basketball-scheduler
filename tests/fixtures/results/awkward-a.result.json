@@ -1,4 +1,213 @@
 {
+ "check": {
+  "breaks": [
+   {
+    "court": "Court 3",
+    "day": 1,
+    "div": "U16 BOYS",
+    "message": "SF 2: 3rd Group C vs 3rd Group D [U16 BOYS]: \"3rd Group D\" but Group D has only 2 teams",
+    "rule": "bracket_shape",
+    "teams": [
+     "3rd Group C",
+     "3rd Group D"
+    ],
+    "time": "17:30",
+    "title": "The playoff bracket is consistent",
+    "venue": "Blanes"
+   },
+   {
+    "court": "Court 1",
+    "day": 2,
+    "div": "U12 MIXED",
+    "message": "7th Place: 4th Group A vs 4th Group B [U12 MIXED]: \"4th Group A\" but Group A has only 3 teams",
+    "rule": "bracket_shape",
+    "teams": [
+     "4th Group A",
+     "4th Group B"
+    ],
+    "time": "10:30",
+    "title": "The playoff bracket is consistent",
+    "venue": "Blanes"
+   },
+   {
+    "court": "Court 5",
+    "day": 2,
+    "div": "U12 MIXED",
+    "message": "U12 MIXED: 1st place of Group A feeds 2 playoff games (SF 1, SF 2)",
+    "rule": "bracket_shape",
+    "teams": [
+     "1st Group B",
+     "1st Group A"
+    ],
+    "time": "09:00",
+    "title": "The playoff bracket is consistent",
+    "venue": "Blanes"
+   },
+   {
+    "court": "Court 5",
+    "day": 2,
+    "div": "U12 MIXED",
+    "message": "U12 MIXED: 1st place of Group B feeds 2 playoff games (SF 1, SF 2)",
+    "rule": "bracket_shape",
+    "teams": [
+     "1st Group B",
+     "1st Group A"
+    ],
+    "time": "09:00",
+    "title": "The playoff bracket is consistent",
+    "venue": "Blanes"
+   },
+   {
+    "court": null,
+    "day": null,
+    "div": "U14 GIRLS",
+    "message": "U14 GIRLS (3 groups) has no playoff games at all",
+    "rule": "bracket_shape",
+    "teams": [],
+    "time": null,
+    "title": "The playoff bracket is consistent",
+    "venue": null
+   },
+   {
+    "court": "Court 5",
+    "day": 2,
+    "div": "U12 MIXED",
+    "message": "7 teams (U12 MIXED T01, U12 MIXED T02, U12 MIXED T03, U12 MIXED T04, U12 MIXED T05, U12 MIXED T06, U12 MIXED T07), for whoever reaches both games in two games at once on day 3: SF 1: 1st Group A vs 1st Group B [U12 MIXED] and SF 2: 1st Group B vs 1st Group A [U12 MIXED] at 09:00",
+    "rule": "team_double_booked",
+    "teams": [
+     "U12 MIXED T01",
+     "U12 MIXED T02",
+     "U12 MIXED T03",
+     "U12 MIXED T04",
+     "U12 MIXED T05",
+     "U12 MIXED T06",
+     "U12 MIXED T07"
+    ],
+    "time": "09:00",
+    "title": "No team is in two games at once",
+    "venue": "Blanes"
+   },
+   {
+    "court": null,
+    "day": 2,
+    "div": "U12 MIXED",
+    "message": "U12 MIXED, day 3: U12 MIXED T01, U12 MIXED T02, U12 MIXED T03, U12 MIXED T04, U12 MIXED T05, U12 MIXED T06, U12 MIXED T07 could play 3 games (max 2)",
+    "rule": "max_per_day",
+    "teams": [
+     "U12 MIXED T01",
+     "U12 MIXED T02",
+     "U12 MIXED T03",
+     "U12 MIXED T04",
+     "U12 MIXED T05",
+     "U12 MIXED T06",
+     "U12 MIXED T07"
+    ],
+    "time": null,
+    "title": "At most the allowed games per team per day",
+    "venue": null
+   }
+  ],
+  "moreBreaks": 0,
+  "notes": [],
+  "ok": false,
+  "rules": [
+   {
+    "breaks": 0,
+    "id": "all_group_games",
+    "title": "Every group game is placed exactly once"
+   },
+   {
+    "breaks": 0,
+    "id": "not_placed",
+    "title": "Nothing is left unplaced"
+   },
+   {
+    "breaks": 5,
+    "id": "bracket_shape",
+    "title": "The playoff bracket is consistent"
+   },
+   {
+    "breaks": 0,
+    "id": "known_court",
+    "title": "Every game is on a court that exists"
+   },
+   {
+    "breaks": 0,
+    "id": "valid_start",
+    "title": "Every game starts on one of the day's slots"
+   },
+   {
+    "breaks": 0,
+    "id": "lunch",
+    "title": "No game during the lunch break"
+   },
+   {
+    "breaks": 0,
+    "id": "court_double_booked",
+    "title": "No court has two games at once"
+   },
+   {
+    "breaks": 1,
+    "id": "team_double_booked",
+    "title": "No team is in two games at once"
+   },
+   {
+    "breaks": 0,
+    "id": "self_play",
+    "title": "No team plays itself"
+   },
+   {
+    "breaks": 1,
+    "id": "max_per_day",
+    "title": "At most the allowed games per team per day"
+   },
+   {
+    "breaks": 0,
+    "id": "rest_same_venue",
+    "title": "Rest between games at the same venue (180 min start to start)"
+   },
+   {
+    "breaks": 0,
+    "id": "rest_venue_change",
+    "title": "Rest after a venue change (270 min start to start)"
+   },
+   {
+    "breaks": 0,
+    "id": "division_venue",
+    "title": "Division venue rules (Mandatory)"
+   },
+   {
+    "breaks": 0,
+    "id": "team_venue_block",
+    "title": "Team and zone venue blocks (Mandatory)"
+   },
+   {
+    "breaks": 0,
+    "id": "main_venue_group_game",
+    "title": "Every team plays a group game at the main venue"
+   },
+   {
+    "breaks": 0,
+    "id": "late_arrival",
+    "title": "Late-arrival rules"
+   },
+   {
+    "breaks": 0,
+    "id": "blackout",
+    "title": "Venue blackout windows"
+   },
+   {
+    "breaks": 0,
+    "id": "groups_before_playoffs",
+    "title": "All group games before the playoffs (per division)"
+   },
+   {
+    "breaks": 0,
+    "id": "finals_venue",
+    "title": "Final, 3rd place and semi-finals at the main venue (Mandatory)"
+   }
+  ]
+ },
  "divisions": [
   {
    "color": "#FF6B00",
@@ -1297,6 +1506,9 @@
   "unscheduled": 0
  },
  "status": "optimal",
+ "unmatchedRules": [
+  "Venue rule for division \"U18 BOYS\": there is no division of that name, so the rule does nothing."
+ ],
  "unscheduledGames": [],
  "venueBlackouts": [],
  "venueRules": [

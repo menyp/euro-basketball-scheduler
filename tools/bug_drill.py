@@ -149,6 +149,19 @@ BUGS = [
     ('T10', "Blank-day rotation takes away a team's only main-venue group game", 'scheduler.py',
      [("                if must_stay_main and c_idx not in main_courts:\n", "                if False:\n")], ['python']),
 
+    # ── Every result checked before you see it (story 3.6, server part) ──
+    ('C1', 'A failed step after the solve loses the schedule', 'scheduler.py',
+     [('    except Exception as e:\n        import traceback\n        traceback.print_exc()\n        out = assembled\n',
+       '    except ZeroDivisionError as e:\n        import traceback\n        traceback.print_exc()\n        out = assembled\n')],
+     ['python']),
+    ('C2', 'A step after the solve that fails half way leaves its changes', 'scheduler.py',
+     [('_apply_no_blank_day_check(copy.deepcopy(assembled), ctx)', '_apply_no_blank_day_check(assembled, ctx)')],
+     ['python']),
+    ('C3', 'Generate stops sending the rule check', 'app.py',
+     [("        result['check'] = check_result(config, result)\n", '')], ['python']),
+    ('C4', 'A blackout with a misspelt venue is not listed', 'scheduler.py',
+     [('        if name not in venues:\n', '        if False:\n')], ['python']),
+
     # ── The solver model (caught by the fingerprint, story 2.6) ──
     ('E1', 'Phase 1: same-venue rest shortened to 120 minutes', 'scheduler.py',
      [('                                if rule_rest and same_v and gap < 180:\n'

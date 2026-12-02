@@ -19,6 +19,7 @@ Usage:
 from ortools.sat.python import cp_model
 from itertools import combinations
 from collections import defaultdict
+import copy
 import json
 import os
 import time
@@ -1101,6 +1102,167 @@ def _apply_no_blank_day_check(assembled, ctx):
     return assembled
 
 
+def _unmatched_rules(config, ctx):
+    """Plain-language notes for every rule in the setup that matches nothing and
+    so does nothing: a venue, division, team, group or day the setup does not
+    have. It follows the matching _build_context uses (venue names in rules
+    without case; blackout venues and team names exactly as written), so a note
+    here means the solver really ignored that rule or that part of it."""
+    notes = []
+    n_days = ctx['n_days']
+    venues = []
+    for c in ctx['courts']:
+        if c['venue'] not in venues:
+            venues.append(c['venue'])
+    by_lower = {v.lower(): v for v in venues}
+    div_teams = defaultdict(set)
+    div_groups = defaultdict(set)
+    for (dn, letter), teams in ctx['groups'].items():
+        div_teams[dn] |= set(teams)
+        div_groups[dn].add(letter)
+    main = ctx['main_venue']
+
+    def day_text(day):
+        if isinstance(day, int) and not isinstance(day, bool) and 0 <= day < n_days:
+            return None
+        if isinstance(day, str):
+            return 'its day is written as text ("%s")' % day
+        return 'day %s is not a day of this tournament (days 1 to %d)' % (
+            day + 1 if isinstance(day, int) else day, n_days)
+
+    def unknown_venues(names, skip_main=False):
+        return [v for v in names if v and v.lower() not in by_lower
+                and not (skip_main and v.lower() == main.lower())]
+
+    def team_missing(entry):
+        dn = (entry.get('div') or '').strip()
+        tm = (entry.get('team') or '').strip()
+        if not dn or not tm:
+            return None
+        if dn not in div_teams:
+            return 'division "%s" does not exist' % dn
+        if tm not in div_teams[dn]:
+            return '"%s" is not a team of %s' % (tm, dn)
+        return None
+
+    if not ctx['blanes_courts']:
+        notes.append('The main venue "%s" is not one of your venues, so no game counts as played at the '
+                     'main venue and Finals cannot be kept there.' % main)
+    secondary = ((config.get('setupFields') or {}).get('secondaryVenue') or '').strip()
+    if secondary and secondary.lower() not in by_lower:
+        notes.append('The second venue "%s" is not one of your venues, so it is not used.' % secondary)
+
+    for vr in config.get('venueRules') or []:
+        dn = vr.get('divName', '')
+        if 'venues' in vr and 'mode' in vr:
+            names = [v for v in vr.get('venues') or [] if v]
+        else:
+            prio = vr.get('prio', 'any')
+            if prio in ('blanes-only', 'blanes-pref-1'):
+                names = [main]
+            elif isinstance(prio, str) and ',' in prio:
+                names = [v.strip() for v in prio.split(',') if v.strip()]
+            else:
+                continue
+        if dn not in div_teams:
+            notes.append('Venue rule for division "%s": there is no division of that name, so the rule '
+                         'does nothing.' % dn)
+            continue
+        bad = unknown_venues(names)
+        if bad:
+            good = [by_lower[v.lower()] for v in names if v.lower() in by_lower]
+            notes.append('Venue rule for %s names %s, which is not one of your venues%s.' % (
+                dn, ', '.join('"%s"' % v for v in bad),
+                '; the rule uses only ' + ', '.join(good) if good else ', so the rule does nothing'))
+
+    for rule in config.get('teamVenueRules') or []:
+        bad = unknown_venues([v for v in rule.get('venues') or [] if v], skip_main=True)
+        if bad:
+            notes.append('Team venue rule names %s, which is not one of your venues.'
+                         % ', '.join('"%s"' % v for v in bad))
+        for entry in rule.get('teams') or []:
+            why = team_missing(entry) if isinstance(entry, dict) else None
+            if why:
+                notes.append('Team venue rule: %s, so the rule does nothing for that entry.' % why)
+
+    for rule in config.get('zoneVenueRules') or []:
+        zone = (rule.get('zone') or '').strip()
+        if zone.lower() not in ('white', 'black'):
+            notes.append('Zone venue rule for zone "%s": only the White and Black zones exist, so the rule '
+                         'does nothing.' % zone)
+            continue
+        bad = unknown_venues([v for v in rule.get('venues') or [] if v], skip_main=True)
+        if bad:
+            notes.append('Zone venue rule for %s names %s, which is not one of your venues.'
+                         % (zone.capitalize(), ', '.join('"%s"' % v for v in bad)))
+    for entry in config.get('teamZones') or []:
+        why = team_missing(entry) if isinstance(entry, dict) else None
+        if why:
+            notes.append('Shuttle zone: %s, so that zone setting does nothing.' % why)
+
+    for bo in config.get('venueBlackouts') or []:
+        name = bo.get('venue') or ''
+        if name not in venues:
+            close = by_lower.get(name.strip().lower())
+            notes.append('Blackout for "%s": no venue has exactly that name%s, so the blackout does nothing.'
+                         % (name, ' (did you mean "%s"?)' % close if close else ''))
+        why = day_text(bo.get('day'))
+        if why:
+            notes.append('Blackout for "%s": %s, so the blackout does nothing.' % (name, why))
+
+    for rule in config.get('teamAvailability') or []:
+        nb = rule.get('notBefore')
+        if not nb:
+            continue
+        try:
+            _time_to_min(nb)
+        except Exception:
+            notes.append('Late arrival: "%s" is not a time, so the rule does nothing.' % nb)
+            continue
+        why = day_text(rule.get('day', 0))
+        if why:
+            notes.append('Late arrival (not before %s): %s, so the rule does nothing.' % (nb, why))
+        for entry in rule.get('teams') or []:
+            why = team_missing(entry) if isinstance(entry, dict) else None
+            if why:
+                notes.append('Late arrival (not before %s): %s, so the rule does nothing for that entry.'
+                             % (nb, why))
+
+    for req in ctx.get('required_training_games') or []:
+        dn = req['divName']
+        if dn not in div_teams:
+            notes.append('Training game asked for %s: there is no division "%s", so it is not placed.'
+                         % (req['t1'], dn))
+            continue
+        m = _GROUP_PLACE_RE.match(req['t1'])
+        if m and m.group(1) not in div_groups[dn]:
+            notes.append('Training game asked for %s in %s: that division has no Group %s, so it is not '
+                         'placed.' % (req['t1'], dn, m.group(1)))
+        elif not m and req['t1'] not in div_teams[dn]:
+            notes.append('Training game asked for "%s": not a team of %s, so it is not placed.' % (req['t1'], dn))
+    return notes
+
+
+def _finish(assembled, ctx, config):
+    """The steps after the solve (training games, the blank-day rotation), and
+    the notes on rules that match nothing. A finished solve is never lost: if a
+    step fails, the schedule comes back as the solver left it, with a warning."""
+    try:
+        out = _apply_no_blank_day_check(copy.deepcopy(assembled), ctx)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        out = assembled
+        out.setdefault('warnings', []).append(
+            'The steps after the solve (training games, days without a game) failed: %s. The schedule is '
+            'shown as the solver made it, without training games.' % e)
+    try:
+        out['unmatchedRules'] = _unmatched_rules(config, ctx)
+    except Exception as e:
+        out['unmatchedRules'] = ['The rules could not be checked for names that match nothing: %s' % e]
+    return out
+
+
 def solve_schedule(config, time_limit=120):
     """Iterative two-phase solver. Returns frontend-compatible schedule dict."""
     start_time = time.time()
@@ -1143,7 +1305,8 @@ def solve_schedule(config, time_limit=120):
                 return {'error': f"RR phase {ctx['status_names'].get(p1_status, 'INFEASIBLE')}. "
                                  f"{ctx['num_rr']} RR games need {rr_slots} court-slots "
                                  f"(total capacity: {total_slots}).",
-                        'status': ctx['status_names'].get(p1_status, 'INFEASIBLE')}
+                        'status': ctx['status_names'].get(p1_status, 'INFEASIBLE'),
+                        'unmatchedRules': _unmatched_rules(config, ctx)}
             # Later iteration: use the last good result we have
             print(f"[Scheduler] Phase 1 became infeasible at iteration {iteration+1} — "
                   f"using last good result from iteration {iteration}")
@@ -1175,7 +1338,7 @@ def solve_schedule(config, time_limit=120):
                       f"in {total_elapsed:.1f}s ({iteration+1} iteration(s))")
             _progress_done()
             assembled = _assemble_sched(rr_result, po_result, [], ctx, config)
-            return _apply_no_blank_day_check(assembled, ctx)
+            return _finish(assembled, ctx, config)
 
         # Lever C: plateau detection — if blocked count didn't shrink, we're
         # not making progress. Bail before wasting another full iteration.
@@ -1219,11 +1382,12 @@ def solve_schedule(config, time_limit=120):
 
     if last_rr_result is None:
         return {'error': 'Solver produced no schedule after iterative feedback.',
-                'status': 'INFEASIBLE'}
+                'status': 'INFEASIBLE',
+                'unmatchedRules': _unmatched_rules(config, ctx)}
 
     unscheduled = [_blocked_to_unsched(pg) for pg in (last_blocked or [])]
     assembled = _assemble_sched(last_rr_result, last_po_result or [], unscheduled, ctx, config)
-    return _apply_no_blank_day_check(assembled, ctx)
+    return _finish(assembled, ctx, config)
 
 
 # ══════════════════════════════════════════════════════════════════════════════

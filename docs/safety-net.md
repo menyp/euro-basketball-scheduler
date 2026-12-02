@@ -12,13 +12,21 @@ What checks the scheduler on every pull request and every night, and what to do 
 | **Page flow** (`tests/flow-tests.js`) | The page handles a real solver result end to end: scores, standings, seeding, Audit, Save/Load, Excel export, Validate Edited Excel, an Edit Mode move | Read the FAIL line; `KNOWN` lines are known bugs and do not fail |
 | **Server on a saved schedule** (`tests/python/test_server_saved.py`) | Everything around the solver (training games, blank-day rotation, validator, health report, the API routes), with a recorded solver run instead of solving | Read the failing test's message |
 
-The saved solver run lives in `tests/fixtures/results/`. Re-save it with `python tools/save_solver_result.py awkward-a` only when the shape of the result changes on purpose.
+The saved solver run lives in `tests/fixtures/results/`. Re-save it with `python tools/save_solver_result.py awkward-a` only when the shape of the result changes on purpose. When only a step after the solver or the route changed, rebuild the result from the recorded run instead, without solving: `python tools/save_solver_result.py --from-recording awkward-a`.
+
+## In every result the app gets (story 3.6)
+
+- `/api/generate` sends `check`, the referee's verdict on the schedule it returns: every rule with its number of breaks, and the breaks themselves (at most 200). If the check itself fails, `check` says so and the schedule still comes back.
+- If a step after the solve fails (training games, the blank-day rotation), the schedule comes back as the solver made it, with a line in `warnings`. A finished solve is never lost.
+- `/api/generate`, `/api/validate` and `/api/health-report` send `unmatchedRules`: one plain sentence for every rule that matches nothing in the setup (a venue, team, division, group or day it does not have), so it does nothing.
+
+The page does not show these yet; that part of story 3.6 waits for an approved sketch.
 
 ## Every night (`.github/workflows/nightly.yml`)
 
 | Job | What it does |
 | --- | --- |
-| **Bug drill** (`tools/bug_drill.py`) | Plants 44 known bugs, one at a time, in a scratch copy, and checks the tests catch each. A `MISSED` bug means the tests have a gap. A `STALE` bug means the code it changes was rewritten: update its entry |
+| **Bug drill** (`tools/bug_drill.py`) | Plants 48 known bugs, one at a time, in a scratch copy, and checks the tests catch each. A `MISSED` bug means the tests have a gap. A `STALE` bug means the code it changes was rewritten: update its entry |
 | **Real setups** | Solves June 2026, the page's sample and the 57-team awkward setup with seeds 1, 2 and 3, up to 10 minutes per solver phase. The referee checks every schedule |
 | **Random setups** | Ten random tournaments, checked by the referee. The summary names the seed; rerun one with `python tools/nightly.py random --seed <seed> --only <n>` |
 
