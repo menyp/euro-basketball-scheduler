@@ -1490,6 +1490,7 @@ def _build_context(config):
         'max_gpd': max_gpd,
         'rule_rest': rule_rest, 'rule_venue_rest': rule_venue_rest,
         'rule_no_blank_day': rule_no_blank_day,
+        'solver_settings': _parse_solver_settings(config.get('solverSettings')),
         'required_training_games': required_training_games,
         'main_venue_final': main_venue_final, 'main_venue_3rd': main_venue_3rd,
         'main_venue_sf': main_venue_sf,
@@ -1550,6 +1551,44 @@ def _age_weight(divname):
 # ══════════════════════════════════════════════════════════════════════════════
 # PHASE 1 — RR PLACEMENT
 # ══════════════════════════════════════════════════════════════════════════════
+
+def _parse_solver_settings(raw):
+    """Optional `solverSettings` from the config, for tests and quality runs.
+
+    {"randomSeed": int, "numWorkers": int, "deterministicTime": seconds}
+    Returns None when absent, so real solves keep their usual settings.
+    """
+    if not isinstance(raw, dict) or not raw:
+        return None
+    out = {'random_seed': int(raw.get('randomSeed', 0)),
+           'num_workers': max(1, int(raw.get('numWorkers', 1)))}
+    if raw.get('deterministicTime') is not None:
+        out['deterministic_time'] = float(raw['deterministicTime'])
+    return out
+
+
+def _configure_solver(solver, ctx, time_limit):
+    """Set the CP-SAT parameters for one solve phase.
+
+    Real solves (no `solverSettings`): every core up to 16 and a wall-clock
+    limit, exactly as before.
+    With `solverSettings` (tests, quality runs): a fixed seed, a fixed number
+    of workers, and a work budget in CP-SAT's deterministic time, which does
+    not depend on the machine's speed. With one worker the same setup then
+    gives the same schedule every time. The wall-clock limit stays as a
+    safety net and should be set well above the budget.
+    """
+    solver.parameters.max_time_in_seconds = time_limit
+    settings = ctx.get('solver_settings')
+    if not settings:
+        # Lever A: scale workers to available cores (CP-SAT scales near-linearly).
+        solver.parameters.num_workers = min(16, os.cpu_count() or 8)
+        return
+    solver.parameters.num_workers = settings['num_workers']
+    solver.parameters.random_seed = settings['random_seed']
+    if settings.get('deterministic_time') is not None:
+        solver.parameters.max_deterministic_time = settings['deterministic_time']
+
 
 def _solve_phase1(ctx, forbidden_cells, time_limit, hints=None):
     """
@@ -2030,9 +2069,7 @@ def _solve_phase1(ctx, forbidden_cells, time_limit, hints=None):
         model.minimize(sum(all_penalty_terms))
 
     solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = time_limit
-    # Lever A: scale workers to available cores (CP-SAT scales near-linearly).
-    solver.parameters.num_workers = min(16, os.cpu_count() or 8)
+    _configure_solver(solver, ctx, time_limit)
     status = solver.solve(model)
     _progress(f"Phase 1 status: {ctx['status_names'].get(status, status)}")
 
@@ -2723,9 +2760,7 @@ def _solve_phase2(ctx, rr_result, rr_occupied, time_limit, po_excluded_cells=Non
         po_model.minimize(sum(obj_terms))
 
     po_solver = cp_model.CpSolver()
-    po_solver.parameters.max_time_in_seconds = time_limit
-    # Lever A: scale workers to available cores (CP-SAT scales near-linearly).
-    po_solver.parameters.num_workers = min(16, os.cpu_count() or 8)
+    _configure_solver(po_solver, ctx, time_limit)
     po_status = po_solver.solve(po_model)
     _progress(f"Phase 2 status: {ctx['status_names'].get(po_status, po_status)}")
 
