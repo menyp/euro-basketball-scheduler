@@ -848,6 +848,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     shuttleBuildReport: function() { return _shuttleBuildReport(); },
     buildSnapshot: function() { return buildSnapshot(); },
     xlsxDayHeader: function() { return _XLSX_DAY_HEADER.slice(); },
+    xlsxDaySheets: function() {
+      var n = 0;
+      return _xlsxBuildAllDaySheets({ next: function() { return ++n; } });
+    },
     getSched: function() { return sched; }
   };
   var sched = {};
@@ -9068,13 +9072,21 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
                'Male/Female/Mix', 'Court', 'City', 'Local Team', 'Visiting Team',
                'Referees', 'Volunteers', 'Notes']);
 
-    // Build a lookup: "<HH:MM>|<court name>" → game (with division metadata)
+    // Build a lookup: "<HH:MM>|<court name>" → list of entries (game or
+    // training game, with division metadata). A list, not a single entry, so
+    // two entries on one court and time both reach the file.
     var lookup = {};
+    var expected = 0;
+    var addEntry = function(time, court, entry) {
+      var m = toM(time || '');
+      var k = (isNaN(m) ? String(time || '') : toT(m)) + '|' + (court || '');
+      (lookup[k] = lookup[k] || []).push(entry);
+      expected++;
+    };
     (dayEntry.divs || []).forEach(function(d) {
       var meta = _xlsxParseDivision(d.name);
       var pushGame = function(g, groupKey) {
-        var k = (g.time || '') + '|' + (g.court || '');
-        lookup[k] = { g: g, divName: d.name, meta: meta, groupKey: groupKey };
+        addEntry(g.time, g.court, { g: g, divName: d.name, meta: meta, groupKey: groupKey });
       };
       if (d.groups) {
         Object.keys(d.groups).forEach(function(gk) {
@@ -9090,58 +9102,77 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     // "TRAINING" stage label and italic gray styling.
     (sched.trainingGames || []).filter(function(tg) { return tg.day === dayIdx; }).forEach(function(tg) {
       var meta = _xlsxParseDivision(tg.divName);
-      var k = (tg.time || '') + '|' + (tg.court || '');
-      lookup[k] = {
+      addEntry(tg.time, tg.court, {
         g: { time: tg.time, court: tg.court, loc: tg.loc, t1: tg.t1, t2: tg.t2, lbl: 'TRAINING' },
         divName: tg.divName, meta: meta, groupKey: '', isTraining: true
-      };
+      });
     });
     var trainingRows = {};
 
-    // Determine the day's time slots and court list. Use whatever is on sched, else derive.
+    // The day's time slots come from the schedule itself, so changing the
+    // hours or the lunch break on Setup after generating can no longer push
+    // games out of the file. Lunch is read from Setup only to place the
+    // divider row. The court list also comes from the schedule.
     var lS = document.getElementById('lS').value || '13:30';
     var lE = document.getElementById('lE').value || '14:30';
-    var dayHours = getDayHours();
-    var hours = dayHours[Math.min(dayIdx, dayHours.length - 1)];
-    var slotMins = buildTimeSlots(toM(hours.start), toM(hours.end), toM(lS), toM(lE));
+    var gridMins = _xlsxDaySlotMinutes(dayIdx, lS, lE);
     var courts = (sched && sched.courts && sched.courts.length) ? sched.courts : getCourts();
+    var listedCourt = {};
+    courts.forEach(function(c) { listedCourt[c.court] = true; });
 
-    var lunchStartFrac = _xlsxTimeFraction(lS);
-    var lunchInserted = false;
+    // A game at a time that is not one of the day's slots (moved by hand, or
+    // an older saved file) still gets its own time block, in time order.
+    var slotMins = gridMins.slice();
+    Object.keys(lookup).forEach(function(k) {
+      var m = toM(k.slice(0, k.indexOf('|')));
+      if (!isNaN(m) && slotMins.indexOf(m) === -1) slotMins.push(m);
+    });
+    slotMins.sort(function(a, b) { return a - b; });
+    var lunchAt = _xlsxLunchDividerIndex(slotMins, toM(lS), toM(lE));
+
+    var emitted = 0, offGrid = 0;
+    var done = {};
+    var emitEntry = function(hit, slotFrac) {
+      var g = hit.g;
+      var pc = _xlsxParseCourt(g);
+      var isT = !!hit.isTraining;
+      if (isT) trainingRows[rows.length] = true;
+      rows.push([
+        slotFrac,
+        isT ? '' : matchCounter.next(),
+        isT ? 'TRAINING' : _xlsxStageLabel(g),
+        hit.meta.category,
+        isT ? '' : _xlsxGroupLetter(hit.groupKey, hit.divName),
+        hit.meta.gender,
+        pc.courtNum,
+        pc.city,
+        _xlsxTeamLabel(g, 1),
+        _xlsxTeamLabel(g, 2),
+        '', '', ''
+      ]);
+      emitted++;
+    };
     var slotIdx = 0;
 
-    slotMins.forEach(function(mins) {
+    slotMins.forEach(function(mins, si) {
       var hhmm = toT(mins);
       var slotFrac = _xlsxTimeFraction(hhmm);
-      // Insert LUNCH TIME row when we cross over the lunch window
-      if (!lunchInserted && slotFrac >= lunchStartFrac) {
+      var onGrid = gridMins.indexOf(mins) !== -1;
+      if (si === lunchAt) {
         slotBoundaries.push({ startRow: rows.length, endRow: rows.length, kind: 'lunch' });
         rows.push(['', 'LUNCH TIME']);
-        lunchInserted = true;
       }
       var blockStart = rows.length;
       courts.forEach(function(c) {
         var key = hhmm + '|' + c.court;
-        var hit = lookup[key];
-        if (hit) {
-          var g = hit.g;
-          var pc = _xlsxParseCourt(g);
-          var isT = !!hit.isTraining;
-          if (isT) trainingRows[rows.length] = true;
-          rows.push([
-            slotFrac,
-            isT ? '' : matchCounter.next(),
-            isT ? 'TRAINING' : _xlsxStageLabel(g),
-            hit.meta.category,
-            isT ? '' : _xlsxGroupLetter(hit.groupKey, hit.divName),
-            hit.meta.gender,
-            pc.courtNum,
-            pc.city,
-            _xlsxTeamLabel(g, 1),
-            _xlsxTeamLabel(g, 2),
-            '', '', ''
-          ]);
-        } else {
+        var hits = lookup[key];
+        if (hits && hits.length) {
+          done[key] = true;
+          hits.forEach(function(hit, i) {
+            if (!onGrid || i > 0) offGrid++;
+            emitEntry(hit, slotFrac);
+          });
+        } else if (onGrid) {
           // Empty slot row — matches reference's blank-row convention
           var pc2 = _xlsxParseCourt({ loc: c.loc, court: c.court });
           rows.push([
@@ -9151,11 +9182,63 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           ]);
         }
       });
+      // Entries on a court that is not in the schedule's court list.
+      Object.keys(lookup).forEach(function(k) {
+        if (done[k] || k.slice(0, k.indexOf('|')) !== hhmm) return;
+        if (listedCourt[k.slice(k.indexOf('|') + 1)]) return;
+        done[k] = true;
+        lookup[k].forEach(function(hit) { offGrid++; emitEntry(hit, slotFrac); });
+      });
       slotBoundaries.push({ startRow: blockStart, endRow: rows.length - 1, banded: (slotIdx % 2 === 1) });
       slotIdx++;
     });
 
-    return { rows: rows, slotBoundaries: slotBoundaries, trainingRows: trainingRows };
+    // Anything still left (for example an entry without a readable time)
+    // goes in one last block, so nothing is silently dropped.
+    var leftStart = rows.length;
+    Object.keys(lookup).forEach(function(k) {
+      if (done[k]) return;
+      lookup[k].forEach(function(hit) { offGrid++; emitEntry(hit, ''); });
+    });
+    if (rows.length > leftStart) {
+      slotBoundaries.push({ startRow: leftStart, endRow: rows.length - 1, banded: (slotIdx % 2 === 1) });
+    }
+
+    return { rows: rows, slotBoundaries: slotBoundaries, trainingRows: trainingRows,
+             expected: expected, emitted: emitted, offGrid: offGrid };
+  }
+
+  // The day's slot times in minutes: from the schedule when it carries them
+  // (every schedule made by the solver or the page does), otherwise from Setup.
+  function _xlsxDaySlotMinutes(dayIdx, lS, lE) {
+    var ds = sched && sched.daySlots;
+    if (ds && ds.length) {
+      var list = ds[Math.min(dayIdx, ds.length - 1)] || [];
+      return list.map(function(t) { return toM(t); }).filter(function(m) { return !isNaN(m); });
+    }
+    var dayHours = getDayHours();
+    var hours = dayHours[Math.min(dayIdx, dayHours.length - 1)];
+    return buildTimeSlots(toM(hours.start), toM(hours.end), toM(lS), toM(lE));
+  }
+
+  // Where the LUNCH TIME divider row goes: the index of the slot it precedes,
+  // or -1 for none. When no slot falls inside Setup's lunch window (the normal
+  // case), it goes before the first slot at or after lunch start, as before.
+  // When Setup's lunch no longer matches the schedule, it goes into the
+  // schedule's own longest gap instead.
+  function _xlsxLunchDividerIndex(slotMins, lSm, lEm) {
+    var inside = slotMins.some(function(m) { return m >= lSm && m < lEm; });
+    if (!inside) {
+      for (var i = 0; i < slotMins.length; i++) if (slotMins[i] >= lSm) return i;
+      return -1;
+    }
+    var minGap = Infinity, maxGap = 0, at = -1;
+    for (var j = 1; j < slotMins.length; j++) {
+      var gap = slotMins[j] - slotMins[j - 1];
+      if (gap < minGap) minGap = gap;
+      if (gap > maxGap) { maxGap = gap; at = j; }
+    }
+    return (at > 0 && maxGap > minGap) ? at : -1;
   }
 
   // ── Cell styling (xlsx-js-style) ──────────────────────
@@ -9319,9 +9402,21 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     XLSX.utils.book_append_sheet(wb, gWs, 'Group Stage');
 
     // ── Per-day sheets ─────────────────────────────────
-    sched.gameDays.forEach(function(day) {
-      var dayIdx = (typeof day.dayIndex === 'number') ? day.dayIndex : sched.gameDays.indexOf(day);
-      var dayResult = _xlsxBuildDaySheetWithMap(day, dayIdx, matchCounter);
+    // Build every day first and count: the file is written only when every
+    // game and training game on the schedule has a row.
+    var dayResults = _xlsxBuildAllDaySheets(matchCounter);
+    var missing = 0, offGrid = 0;
+    dayResults.forEach(function(r) { missing += r.result.expected - r.result.emitted; offGrid += r.result.offGrid; });
+    if (missing !== 0) {
+      showToast('Excel export stopped',
+        'The file would not match the schedule (' + Math.abs(missing) + ' game row(s) out). Nothing was downloaded. Please report this.',
+        'error', true);
+      return;
+    }
+
+    dayResults.forEach(function(r) {
+      var dayIdx = r.dayIdx;
+      var dayResult = r.result;
       var ws = XLSX.utils.aoa_to_sheet(dayResult.rows);
 
       // Format column A (time) as h:mm so the fraction renders as 12:00
@@ -9350,6 +9445,20 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     });
 
     XLSX.writeFile(wb, 'tournament_schedule.xlsx');
+    if (offGrid > 0) {
+      showToast('Check ' + offGrid + ' game(s) in the Excel file',
+        offGrid + ' game(s) are outside the day\'s normal time slots, or share a court and time with another entry. '
+        + 'They are in the file at their own times. Please check them before sharing.',
+        'warn', true);
+    }
+  }
+
+  // Builds every day sheet's rows in order. Shared by the Excel export and the tests.
+  function _xlsxBuildAllDaySheets(matchCounter) {
+    return (sched.gameDays || []).map(function(day) {
+      var dayIdx = (typeof day.dayIndex === 'number') ? day.dayIndex : sched.gameDays.indexOf(day);
+      return { dayIdx: dayIdx, result: _xlsxBuildDaySheetWithMap(day, dayIdx, matchCounter) };
+    });
   }
 
   // ── Shuttle Dispatcher: in-app risk register ─────────────────────────────
