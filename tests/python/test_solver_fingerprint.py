@@ -47,17 +47,23 @@ def test_installed_ortools_matches_the_baseline():
 @pytest.mark.parametrize('name', sorted(_baseline()['fixtures']))
 def test_fingerprint_unchanged(name):
     expected = _baseline()['fixtures'][name]
-    phases = 2 if 'phase2' in expected else 1
-    got = fp.fingerprint(fp._load(name), phases)
-    assert got[0] == expected['phase1'], 'Phase 1 model changed for %s. %s' % (name, HOW_TO)
-    if phases == 2:
-        assert len(got) > 1 and got[1] == expected['phase2'], 'Phase 2 model changed for %s. %s' % (name, HOW_TO)
+    cfg = fp._load(name)
+    assert fp.fingerprint(cfg) == expected['phase1'], 'Phase 1 model changed for %s. %s' % (name, HOW_TO)
+    if 'phase2' in expected:
+        got = fp.fingerprint_phase2(cfg, fp.load_phase1(name))
+        assert got == expected['phase2'], 'Phase 2 model changed for %s. %s' % (name, HOW_TO)
+
+
+def test_phase2_setups_have_a_saved_phase1_result():
+    for name in fp.PHASE2:
+        saved = fp.load_phase1(name)
+        assert saved['rr_result'] and saved['rr_occupied']
 
 
 @pytest.mark.slow
 def test_a_changed_rule_changes_the_fingerprint():
     """The fingerprint really notices a change: one rule number differs."""
-    base = fp.fingerprint(fp._load('awkward-a'), 1)[0]
+    base = fp.fingerprint(fp._load('awkward-a'))
     cfg = fp._load('awkward-a')
     cfg['setupFields']['maxGPD'] = 3
-    assert fp.fingerprint(cfg, 1)[0] != base
+    assert fp.fingerprint(cfg) != base
