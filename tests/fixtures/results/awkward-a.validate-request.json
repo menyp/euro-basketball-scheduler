@@ -1,0 +1,1185 @@
+{
+ "config": {
+  "divisions": [
+   {
+    "name": "U12 MIXED",
+    "color": "#FF6B00",
+    "teams": [
+     "U12 MIXED T01",
+     "U12 MIXED T04",
+     "U12 MIXED T05",
+     "U12 MIXED T02",
+     "U12 MIXED T03",
+     "U12 MIXED T06",
+     "U12 MIXED T07"
+    ],
+    "manualGroups": [
+     [
+      "U12 MIXED T01",
+      "U12 MIXED T04",
+      "U12 MIXED T05"
+     ],
+     [
+      "U12 MIXED T02",
+      "U12 MIXED T03",
+      "U12 MIXED T06",
+      "U12 MIXED T07"
+     ]
+    ]
+   },
+   {
+    "name": "U14 GIRLS",
+    "color": "#3B82F6",
+    "teams": [
+     "U14 GIRLS T01",
+     "U14 GIRLS T06",
+     "U14 GIRLS T07",
+     "U14 GIRLS T02",
+     "U14 GIRLS T05",
+     "U14 GIRLS T08",
+     "U14 GIRLS T03",
+     "U14 GIRLS T04",
+     "U14 GIRLS T09"
+    ],
+    "manualGroups": [
+     [
+      "U14 GIRLS T01",
+      "U14 GIRLS T06",
+      "U14 GIRLS T07"
+     ],
+     [
+      "U14 GIRLS T02",
+      "U14 GIRLS T05",
+      "U14 GIRLS T08"
+     ],
+     [
+      "U14 GIRLS T03",
+      "U14 GIRLS T04",
+      "U14 GIRLS T09"
+     ]
+    ]
+   },
+   {
+    "name": "U16 BOYS",
+    "color": "#10B981",
+    "teams": [
+     "U16 BOYS T01",
+     "U16 BOYS T08",
+     "U16 BOYS T09",
+     "U16 BOYS T02",
+     "U16 BOYS T07",
+     "U16 BOYS T10",
+     "U16 BOYS T03",
+     "U16 BOYS T06",
+     "U16 BOYS T11",
+     "U16 BOYS T04",
+     "U16 BOYS T05"
+    ],
+    "manualGroups": [
+     [
+      "U16 BOYS T01",
+      "U16 BOYS T08",
+      "U16 BOYS T09"
+     ],
+     [
+      "U16 BOYS T02",
+      "U16 BOYS T07",
+      "U16 BOYS T10"
+     ],
+     [
+      "U16 BOYS T03",
+      "U16 BOYS T06",
+      "U16 BOYS T11"
+     ],
+     [
+      "U16 BOYS T04",
+      "U16 BOYS T05"
+     ]
+    ]
+   }
+  ],
+  "sites": [
+   {
+    "name": "Blanes",
+    "numCourts": 5
+   },
+   {
+    "name": "Santa Susanna",
+    "numCourts": 2
+   },
+   {
+    "name": "Palafolls",
+    "numCourts": 2
+   },
+   {
+    "name": "Pineda",
+    "numCourts": 1
+   }
+  ],
+  "setupFields": {
+   "nDays": "3",
+   "maxGPD": "2",
+   "lS": "13:30",
+   "lE": "14:30",
+   "mainVenue": "Blanes",
+   "secondaryVenue": "",
+   "ruleRest": true,
+   "ruleVenueRest": true,
+   "venueRestMandatory": true,
+   "ruleNoBlankDay": true,
+   "mainVenueFinal": true,
+   "mainVenue3rd": true,
+   "mainVenueSF": false,
+   "mainVenueFinalMode": "mandatory",
+   "mainVenue3rdMode": "mandatory",
+   "mainVenueSFMode": "mandatory",
+   "dayHours": [
+    {
+     "start": "09:00",
+     "end": "19:00"
+    },
+    {
+     "start": "09:00",
+     "end": "19:00"
+    },
+    {
+     "start": "09:00",
+     "end": "17:30"
+    }
+   ],
+   "finalTimes": "17:30"
+  },
+  "venueRules": [
+   {
+    "divName": "U18 BOYS",
+    "venues": [
+     "Blanes"
+    ],
+    "mode": "mandatory"
+   }
+  ],
+  "teamVenueRules": [],
+  "zoneVenueRules": [],
+  "venueBlackouts": [],
+  "teamAvailability": [],
+  "teamZones": [],
+  "teamPax": [],
+  "requiredTrainingGames": []
+ },
+ "games": [
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Court 5",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group A",
+   "t1": "U12 MIXED T01",
+   "t2": "U12 MIXED T05",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "16:00",
+   "court": "Court 5",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group A",
+   "t1": "U12 MIXED T04",
+   "t2": "U12 MIXED T05",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Court 7",
+   "loc": "Palafolls",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group B",
+   "t1": "U12 MIXED T03",
+   "t2": "U12 MIXED T07",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Court 8",
+   "loc": "Palafolls",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group B",
+   "t1": "U12 MIXED T02",
+   "t2": "U12 MIXED T06",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "16:00",
+   "court": "Court 3",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group B",
+   "t1": "U12 MIXED T03",
+   "t2": "U12 MIXED T06",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "16:00",
+   "court": "Court 4",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group B",
+   "t1": "U12 MIXED T02",
+   "t2": "U12 MIXED T07",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Court 3",
+   "loc": "Blanes",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group A",
+   "t1": "U14 GIRLS T01",
+   "t2": "U14 GIRLS T07",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "14:30",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group A",
+   "t1": "U14 GIRLS T01",
+   "t2": "U14 GIRLS T06",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Court 11",
+   "loc": "Pineda",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group B",
+   "t1": "U14 GIRLS T05",
+   "t2": "U14 GIRLS T08",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "14:30",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group B",
+   "t1": "U14 GIRLS T02",
+   "t2": "U14 GIRLS T05",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Santa Susanna Court 1",
+   "loc": "Santa Susanna",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group C",
+   "t1": "U14 GIRLS T03",
+   "t2": "U14 GIRLS T04",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "16:00",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group C",
+   "t1": "U14 GIRLS T04",
+   "t2": "U14 GIRLS T09",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group A",
+   "t1": "U16 BOYS T01",
+   "t2": "U16 BOYS T08",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "14:30",
+   "court": "Court 4",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group A",
+   "t1": "U16 BOYS T08",
+   "t2": "U16 BOYS T09",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group B",
+   "t1": "U16 BOYS T02",
+   "t2": "U16 BOYS T07",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "14:30",
+   "court": "Court 3",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group B",
+   "t1": "U16 BOYS T07",
+   "t2": "U16 BOYS T10",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Court 4",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group C",
+   "t1": "U16 BOYS T06",
+   "t2": "U16 BOYS T11",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "14:30",
+   "court": "Court 5",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group C",
+   "t1": "U16 BOYS T03",
+   "t2": "U16 BOYS T11",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "16:00",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group D",
+   "t1": "U16 BOYS T04",
+   "t2": "U16 BOYS T05",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "09:00",
+   "court": "Santa Susanna Court 1",
+   "loc": "Santa Susanna",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group A",
+   "t1": "U12 MIXED T01",
+   "t2": "U12 MIXED T04",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "09:00",
+   "court": "Court 3",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group B",
+   "t1": "U12 MIXED T02",
+   "t2": "U12 MIXED T03",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "12:00",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group B",
+   "t1": "U12 MIXED T06",
+   "t2": "U12 MIXED T07",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "09:00",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group A",
+   "t1": "U14 GIRLS T06",
+   "t2": "U14 GIRLS T07",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "10:30",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group B",
+   "t1": "U14 GIRLS T02",
+   "t2": "U14 GIRLS T08",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "10:30",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group C",
+   "t1": "U14 GIRLS T03",
+   "t2": "U14 GIRLS T09",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "09:00",
+   "court": "Court 4",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group A",
+   "t1": "U16 BOYS T01",
+   "t2": "U16 BOYS T09",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "09:00",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group B",
+   "t1": "U16 BOYS T02",
+   "t2": "U16 BOYS T10",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "09:00",
+   "court": "Court 5",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group C",
+   "t1": "U16 BOYS T03",
+   "t2": "U16 BOYS T06",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "17:30",
+   "court": "Court 4",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "1st Group A",
+   "t2": "1st Group B",
+   "lbl": "SF 1"
+  },
+  {
+   "day": 1,
+   "time": "17:30",
+   "court": "Court 5",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "1st Group C",
+   "t2": "1st Group D",
+   "lbl": "SF 2"
+  },
+  {
+   "day": 1,
+   "time": "17:30",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "2nd Group A",
+   "t2": "2nd Group B",
+   "lbl": "SF 1"
+  },
+  {
+   "day": 1,
+   "time": "19:00",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "2nd Group C",
+   "t2": "2nd Group D",
+   "lbl": "SF 2"
+  },
+  {
+   "day": 1,
+   "time": "17:30",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "3rd Group A",
+   "t2": "3rd Group B",
+   "lbl": "SF 1"
+  },
+  {
+   "day": 1,
+   "time": "17:30",
+   "court": "Court 3",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "3rd Group C",
+   "t2": "3rd Group D",
+   "lbl": "SF 2"
+  },
+  {
+   "day": 2,
+   "time": "09:00",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED — Playoffs",
+   "t1": "1st Group A",
+   "t2": "1st Group B",
+   "lbl": "SF 1"
+  },
+  {
+   "day": 2,
+   "time": "09:00",
+   "court": "Court 5",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED — Playoffs",
+   "t1": "1st Group B",
+   "t2": "1st Group A",
+   "lbl": "SF 2"
+  },
+  {
+   "day": 2,
+   "time": "16:00",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED — Playoffs",
+   "t1": "",
+   "t2": "",
+   "lbl": "3rd Place"
+  },
+  {
+   "day": 2,
+   "time": "17:30",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED — Playoffs",
+   "t1": "",
+   "t2": "",
+   "lbl": "FINAL"
+  },
+  {
+   "day": 2,
+   "time": "10:30",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED — Playoffs",
+   "t1": "3rd Group A",
+   "t2": "3rd Group B",
+   "lbl": "5th Place"
+  },
+  {
+   "day": 2,
+   "time": "10:30",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED — Playoffs",
+   "t1": "4th Group A",
+   "t2": "4th Group B",
+   "lbl": "7th Place"
+  },
+  {
+   "day": 2,
+   "time": "16:00",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "",
+   "t2": "",
+   "lbl": "3rd Place"
+  },
+  {
+   "day": 2,
+   "time": "17:30",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "",
+   "t2": "",
+   "lbl": "FINAL"
+  },
+  {
+   "day": 2,
+   "time": "10:30",
+   "court": "Court 3",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "",
+   "t2": "",
+   "lbl": "5th/6th"
+  },
+  {
+   "day": 2,
+   "time": "09:00",
+   "court": "Court 4",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "",
+   "t2": "",
+   "lbl": "7th/8th"
+  },
+  {
+   "day": 2,
+   "time": "09:00",
+   "court": "Court 3",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "",
+   "t2": "",
+   "lbl": "9th/10th"
+  },
+  {
+   "day": 2,
+   "time": "09:00",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "",
+   "t2": "",
+   "lbl": "11th/12th"
+  }
+ ],
+ "originalGames": [
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Court 5",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group A",
+   "t1": "U12 MIXED T01",
+   "t2": "U12 MIXED T05",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "16:00",
+   "court": "Court 5",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group A",
+   "t1": "U12 MIXED T04",
+   "t2": "U12 MIXED T05",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Court 8",
+   "loc": "Palafolls",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group B",
+   "t1": "U12 MIXED T02",
+   "t2": "U12 MIXED T06",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "16:00",
+   "court": "Court 4",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group B",
+   "t1": "U12 MIXED T02",
+   "t2": "U12 MIXED T07",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "16:00",
+   "court": "Court 3",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group B",
+   "t1": "U12 MIXED T03",
+   "t2": "U12 MIXED T06",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Court 7",
+   "loc": "Palafolls",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group B",
+   "t1": "U12 MIXED T03",
+   "t2": "U12 MIXED T07",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "14:30",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group A",
+   "t1": "U14 GIRLS T01",
+   "t2": "U14 GIRLS T06",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Court 3",
+   "loc": "Blanes",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group A",
+   "t1": "U14 GIRLS T01",
+   "t2": "U14 GIRLS T07",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "14:30",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group B",
+   "t1": "U14 GIRLS T02",
+   "t2": "U14 GIRLS T05",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Court 11",
+   "loc": "Pineda",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group B",
+   "t1": "U14 GIRLS T05",
+   "t2": "U14 GIRLS T08",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Santa Susanna Court 1",
+   "loc": "Santa Susanna",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group C",
+   "t1": "U14 GIRLS T03",
+   "t2": "U14 GIRLS T04",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "16:00",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group C",
+   "t1": "U14 GIRLS T04",
+   "t2": "U14 GIRLS T09",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group A",
+   "t1": "U16 BOYS T01",
+   "t2": "U16 BOYS T08",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "14:30",
+   "court": "Court 4",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group A",
+   "t1": "U16 BOYS T08",
+   "t2": "U16 BOYS T09",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group B",
+   "t1": "U16 BOYS T02",
+   "t2": "U16 BOYS T07",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "14:30",
+   "court": "Court 3",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group B",
+   "t1": "U16 BOYS T07",
+   "t2": "U16 BOYS T10",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "14:30",
+   "court": "Court 5",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group C",
+   "t1": "U16 BOYS T03",
+   "t2": "U16 BOYS T11",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "09:00",
+   "court": "Court 4",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group C",
+   "t1": "U16 BOYS T06",
+   "t2": "U16 BOYS T11",
+   "lbl": ""
+  },
+  {
+   "day": 0,
+   "time": "16:00",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group D",
+   "t1": "U16 BOYS T04",
+   "t2": "U16 BOYS T05",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "09:00",
+   "court": "Santa Susanna Court 1",
+   "loc": "Santa Susanna",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group A",
+   "t1": "U12 MIXED T01",
+   "t2": "U12 MIXED T04",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "09:00",
+   "court": "Court 3",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group B",
+   "t1": "U12 MIXED T02",
+   "t2": "U12 MIXED T03",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "12:00",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED Group B",
+   "t1": "U12 MIXED T06",
+   "t2": "U12 MIXED T07",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "09:00",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group A",
+   "t1": "U14 GIRLS T06",
+   "t2": "U14 GIRLS T07",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "10:30",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group B",
+   "t1": "U14 GIRLS T02",
+   "t2": "U14 GIRLS T08",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "10:30",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U14 GIRLS",
+   "group": "U14 GIRLS Group C",
+   "t1": "U14 GIRLS T03",
+   "t2": "U14 GIRLS T09",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "09:00",
+   "court": "Court 4",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group A",
+   "t1": "U16 BOYS T01",
+   "t2": "U16 BOYS T09",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "09:00",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group B",
+   "t1": "U16 BOYS T02",
+   "t2": "U16 BOYS T10",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "09:00",
+   "court": "Court 5",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS Group C",
+   "t1": "U16 BOYS T03",
+   "t2": "U16 BOYS T06",
+   "lbl": ""
+  },
+  {
+   "day": 1,
+   "time": "17:30",
+   "court": "Court 4",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "1st Group A",
+   "t2": "1st Group B",
+   "lbl": "SF 1"
+  },
+  {
+   "day": 1,
+   "time": "17:30",
+   "court": "Court 5",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "1st Group C",
+   "t2": "1st Group D",
+   "lbl": "SF 2"
+  },
+  {
+   "day": 1,
+   "time": "17:30",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "2nd Group A",
+   "t2": "2nd Group B",
+   "lbl": "SF 1"
+  },
+  {
+   "day": 1,
+   "time": "19:00",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "2nd Group C",
+   "t2": "2nd Group D",
+   "lbl": "SF 2"
+  },
+  {
+   "day": 1,
+   "time": "17:30",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "3rd Group A",
+   "t2": "3rd Group B",
+   "lbl": "SF 1"
+  },
+  {
+   "day": 1,
+   "time": "17:30",
+   "court": "Court 3",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "3rd Group C",
+   "t2": "3rd Group D",
+   "lbl": "SF 2"
+  },
+  {
+   "day": 2,
+   "time": "09:00",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED — Playoffs",
+   "t1": "1st Group A",
+   "t2": "1st Group B",
+   "lbl": "SF 1"
+  },
+  {
+   "day": 2,
+   "time": "09:00",
+   "court": "Court 5",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED — Playoffs",
+   "t1": "1st Group B",
+   "t2": "1st Group A",
+   "lbl": "SF 2"
+  },
+  {
+   "day": 2,
+   "time": "16:00",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED — Playoffs",
+   "t1": "",
+   "t2": "",
+   "lbl": "3rd Place"
+  },
+  {
+   "day": 2,
+   "time": "17:30",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED — Playoffs",
+   "t1": "",
+   "t2": "",
+   "lbl": "FINAL"
+  },
+  {
+   "day": 2,
+   "time": "10:30",
+   "court": "Court 2",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED — Playoffs",
+   "t1": "3rd Group A",
+   "t2": "3rd Group B",
+   "lbl": "5th Place"
+  },
+  {
+   "day": 2,
+   "time": "10:30",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U12 MIXED",
+   "group": "U12 MIXED — Playoffs",
+   "t1": "4th Group A",
+   "t2": "4th Group B",
+   "lbl": "7th Place"
+  },
+  {
+   "day": 2,
+   "time": "16:00",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "",
+   "t2": "",
+   "lbl": "3rd Place"
+  },
+  {
+   "day": 2,
+   "time": "17:30",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "",
+   "t2": "",
+   "lbl": "FINAL"
+  },
+  {
+   "day": 2,
+   "time": "10:30",
+   "court": "Court 3",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "",
+   "t2": "",
+   "lbl": "5th/6th"
+  },
+  {
+   "day": 2,
+   "time": "09:00",
+   "court": "Court 4",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "",
+   "t2": "",
+   "lbl": "7th/8th"
+  },
+  {
+   "day": 2,
+   "time": "09:00",
+   "court": "Court 3",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "",
+   "t2": "",
+   "lbl": "9th/10th"
+  },
+  {
+   "day": 2,
+   "time": "09:00",
+   "court": "Court 1",
+   "loc": "Blanes",
+   "divName": "U16 BOYS",
+   "group": "U16 BOYS — Playoffs",
+   "t1": "",
+   "t2": "",
+   "lbl": "11th/12th"
+  }
+ ]
+}

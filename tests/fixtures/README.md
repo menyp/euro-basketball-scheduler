@@ -13,6 +13,12 @@ Solver configs (the shape the page sends to `/api/generate`) used by the tests. 
 
 The awkward setups use the page's own grouping, so they show what the page really sends for those sizes.
 
+## Saved solver results
+
+`results/<setup>.result.json` is what `/api/generate` returned for that setup, solved repeatably by `python tools/save_solver_result.py <setup>`. The page tests (`tests/flow-tests.js`) hand it to the page through a fake server, so they test real solver output without solving. `tests/python/test_saved_results.py` checks that it still belongs to its setup and holds only known engine problems.
+
+`results/<setup>.validate-request.json` is what the page sends to `/api/validate` when the unchanged Excel export is validated. `tests/flow-tests.js` checks the page still sends exactly this; the server tests post it to the real `/api/validate`. If the page changes it on purpose, run `node flow-tests.js --update` in `tests/` and explain why in the pull request.
+
 ## Adding the next event
 
 1. Save the event's setup from the page (Save JSON), or keep the config it sent.
