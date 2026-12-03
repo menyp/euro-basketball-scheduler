@@ -13,7 +13,7 @@ short_description: Euro Youth Basketball Cup tournament scheduler
 
 A tournament scheduling web app built for the **Euro Youth Basketball Cup** (Barcelona, Spain 🇪🇸), powered by Google OR-Tools CP-SAT for mathematically optimal placement.
 
-Hosted version: *(add your Hugging Face Space URL here once deployed)*
+Hosted version: a Hugging Face Space (`menyp/eybc-scheduler`). It updates only when a release is published; see [docs/releasing.md](docs/releasing.md).
 
 GitHub Pages preview (UI + lower-quality JS-greedy fallback only): https://menyp.github.io/euro-basketball-scheduler/
 
@@ -29,6 +29,9 @@ GitHub Pages preview (UI + lower-quality JS-greedy fallback only): https://menyp
 - **Tiered Venue Exclusivity** — Final / 3rd / Semi-final venue rules with Mandatory or High-Priority modes
 - **Excel export** — multi-sheet workbook matching the Blanes 2025 organisers' format
 - **Live progress banner** — see solver iteration + phase while it runs
+- **Edit Mode, standings and brackets** — move games by hand, enter scores, seed the playoffs
+- **Shuttle planner** — bus loads per day, slot, venue and hotel zone
+- **Capacity Check** — do the divisions fit the halls and days before generating
 - **Color-coded divisions** — easy to read at a glance
 - **JSON snapshot** save/load for tournament drafts
 
@@ -37,7 +40,7 @@ GitHub Pages preview (UI + lower-quality JS-greedy fallback only): https://menyp
 ## Getting Started
 
 ### Option 1 — use the hosted version (recommended for non-technical users)
-Open the public URL above. No install. Full CP-SAT solver quality.
+Open the hosted version above. No install. Full CP-SAT solver quality.
 
 ### Option 2 — run locally (for developers)
 
@@ -60,25 +63,26 @@ Open `index.html` directly in a browser, or visit the GitHub Pages link above. T
 
 The app loads with sample data pre-filled:
 
-**8 Divisions, 40 Teams:**
-- Boys U10, U12, U14, U18
-- Girls U10, U12, U14, U18
+**7 divisions, 88 teams** (the June 2026 shape).
 
-**3 Venues, 10 Courts:**
-- Blanes — 6 courts
-- Santa Suzana — 2 courts
+**4 venues, 10 courts:**
+- Blanes — 5 courts (main venue)
+- Santa Susanna — 2 courts
 - Palafolls — 2 courts
+- Pineda — 1 court
 
-**Tournament:** June 19–21, 2026 · 20-min games · Lunch 1–3 PM
+**Tournament:** 3 days · 90-minute slots · lunch 13:30–14:30
 
 ---
 
 ## How to Use
 
-1. **Setup tab** — adjust dates, game duration, lunch break, teams, venues and number of days
-2. Click **"Generate Tournament Schedule"**
-3. **Schedule tab** — view the full round-robin schedule, sorted by time per day
-4. **Bracket tab** — fill in qualifiers for the finals day using the dropdown per division
+1. **Setup tab** — tournament details, teams per division, venues and courts, days and hours, lunch, rules. Read the Capacity Check.
+2. **Groups tab** — review the groups and move teams between them if needed.
+3. Click **Generate**. With the server, the CP-SAT solver runs; without it, the in-page fallback does.
+4. **Schedule tab** — the schedule by day, division or court grid; Edit Mode to move games; enter scores; Audit; exports (Excel, CSV, print, JSON); shuttle planner.
+5. **Standings tab** — group tables from the scores.
+6. **Bracket tab** — playoffs, filled from the standings as groups finish.
 
 ---
 
@@ -88,7 +92,7 @@ The app loads with sample data pre-filled:
 
 1. Sign in at https://huggingface.co with GitHub OAuth.
 2. **+ New Space** → SDK: **Docker** → Hardware: **CPU basic (free)** → public.
-3. Connect this GitHub repo (Settings → Linked GitHub repository) for auto-deploy on push.
+3. Add a Write-scope HF token as the `HF_TOKEN` secret of this GitHub repo. The workflow `.github/workflows/sync-to-hf.yml` pushes to the Space when a release is published (see [docs/releasing.md](docs/releasing.md)); merging to `main` does not deploy.
 4. The included `Dockerfile` + `app.py` are ready to go. First build takes ~5–10 min.
 
 See `Issue #11` for the full step-by-step.
@@ -104,11 +108,14 @@ GitHub Pages serves the static `index.html` only — no Python backend, so it fa
 ```
 euro-basketball-scheduler/
 ├── index.html       # Single-page UI (vanilla HTML/CSS/JS, no frameworks)
-├── app.py           # Flask server — serves the UI + /api/generate endpoint
+├── app.py           # Flask server — serves the UI + the /api routes
 ├── scheduler.py     # CP-SAT solver (Google OR-Tools)
+├── validator.py     # Checks a schedule against the hard rules; health report
 ├── requirements.txt # Python dependencies
 ├── Dockerfile       # HF Spaces / Cloud Run deploy
-├── tests/           # Unit + smoke tests
+├── tests/           # Python tests (tests/python) and page tests (jsdom)
+├── tools/           # check_all.py and reference scripts
+├── docs/            # releasing, decisions, archive
 └── README.md
 ```
 
@@ -117,7 +124,7 @@ euro-basketball-scheduler/
 ## Built With
 
 - **Frontend:** Vanilla HTML, CSS, JavaScript — no frameworks
-- **Backend:** Python 3 + Flask (single file, ~70 lines)
+- **Backend:** Python 3 + Flask (`app.py`)
 - **Solver:** Google OR-Tools CP-SAT
 - **Production WSGI:** Gunicorn
 - **Designed for the** [Euro Youth Basketball Cup](https://www.eurobasketballcup.com)
@@ -134,4 +141,4 @@ guardrails that gate every change.
 
 ## License
 
-MIT — free to use and modify.
+No licence is granted. The code is public so it can be read, but it may not be copied or reused without the owner's permission.
