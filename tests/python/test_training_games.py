@@ -2,7 +2,6 @@
 game and places them on a legal slot. Pins the venue-block intersection that was
 fixed in e8379f0 (a White team's training game must not land on a blocked court).
 """
-import pytest
 
 from scheduler import _build_context, _place_training_games
 from helpers import make_config
