@@ -3,7 +3,6 @@ validator, so a drift here desyncs both. Covers the parsing that has bitten us:
 zone tagging, zone/team venue blocks lowered into court sets, the shuttle
 per-venue exemption, court naming, slot generation, and training requests.
 """
-import pytest
 
 from scheduler import _build_context
 from helpers import make_division, make_config

@@ -1,0 +1,9 @@
+# Python lint: the rule families that catch real mistakes (syntax errors,
+# undefined names, unused imports, redefinitions). They all pass today, so CI
+# blocks on them.
+# F841 (unused variable) and F541 (f-string without placeholders) are cosmetic
+# and sit mostly inside the solver. They get cleaned up in story 3.3, under the
+# solver-input fingerprint, and are then switched on.
+[lint]
+select = ["E9", "F"]
+ignore = ["F841", "F541"]
