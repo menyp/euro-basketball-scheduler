@@ -809,10 +809,15 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   </div>
 </div>
 
-<footer><span>Euro Youth Basketball Cup</span> &middot; Tournament Scheduler &middot; Barcelona, Spain</footer>
+<footer><span>Euro Youth Basketball Cup</span> &middot; Tournament Scheduler &middot; Barcelona, Spain &middot; <span id="appVersion">Version dev</span></footer>
 
 <script>
 (function () {
+
+  // Which version is running. The release workflow (.github/workflows/sync-to-hf.yml)
+  // replaces 'dev' with the release tag when it deploys; anything else shows 'dev'.
+  var APP_VERSION = 'dev';
+  (function() { var el = document.getElementById('appVersion'); if (el) el.textContent = 'Version ' + APP_VERSION; })();
 
   var divisions = [];
   var sites = [
@@ -9311,6 +9316,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     })();
 
     var wb = XLSX.utils.book_new();
+    wb.Props = { Title: 'Euro Youth Basketball Cup', Comments: 'Made with EYBC Scheduler ' + APP_VERSION };
 
     // ── Sheet 1: Group Stage ───────────────────────────
     var groupsResult = _xlsxBuildGroupsSheetWithMap();
@@ -9816,6 +9822,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var report = _shuttleBuildReport();
     if (!report) { showToast('Shuttle Load Planner', 'Could not build the planner.', 'error'); return; }
     var wb = XLSX.utils.book_new();
+    wb.Props = { Title: 'Euro Youth Basketball Cup', Comments: 'Made with EYBC Scheduler ' + APP_VERSION };
     function _title(zoneLabel, direction) {
       var s = direction === 'OUT' ? report.summary.out : report.summary.ret;
       var summary = '🔴 ' + s.RED + ' RED   🟡 ' + s.YELLOW
@@ -10153,6 +10160,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // sheet embedded in the XLSX export, so both stay in lockstep.
   function buildSnapshot() {
     return {
+      appVersion: APP_VERSION,
       sched: sched,
       divisions: divisions,
       venueRules: venueRules,
