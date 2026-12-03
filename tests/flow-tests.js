@@ -1,0 +1,447 @@
+'use strict';
+
+/**
+ * flow-tests.js — the whole page flow on a real solver result (story 2.7).
+ *
+ * Run: node flow-tests.js            (from tests/, after npm ci)
+ *      node flow-tests.js --update   (rewrite the saved validate request)
+ *
+ * A fake server hands the page a saved solver result
+ * (fixtures/results/<setup>.result.json, made by tools/save_solver_result.py),
+ * then the test drives the page the way an organiser does:
+ *
+ *   Page 1: type the teams -> Generate -> the solver result arrives
+ *           -> enter every group score -> standings -> playoff seeding
+ *           -> Audit Schedule -> Save JSON -> one Edit Mode move
+ *   Page 2: Load JSON -> same data as saved -> Excel export (every game has a row)
+ *           -> Validate Edited Excel on the unchanged file -> same games as the original
+ *
+ * Nothing is fetched from the internet: the Excel library is the same
+ * version the page loads from its CDN, installed from npm.
+ *
+ * Known engine/page bugs that later stories fix are checked with known():
+ * they print KNOWN and do not fail. When one is fixed, the check fails with
+ * "FIXED?" so the test gets tightened in the same pull request.
+ */
+
+const path = require('path');
+const fs = require('fs');
+const { JSDOM, VirtualConsole } = require('jsdom');
+
+const ROOT = path.resolve(__dirname, '..');
+const FIXTURES = path.join(__dirname, 'fixtures');
+const SETUP = 'awkward-a';
+const UPDATE = process.argv.includes('--update');
+const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+let XLSX_PKG, XLSX_SRC;
+try {
+  XLSX_PKG = require('xlsx-js-style/package.json');
+  XLSX_SRC = fs.readFileSync(require.resolve('xlsx-js-style/dist/xlsx.bundle.js'), 'utf8');
+} catch (e) {
+  console.error('The Excel library for the tests is missing. Run: npm ci  (inside tests/)');
+  process.exit(2);
+}
+
+function readJson(file) { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+const config = readJson(path.join(FIXTURES, SETUP + '.config.json'));
+delete config._about;
+const savedResult = readJson(path.join(FIXTURES, 'results', SETUP + '.result.json'));
+const VALIDATE_REQUEST = path.join(FIXTURES, 'results', SETUP + '.validate-request.json');
+
+// ── Reporting ────────────────────────────────────────────────────────────────
+let passed = 0, failed = 0, knownCount = 0;
+function check(label, cond, detail) {
+  if (cond) { passed++; console.log('  PASS  ' + label + (detail ? '  ->  ' + detail : '')); }
+  else { failed++; console.log('  FAIL  ' + label + (detail ? '  ->  ' + detail : '')); }
+}
+function known(label, stillBroken, story, detail) {
+  if (stillBroken) { knownCount++; console.log('  KNOWN ' + label + ' (' + story + ')' + (detail ? '  ->  ' + detail : '')); }
+  else { failed++; console.log('  FAIL  FIXED? ' + label + ' (' + story + '): tighten this check'); }
+}
+function section(title) { console.log('\n─── ' + title + ' ' + '─'.repeat(Math.max(3, 60 - title.length))); }
+
+// ── Small helpers ────────────────────────────────────────────────────────────
+const tick = (ms) => new Promise((r) => setTimeout(r, ms || 30));
+async function until(cond, ms) {
+  const end = Date.now() + (ms || 8000);
+  while (Date.now() < end) { if (cond()) return true; await tick(20); }
+  return false;
+}
+function canon(v) {   // JSON with sorted keys, for comparing data
+  if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+}
+const plain = (v) => JSON.parse(JSON.stringify(v));
+// Loading a saved file lists each division's teams in group order
+// (sanitizeDivisionsAfterImport). The solver model is the same either way
+// (checked with tools/solver_fingerprint.py), so team order is not compared.
+function setupData(v) {
+  const c = plain(v);
+  (c.divisions || []).forEach((d) => { if (Array.isArray(d.teams)) d.teams = d.teams.slice().sort(); });
+  return c;
+}
+function firstDiff(a, b, at) {   // the first path where two values differ, for messages
+  at = at || '';
+  if (canon(a) === canon(b)) return null;
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    for (const k of Array.from(new Set(Object.keys(a).concat(Object.keys(b)))).sort()) {
+      const d = firstDiff(a[k], b[k], at + '.' + k);
+      if (d) return d;
+    }
+  }
+  return (at || '(top)') + ': ' + JSON.stringify(a) + ' -> ' + JSON.stringify(b);
+}
+function multisetDiff(a, b) {   // items of a that are not matched in b
+  const pool = {};
+  b.forEach((x) => { const k = canon(x); pool[k] = (pool[k] || 0) + 1; });
+  return a.filter((x) => { const k = canon(x); if (pool[k]) { pool[k]--; return false; } return true; });
+}
+
+// Every game in a sched, both shapes, with where it lives.
+function gamesOf(sched) {
+  const out = [];
+  (sched.gameDays || []).forEach((day, di) => day.divs.forEach((d) => {
+    if (d.groups) Object.keys(d.groups).forEach((gk) => d.groups[gk].games.forEach((g) => out.push({ g, day: di, div: d.name, gk })));
+    if (d.games) d.games.forEach((g) => out.push({ g, day: di, div: d.name, gk: '' }));
+  }));
+  return out;
+}
+const slotKey = (x) => [x.day, x.div, x.g.t1, x.g.t2, x.g.lbl || '', x.g.time, x.g.court].join('|');
+
+// Deterministic, never-tied scores for a pairing.
+function scoreFor(t1, t2) {
+  let h = 7;
+  for (const c of t1 + '|' + t2) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const a = 40 + (h % 50), b = 40 + ((h >>> 8) % 50);
+  return a === b ? [a, b + 3] : [a, b];
+}
+
+// ── A page with a fake server ────────────────────────────────────────────────
+async function openPage() {
+  const requests = [];
+  const pageErrors = [];
+  const downloads = { blobs: [], workbooks: [] };
+  const vc = new VirtualConsole();
+  vc.on('jsdomError', (e) => {
+    if (/Not implemented: navigation/.test(e.message)) return;   // download links
+    pageErrors.push(e.message + (e.detail && e.detail.stack ? '\n' + e.detail.stack.split('\n').slice(0, 3).join('\n') : ''));
+  });
+  const routes = {
+    '/api/health': () => [200, { status: 'ok' }],
+    '/api/generate': () => [200, plain(savedResult)],
+    '/api/validate': () => [200, { checks: [{ rule: 'Test server: request received', passed: true, violations: [] }], notes: [] }],
+    '/api/health-report': () => [200, { metrics: [] }]
+  };
+  const dom = new JSDOM(html, {
+    runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
+    url: 'file://' + path.join(ROOT, 'index.html').split(path.sep).join('/'),
+    beforeParse(win) {
+      win.alert = win.prompt = win.scrollTo = function() {};
+      win.confirm = function() { return true; };
+      win.console = { log() {}, info() {}, warn() {}, error() {}, debug() {} };
+      win.eval(XLSX_SRC);   // the page's own Excel library, offline
+      win.XLSX.writeFile = function(wb, name) { downloads.workbooks.push({ wb, name }); };
+      win.URL.createObjectURL = function(blob) { downloads.blobs.push(blob); return 'blob:test'; };
+      win.URL.revokeObjectURL = function() {};
+      function FakeXHR() { this.readyState = 0; this.status = 0; this.responseText = ''; }
+      FakeXHR.prototype.open = function(method, url) { this._url = url; };
+      FakeXHR.prototype.setRequestHeader = function() {};
+      FakeXHR.prototype.abort = function() {};
+      FakeXHR.prototype.send = function(body) {
+        const xhr = this;
+        requests.push({ url: xhr._url, body: body ? JSON.parse(body) : null });
+        setTimeout(function() {
+          const route = routes[xhr._url];
+          if (!route) { if (xhr.onerror) xhr.onerror(new Error('no route')); return; }
+          const [status, data] = route();
+          xhr.readyState = 4; xhr.status = status; xhr.responseText = JSON.stringify(data);
+          if (xhr.onload) xhr.onload();
+        }, 5);
+      };
+      win.XMLHttpRequest = FakeXHR;
+      win.fetch = function() { return Promise.resolve({ json: () => Promise.resolve({ active: false }) }); };
+    }
+  });
+  const win = dom.window;
+  await until(() => win.document.readyState !== 'loading');
+  await tick(100);
+  return { dom, win, doc: win.document, requests, pageErrors, downloads };
+}
+
+// Clicks OK on the page's own confirm dialogs until none is open.
+async function acceptDialogs(p, ms) {
+  const end = Date.now() + (ms || 300);
+  while (Date.now() < end) {
+    const modal = p.doc.getElementById('appConfirmModal');
+    if (modal && modal.classList.contains('active')) { p.doc.getElementById('appConfirmOk').click(); await tick(20); continue; }
+    await tick(20);
+  }
+}
+
+function readBlob(win, blob) {
+  return new Promise((resolve, reject) => {
+    const r = new win.FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = reject;
+    r.readAsText(blob);
+  });
+}
+
+function chooseFile(p, inputId, file) {
+  const input = p.doc.getElementById(inputId);
+  Object.defineProperty(input, 'files', { value: [file], configurable: true });
+  input.dispatchEvent(new p.win.Event('change', { bubbles: true }));
+}
+
+// The game a score input or card belongs to, found the way the page finds it.
+function gameOfInput(p, el) {
+  const sched = p.win._testExports.getSched();
+  const d = sched.gameDays[+el.dataset.day].divs.find((x) => x.name === el.dataset.div);
+  const gk = el.dataset.gk;
+  return gk && d.groups && d.groups[gk] ? d.groups[gk].games[+el.dataset.gi] : (d.games || [])[+el.dataset.gi];
+}
+
+// ── Page 1 ───────────────────────────────────────────────────────────────────
+async function pageOne() {
+  section('FLOW 1 — Generate: the page receives a real solver result');
+  const p = await openPage();
+  check('Excel library in the tests is the version the page loads',
+    html.includes('xlsx-js-style@' + XLSX_PKG.version + '/'), 'xlsx-js-style ' + XLSX_PKG.version);
+  p.doc.getElementById('pasteBox').value = config.divisions.map((d) => d.name + ': ' + d.teams.join(', ')).join('\n');
+  p.doc.getElementById('parseBtn').click();
+  await tick(100);
+  p.doc.getElementById('tab-groups').click();
+  await tick(100);
+  p.doc.getElementById('genBtn').click();
+  await acceptDialogs(p, 400);
+  const arrived = await until(() => p.win._schedResult && p.win._testExports.getSched().gameDays);
+  check('Generate sends the setup to the server and shows the result', arrived);
+  const gen = p.requests.find((r) => r.url === '/api/generate');
+  const sentSetup = gen ? plain(gen.body) : {};
+  delete sentSetup.solverTimeLimit;   // added on top of the setup by the Generate button
+  check('The page sends exactly the saved setup', gen && canon(sentSetup) === canon(config),
+    gen ? firstDiff(config, sentSetup) || '' : 'no request');
+  check('The request carries a solver time limit', gen && gen.body.solverTimeLimit > 0,
+    gen ? gen.body.solverTimeLimit + ' s' : '');
+  const sched = p.win._testExports.getSched();
+  check('The page holds the solver result unchanged', canon(plain(sched)) === canon(savedResult.sched));
+  const cards = p.doc.querySelectorAll('#schedOut .gc').length;
+  const games = gamesOf(sched).length + (sched.trainingGames || []).length;
+  check('Every game is shown on the Schedule tab', cards === games, cards + ' cards, ' + games + ' games');
+
+  section('FLOW 2 — Scores: typed into the Schedule tab and locked with Enter');
+  const entered = {};
+  const rrTotal = gamesOf(sched).filter((x) => !x.g.lbl).length;
+  for (let i = 0; i < rrTotal + 5; i++) {
+    const in1 = Array.from(p.doc.querySelectorAll('#schedOut .score-in.score1'))
+      .find((el) => { const g = gameOfInput(p, el); return g && !g.lbl && !g.locked; });
+    if (!in1) break;
+    const sel = '[data-day="' + in1.dataset.day + '"][data-div="' + in1.dataset.div + '"][data-gi="' + in1.dataset.gi + '"][data-gk="' + in1.dataset.gk + '"]';
+    const in2 = p.doc.querySelector('#schedOut .score-in.score2' + sel);
+    const g = gameOfInput(p, in1);
+    const [s1, s2] = scoreFor(g.t1, g.t2);
+    in1.value = String(s1); in1.dispatchEvent(new p.win.Event('input', { bubbles: true }));
+    in2.value = String(s2); in2.dispatchEvent(new p.win.Event('input', { bubbles: true }));
+    in2.dispatchEvent(new p.win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    entered[g.t1 + '|' + g.t2] = [s1, s2];
+    await tick(5);
+  }
+  const rr = gamesOf(p.win._testExports.getSched()).filter((x) => !x.g.lbl);
+  check('Every group game got a score', Object.keys(entered).length === rrTotal, Object.keys(entered).length + ' of ' + rrTotal);
+  check('Scores are stored on the right game and locked',
+    rr.every((x) => { const e = entered[x.g.t1 + '|' + x.g.t2]; return e && x.g.score1 === e[0] && x.g.score2 === e[1] && x.g.locked; }));
+  check('Locked games show the score instead of inputs',
+    p.doc.querySelectorAll('#schedOut .score-display').length === rrTotal);
+  check('The page counts the group stage as complete', p.win._testExports.isRoundRobinComplete() === true);
+
+  section('FLOW 3 — Standings: the table the Standings tab shows');
+  const expected = {};   // "DIV Group X" -> [{team, W, L, PF, PA}] in the expected order
+  config.divisions.forEach((d) => d.manualGroups.forEach((members, gi) => {
+    const lbl = d.name + ' Group ' + String.fromCharCode(65 + gi);
+    const row = {};
+    members.forEach((t) => { row[t] = { team: t, W: 0, L: 0, PF: 0, PA: 0 }; });
+    rr.filter((x) => x.div === d.name && x.gk === lbl).forEach((x) => {
+      const [a, b] = entered[x.g.t1 + '|' + x.g.t2];
+      row[x.g.t1].PF += a; row[x.g.t1].PA += b; row[x.g.t2].PF += b; row[x.g.t2].PA += a;
+      if (a > b) { row[x.g.t1].W++; row[x.g.t2].L++; } else { row[x.g.t2].W++; row[x.g.t1].L++; }
+    });
+    expected[lbl] = members.map((t) => row[t]).sort((A, B) =>
+      (B.W - A.W) || ((B.PF - B.PA) - (A.PF - A.PA)) || (B.PF - A.PF));
+  }));
+  const shown = {};
+  p.doc.querySelectorAll('#standingsOut .day-hdr').forEach((hdr) => {
+    const table = hdr.nextElementSibling;
+    shown[hdr.textContent.trim()] = Array.from(table.querySelectorAll('tbody tr')).map((tr) => {
+      const c = Array.from(tr.children).map((td) => td.textContent.trim());
+      return { team: c[0], W: +c[1], L: +c[2], PF: +c[3], PA: +c[4] };
+    });
+  });
+  check('One standings table per group', canon(Object.keys(shown).sort()) === canon(Object.keys(expected).sort()),
+    Object.keys(shown).length + ' tables');
+  const wrong = Object.keys(expected).filter((lbl) => canon(shown[lbl]) !== canon(expected[lbl]));
+  check('Every standings table shows the right W/L/PF/PA in the right order', wrong.length === 0,
+    wrong.length ? 'wrong: ' + wrong.join(', ') : Object.keys(expected).length + ' groups');
+
+  section('FLOW 4 — Seeding: group places become team names in the playoffs');
+  const re = /^(\d+)(?:st|nd|rd|th) Group ([A-Z])$/;
+  function seeded(div, placeholder) {
+    const m = (placeholder || '').match(re);
+    if (!m) return null;
+    const table = expected[div + ' Group ' + m[2]];
+    const r = table && table[+m[1] - 1];
+    return r ? r.team : undefined;
+  }
+  const nowSched = p.win._testExports.getSched();
+  let resolved = 0, wrongSeeds = [], ghost = [];
+  savedResult.sched.bracketDays.forEach((day, bi) => day.divs.forEach((d, di) => d.games.forEach((g0, gi) => {
+    const g = nowSched.bracketDays[bi].divs[di].games[gi];
+    ['t1', 't2'].forEach((side) => {
+      const want = seeded(d.name, g0[side]);
+      if (want === null) return;
+      if (want === undefined) { ghost.push(d.name + ' ' + g0.lbl + ': ' + g0[side]); if (g[side] !== g0[side]) wrongSeeds.push(g0[side] + ' -> ' + g[side]); return; }
+      if (g[side] === want) resolved++; else wrongSeeds.push(d.name + ' ' + g0.lbl + ' ' + g0[side] + ': ' + g[side] + ' (want ' + want + ')');
+    });
+  })));
+  check('Every group place in the playoffs gets the right team', resolved > 0 && wrongSeeds.length === 0,
+    resolved + ' slots seeded' + (wrongSeeds.length ? '; wrong: ' + wrongSeeds.join('; ') : ''));
+  known('Playoff slots for a group place that does not exist stay unfilled', ghost.length > 0, 'story 3.8, #51', ghost.join('; '));
+  const tgWrong = [];
+  (savedResult.sched.trainingGames || []).forEach((tg0, i) => ['t1', 't2'].forEach((side) => {
+    const want = seeded(tg0.divName, tg0[side]);
+    if (want) { if (nowSched.trainingGames[i][side] !== want) tgWrong.push(tg0[side]); }
+  }));
+  check('Training games that wait for a group place get the right team', tgWrong.length === 0, tgWrong.join('; '));
+  const drift = gamesOf(nowSched).filter((x) => x.g.lbl && re.test(x.g.t1 || '') && seeded(x.div, x.g.t1));
+  known('The Schedule tab keeps showing group places after seeding (playoffs are stored twice)', drift.length > 0,
+    'story 5.2, #69', drift.length + ' playoff games on the Schedule tab not seeded');
+
+  section('FLOW 5 — Schedule Audit');
+  p.doc.getElementById('auditBtn').click();
+  await until(() => p.requests.some((r) => r.url === '/api/health-report'), 2000);
+  const auditOpen = p.doc.getElementById('auditModal').classList.contains('active');
+  check('Audit Schedule opens its report', auditOpen);
+  const auditText = p.doc.getElementById('auditContent').textContent;
+  check('The report lists its checks', /pass/i.test(auditText) && auditText.length > 200, auditText.length + ' characters');
+  const hr = (p.requests.find((r) => r.url === '/api/health-report') || {}).body;
+  check('The audit asks the server for the health report with every game',
+    hr && canon(setupData(hr.config)) === canon(setupData(config)) && hr.games.length === gamesOf(nowSched).length,
+    hr ? hr.games.length + ' games' : 'no request');
+  p.doc.getElementById('auditCloseBtn').click();
+
+  section('FLOW 6 — Save JSON');
+  const beforeSave = plain(p.win._testExports.buildSnapshot());
+  p.doc.getElementById('jsonExportBtn').click();
+  await tick(20);
+  check('Save JSON makes one file', p.downloads.blobs.length === 1);
+  const savedText = p.downloads.blobs.length ? await readBlob(p.win, p.downloads.blobs[0]) : '{}';
+  check('The saved file holds the page state', canon(JSON.parse(savedText)) === canon(beforeSave));
+
+  section('FLOW 7 — Edit Mode: move one group game to a free slot');
+  p.doc.getElementById('editModeBtn').click();
+  await tick(20);
+  const before = gamesOf(p.win._testExports.getSched()).map((x) => ({ ref: x.g, key: slotKey(x) }));
+  const card = Array.from(p.doc.querySelectorAll('#schedOut .gc')).find((gc) => {
+    const ref = gc.querySelector('[data-day][data-gi]');
+    return ref && ref.dataset.day === '0' && !gameOfInput(p, ref).lbl;
+  });
+  const moving = gameOfInput(p, card.querySelector('[data-day][data-gi]'));
+  const from = { time: moving.time, court: moving.court };
+  card.click();
+  check('Clicking a game in Edit Mode opens the move window',
+    p.doc.getElementById('moveGameModal').classList.contains('active'));
+  let target = null;
+  for (const slot of Array.from(p.doc.querySelectorAll('#mgSlotGrid .mg-slot.mg-free'))) {
+    if (slot.classList.contains('mg-current')) continue;
+    slot.click();
+    if (!p.doc.getElementById('mgMove').disabled) { target = slot.dataset; break; }
+  }
+  check('A free slot without warnings is offered', !!target, target ? 'Day ' + (+target.day + 1) + ' ' + target.time + ' ' + target.court : '');
+  if (target) {
+    p.doc.getElementById('mgMove').click();
+    await tick(20);
+    const after = gamesOf(p.win._testExports.getSched());
+    const moved = after.find((x) => x.g === moving);
+    check('The game is at its new slot', moved && moved.day === +target.day && moving.time === target.time && moving.court === target.court,
+      from.time + ' ' + from.court + ' -> ' + moving.time + ' ' + moving.court);
+    const untouched = before.filter((b) => b.ref !== moving);
+    const changed = untouched.filter((b) => !after.some((x) => x.g === b.ref && slotKey(x) === b.key));
+    check('Every other game stays where it was', after.length === before.length && changed.length === 0,
+      after.length + ' games, ' + changed.length + ' changed');
+    const clash = after.filter((x) => x.g !== moving && x.day === moved.day && x.g.time === moving.time &&
+      ([x.g.t1, x.g.t2].includes(moving.t1) || [x.g.t1, x.g.t2].includes(moving.t2) || x.g.court === moving.court));
+    check('The move does not double-book a team or a court', clash.length === 0);
+  }
+  check('No script errors on page 1', p.pageErrors.length === 0, p.pageErrors.join(' | '));
+  p.win.close();
+  return { savedText, beforeSave };
+}
+
+// ── Page 2 ───────────────────────────────────────────────────────────────────
+async function pageTwo(savedText, beforeSave) {
+  section('FLOW 8 — Load JSON in a fresh page');
+  const p = await openPage();
+  chooseFile(p, 'jsonImportInput', new p.win.File([savedText], 'saved.json', { type: 'application/json' }));
+  const loaded = await until(() => { const s = p.win._testExports.getSched(); return s && s.gameDays; });
+  await acceptDialogs(p, 200);
+  check('The saved file loads', loaded);
+  const afterLoad = plain(p.win._testExports.buildSnapshot());
+  const diff = Object.keys(beforeSave).filter((k) => canon(setupData(beforeSave)[k]) !== canon(setupData(afterLoad)[k]));
+  check('Save then Load gives the same data', diff.length === 0,
+    diff.length ? diff.map((k) => firstDiff(setupData(beforeSave)[k], setupData(afterLoad)[k], k)).join('; ')
+                : 'all ' + Object.keys(beforeSave).length + ' parts (team order aside)');
+  const loadedSetup = plain(p.win._testExports.buildSolverConfig());
+  check('The loaded page sends the same setup to the server', canon(setupData(loadedSetup)) === canon(setupData(config)),
+    firstDiff(setupData(config), setupData(loadedSetup)) || '');
+
+  section('FLOW 9 — Excel export: every game has a row');
+  p.doc.getElementById('exportXLSXBtn').click();
+  await tick(20);
+  check('Excel export makes one workbook', p.downloads.workbooks.length === 1);
+  const wb = p.downloads.workbooks[0].wb;
+  const sched = p.win._testExports.getSched();
+  const daySheets = wb.SheetNames.filter((n) => n !== 'Group Stage');
+  check('One sheet per day', daySheets.length === sched.gameDays.length, daySheets.join(', '));
+  const perDay = daySheets.map((name, di) => {
+    const rows = p.win.XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' }).slice(3);
+    const gameRows = rows.filter((r) => r[1] !== '' && r[1] !== 'LUNCH TIME' || r[2] === 'TRAINING').length;
+    const want = gamesOf(sched).filter((x) => x.day === di).length + (sched.trainingGames || []).filter((t) => t.day === di).length;
+    return { name, gameRows, want };
+  });
+  const short = perDay.filter((d) => d.gameRows !== d.want);
+  check('Each day sheet has one row per game', short.length === 0,
+    perDay.map((d) => d.name + ' ' + d.gameRows + '/' + d.want).join(', '));
+
+  section('FLOW 10 — Validate Edited Excel on the unchanged file');
+  const bytes = p.win.XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+  chooseFile(p, 'xlsxValidateInput', new p.win.File([new Uint8Array(bytes)], 'edited.xlsx'));
+  const sent = await until(() => p.requests.some((r) => r.url === '/api/validate'));
+  check('The page sends the Excel schedule to the validator', sent);
+  const req = (p.requests.find((r) => r.url === '/api/validate') || {}).body || { games: [], originalGames: [] };
+  const extra = multisetDiff(req.games, req.originalGames), missing = multisetDiff(req.originalGames, req.games);
+  check('An unchanged Excel file gives exactly the original games', extra.length === 0 && missing.length === 0 && req.games.length > 0,
+    req.games.length + ' games; ' + extra.length + ' new, ' + missing.length + ' lost');
+  check('The validate request carries the same setup', canon(setupData(req.config)) === canon(setupData(config)),
+    firstDiff(setupData(config), setupData(req.config)) || '');
+  await until(() => p.doc.getElementById('auditModal').classList.contains('active'), 2000);
+  check('The validator report is shown', p.doc.getElementById('auditModal').classList.contains('active'));
+  // The server tests (story 2.8) post this exact request to the real /api/validate.
+  const canonReq = JSON.stringify(req, null, 1) + '\n';
+  if (UPDATE || !fs.existsSync(VALIDATE_REQUEST)) {
+    fs.writeFileSync(VALIDATE_REQUEST, canonReq);
+    console.log('  WROTE ' + path.relative(ROOT, VALIDATE_REQUEST));
+  }
+  check('The validate request matches the saved one the server tests use',
+    canon(readJson(VALIDATE_REQUEST)) === canon(req),
+    'if the page changed it on purpose: node flow-tests.js --update');
+  check('No script errors on page 2', p.pageErrors.length === 0, p.pageErrors.join(' | '));
+  p.win.close();
+}
+
+(async function main() {
+  console.log('Whole-flow page tests on the saved solver result for ' + SETUP);
+  const { savedText, beforeSave } = await pageOne();
+  await pageTwo(savedText, beforeSave);
+  console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + knownCount + ' known issues');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

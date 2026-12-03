@@ -1,0 +1,310 @@
+"""Bug drill: plant known bugs one at a time and check that the tests catch each one.
+
+A test suite that stays green when the code is broken gives false comfort.
+This drill copies the repo to a scratch folder, plants one bug from the
+catalogue below, runs the suites named for it, and expects at least one of
+them to fail. The repo itself is never changed.
+
+Usage (from the repo root, after `npm ci` in tests/):
+    python tools/bug_drill.py               # every bug
+    python tools/bug_drill.py M5 P3         # only these
+    python tools/bug_drill.py --list
+
+Each result is one of:
+    CAUGHT   a suite failed, as it should
+    MISSED   every suite passed with the bug in place: a gap in the tests
+    STALE    the code the bug changes is gone or appears twice: update the catalogue
+
+Any MISSED or STALE makes the drill fail. Bugs M1-M9 and P1-P5 are the
+14 breakages from the December 2026 review that the tests then missed.
+"""
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+PY = sys.executable
+PYTEST = [PY, '-m', 'pytest', '-q', '-x', '-p', 'no:cacheprovider']
+
+SUITES = {
+    'python': PYTEST + ['tests/python', '-m', 'not slow'],
+    'fingerprint': PYTEST + ['-m', 'slow', 'tests/python/test_solver_fingerprint.py::test_fingerprint_unchanged[awkward-a]'],
+    'page-flow': ['node', 'tests/flow-tests.js'],
+    'page-unit': ['node', 'tests/unit-tests.js'],
+    'page-smoke': ['node', 'tests/smoke-test.js'],
+}
+
+FAIL_JS = " throw new Error('planted bug');"
+FAIL_PY = "\n    raise RuntimeError('planted bug')"
+
+# id, what breaks, file, [(find, replace)], suites expected to catch it
+BUGS = [
+    # ── The review's 14 (Appendix D of the December 2026 review) ──
+    ('M1', 'Solver import reads a field that does not exist', 'index.html',
+     [('    sched = data.sched;\n    window.sched = sched;', '    sched = data.schedule;\n    window.sched = sched;')], ['page-flow']),
+    ('M2', 'Edit Mode move calls a function that does not exist', 'index.html',
+     [('function commitMoveGame(isOverride) {', 'function commitMoveGame(isOverride) { _plantedMissing();')], ['page-flow']),
+    ('M3', 'Load JSON fails on entry', 'index.html',
+     [('function loadSnapshot(data) {', 'function loadSnapshot(data) {' + FAIL_JS)], ['page-flow']),
+    ('M4', 'Excel export fails on entry', 'index.html',
+     [('function exportScheduleToXLSX() {', 'function exportScheduleToXLSX() {' + FAIL_JS)], ['page-flow']),
+    ('M5', 'Group standings credit the win to the loser', 'index.html',
+     [('if      (g.score1 > g.score2) { ts[g.t1].W++; ts[g.t2].L++; }',
+       'if      (g.score1 > g.score2) { ts[g.t2].W++; ts[g.t1].L++; }')], ['page-flow']),
+    ('M6', 'Validate Edited Excel fails on entry', 'index.html',
+     [('function validateEditedExcel(file) {', 'function validateEditedExcel(file) {' + FAIL_JS)], ['page-flow']),
+    ('M7', 'Audit Schedule fails on entry', 'index.html',
+     [('function runScheduleAudit() {', 'function runScheduleAudit() {' + FAIL_JS)], ['page-flow']),
+    ('M8', 'In-page scheduler: same-venue rest rule off', 'index.html',
+     [('return !!(teamSlotBusy[pfx + (si - 1)] || teamSlotBusy[pfx + si] || teamSlotBusy[pfx + (si + 1)]);',
+       'return !!teamSlotBusy[pfx + si];')], ['page-smoke', 'page-unit']),
+    ('M9', 'Page time helper toM is one minute off', 'index.html',
+     [("function toM(t) { var p = (t || '00:00').split(':'); return parseInt(p[0]) * 60 + parseInt(p[1]); }",
+       "function toM(t) { var p = (t || '00:00').split(':'); return parseInt(p[0]) * 60 + parseInt(p[1]) + 1; }")],
+     ['page-flow', 'page-unit']),
+    ('P1', 'Health report fails on entry', 'validator.py',
+     [('def report_health(config, games):', 'def report_health(config, games):' + FAIL_PY)], ['python']),
+    ('P2', 'Health comparison fails on entry', 'validator.py',
+     [('def compare_health(ctx, orig_recs, edit_recs):', 'def compare_health(ctx, orig_recs, edit_recs):' + FAIL_PY)], ['python']),
+    ('P3', 'Requested training game fails whenever one is requested', 'scheduler.py',
+     [("    required = ctx.get('required_training_games') or []\n    if not required:\n        return []\n",
+       "    required = ctx.get('required_training_games') or []\n    if not required:\n        return []\n"
+       "    raise RuntimeError('planted bug')\n")], ['python']),
+    ('P4', 'Blank-day rotation skips its rest and venue-change checks', 'scheduler.py',
+     [('                if not _keeps_rest(t1_load + t2_load, s_min, slot_venue, ctx):\n                    continue\n',
+       '')], ['python']),
+    ('P5', 'Server time helper is one minute off', 'scheduler.py',
+     [('    return int(parts[0]) * 60 + int(parts[1] if len(parts) > 1 else 0)',
+       '    return int(parts[0]) * 60 + int(parts[1] if len(parts) > 1 else 0) + 1')], ['python']),
+
+    # ── The page flow (story 2.7) ──
+    ('F1', 'Standings sort by points difference the wrong way', 'index.html',
+     [('if (dB !== dA) return dB - dA;', 'if (dB !== dA) return dA - dB;')], ['page-flow']),
+    ('F2', 'Seeding always takes the group winner', 'index.html',
+     [('if (grp && grp.complete && grp.order[posIdx]) game[field] = grp.order[posIdx];',
+       'if (grp && grp.complete && grp.order[posIdx]) game[field] = grp.order[0];')], ['page-flow']),
+    ('F3', 'A typed score is stored one point too high', 'index.html',
+     [('if (isFirst) game.score1 = isNaN(val) ? null : val;', 'if (isFirst) game.score1 = isNaN(val) ? null : val + 1;')],
+     ['page-flow']),
+    ('F4', 'The validate request loses the group of every game', 'index.html',
+     [("divName: d.name, group: gk || (g.group || ''),", "divName: d.name, group: '',")], ['page-flow']),
+    ('F5', 'Load JSON keeps the old divisions', 'index.html',
+     [('divisions        = data.divisions        || divisions;', 'divisions        = divisions;')], ['page-flow']),
+    ('F6', 'Edit Mode move keeps the old court', 'index.html',
+     [('_mgGameRef.court = tgt.court;', '_mgGameRef.court = _mgGameRef.court;')], ['page-flow']),
+
+    # ── After the solver (story 2.8) ──
+    ('S1', 'Blank-day training games may use a court that is taken', 'scheduler.py',
+     [("                    c = courts[c_idx]\n                    if (day, t_str, c['name']) in occupied:\n"
+       "                        continue\n                    if _is_blacked_out(ctx, c_idx, day, s_min):",
+       "                    c = courts[c_idx]\n                    if False:\n"
+       "                        continue\n                    if _is_blacked_out(ctx, c_idx, day, s_min):")], ['python']),
+    ('S2', 'Blank-day rotation never moves a blank', 'scheduler.py',
+     [('MIN_IMPROVEMENT = 3', 'MIN_IMPROVEMENT = 3000')], ['python']),
+    ('S3', 'Requested training game ignores the preferred venue', 'scheduler.py',
+     [("tier = 0 if c['venue'].lower() == pref_venue else 1", 'tier = 0')], ['python']),
+    ('S4', 'Requested training game ignores venue blackouts', 'scheduler.py',
+     [('                    if _is_blacked_out(ctx, c_idx, day, s_min): continue\n                    free += 1',
+       '                    free += 1'),
+      ('                    if _is_blacked_out(ctx, c_idx, day, s_min): continue\n                    return (c_idx, c, t_str)',
+       '                    return (c_idx, c, t_str)')], ['python']),
+    ('S5', 'Validator stops checking court double-booking', 'validator.py',
+     [("        if k in seen:\n            v.append('%s and %s both on", "        if k in seen and False:\n            v.append('%s and %s both on")],
+     ['python']),
+    ('S6', 'Health report counts every game twice', 'validator.py',
+     [("by_div[r['div']]['total'] += 1", "by_div[r['div']]['total'] += 2")], ['python']),
+    ('S7', 'Generate route hides solver errors', 'app.py',
+     [('            return jsonify(result), 422', '            return jsonify(result), 200')], ['python']),
+    ('S8', 'No-blank-day warnings are dropped', 'scheduler.py',
+     [("    sched['noBlankDayWarnings'] = unplaced + remaining", "    sched['noBlankDayWarnings'] = None")], ['python']),
+
+    # ── The steps after the solve obey the rules (story 3.7) ──
+    ('T1', 'Training game with an open opponent ignores venue rules', 'scheduler.py',
+     [("        team_courts = (all_courts if allowed is None else set(allowed)) - team_blocked_courts.get((div, team), set())",
+       "        team_courts = all_courts")], ['python']),
+    ('T2', 'Training game with an open opponent ignores the late arrival', 'scheduler.py',
+     [("        arrival = team_arrival_min.get((div, team, day), -1)", "        arrival = -1")], ['python']),
+    ('T3', 'Steps after the solve ignore playoff games a team may play', 'scheduler.py',
+     [("                for t in members.get((div, m.group(1)), []):", "                for t in []:")], ['python']),
+    ('T4', 'Requested training games are invisible to the later steps', 'scheduler.py',
+     [("        sched['trainingGames'] = list(required_games)\n", "")], ['python']),
+    ('T5', 'Requested training game may go where a team of its group is barred', 'scheduler.py',
+     [("pick = _pick(eff_allowed, True) or _pick(eff_allowed, False)",
+       "pick = _pick(eff_allowed, True) or _pick(div_allowed, True) or _pick(eff_allowed, False)")], ['python']),
+    ('T6', 'Requested training game ignores late arrivals in its group', 'scheduler.py',
+     [("        latest_arrival = max([team_arrival_min.get((div_name, tm, day), -1) for tm in group_teams] or [-1])",
+       "        latest_arrival = -1")], ['python']),
+    ('T7', 'Blank-day rotation ignores the games limit of a playoff day', 'scheduler.py',
+     [("            day_limit = max(max_gpd - 1, 1)", "            day_limit = max_gpd"),
+      ("        if _most_games(t1_load) >= max_gpd or _most_games(t2_load) >= max_gpd:\n            return None\n", "")],
+     ['python']),
+    ('T8', 'Blank-day rotation uses the slots kept for playoffs', 'scheduler.py',
+     [("            if s_idx not in window:\n", "            if False:\n")], ['python']),
+    ('T9', 'Blank-day rotation moves a group game after the playoffs began', 'scheduler.py',
+     [("            if first_po is not None and (dest_day, s_min) >= first_po:\n", "            if False:\n")], ['python']),
+    ('T10', "Blank-day rotation takes away a team's only main-venue group game", 'scheduler.py',
+     [("                if must_stay_main and c_idx not in main_courts:\n", "                if False:\n")], ['python']),
+
+    # ── Every result checked before you see it (story 3.6, server part) ──
+    ('C1', 'A failed step after the solve loses the schedule', 'scheduler.py',
+     [('    except Exception as e:\n        import traceback\n        traceback.print_exc()\n        out = assembled\n',
+       '    except ZeroDivisionError as e:\n        import traceback\n        traceback.print_exc()\n        out = assembled\n')],
+     ['python']),
+    ('C2', 'A step after the solve that fails half way leaves its changes', 'scheduler.py',
+     [('_apply_no_blank_day_check(copy.deepcopy(assembled), ctx)', '_apply_no_blank_day_check(assembled, ctx)')],
+     ['python']),
+    ('C3', 'Generate stops sending the rule check', 'app.py',
+     [("        result['check'] = check_result(config, result)\n", '')], ['python']),
+    ('C4', 'A blackout with a misspelt venue is not listed', 'scheduler.py',
+     [('        if name not in venues:\n', '        if False:\n')], ['python']),
+
+    # ── The solver model (caught by the fingerprint, story 2.6) ──
+    ('E1', 'Phase 1: same-venue rest shortened to 120 minutes', 'scheduler.py',
+     [('                                if rule_rest and same_v and gap < 180:\n'
+       '                                    model.add(x[g1, d, s1, c1] + x[g2, d, s2, c2] <= 1)',
+       '                                if rule_rest and same_v and gap < 120:\n'
+       '                                    model.add(x[g1, d, s1, c1] + x[g2, d, s2, c2] <= 1)')], ['fingerprint']),
+    ('E2', 'Phase 1: one extra game per team per day', 'scheduler.py',
+     [('model.add(sum(terms) <= effective_gpd)', 'model.add(sum(terms) <= effective_gpd + 1)')], ['fingerprint']),
+    ('E3', 'Phase 2: venue-change rest shortened to 240 minutes', 'scheduler.py',
+     [('required = 180 if v1 == v2 else 270', 'required = 180 if v1 == v2 else 240')], ['fingerprint']),
+
+    # ── The referee itself (story 2.3) ──
+    ('R1', 'Referee: venue-change rest shortened to 240 minutes', 'referee.py',
+     [('REST_VENUE_CHANGE = 270', 'REST_VENUE_CHANGE = 240')], ['python']),
+    ('R2', 'Referee stops checking court double-booking', 'referee.py',
+     [("            if b['start'] - a['start'] < SLOT_MINUTES:\n                _break(breaks, 'court_double_booked'",
+       "            if False:\n                _break(breaks, 'court_double_booked'")], ['python']),
+    ('R3', 'Referee stops checking the main-venue group game', 'referee.py',
+     [('    _check_main_venue(setup, games, breaks)\n', '')], ['python']),
+    # Story 3.6, part 2: the playoff order, and unplaced games tried in every free slot.
+    ('R4', 'Referee stops checking the playoff order', 'referee.py',
+     [('    _check_playoff_order(games, tokens, breaks)\n', '')], ['python']),
+    ('R5', 'Referee: a Final may start while its semi-final is still on', 'referee.py',
+     [("(f['day'], f['start'] + SLOT_MINUTES) > (g['day'], g['start'])",
+       "(f['day'], f['start']) > (g['day'], g['start'])")], ['python']),
+    ('U1', 'Referee: unplaced games are not tried in the free slots', 'referee.py',
+     [('found, tried, why = _free_slot(setup, games, court_venue, breaks, u)', "found, tried, why = None, 0, ''")],
+     ['python']),
+    ('U2', 'Referee: a free slot is judged without the game in it', 'referee.py',
+     [('_hard_rules(setup, games + [g], court_venue)', '_hard_rules(setup, games, court_venue)')], ['python']),
+    ('U3', 'Referee: a busy court counts as a free slot', 'referee.py',
+     [('abs(start - s) < SLOT_MINUTES for s in busy', 'abs(start - s) < 0 for s in busy')], ['python']),
+    ('U4', 'Nightly excuses an unplaced game that would fit', 'tools/nightly.py',
+     [(" or (b['rule'] == 'not_placed' and b.get('freeSlot'))", '')], ['python']),
+]
+
+
+def _tracked_files():
+    out = subprocess.run(['git', 'ls-files', '-z'], cwd=ROOT, capture_output=True, check=True).stdout
+    return [p for p in out.decode('utf-8').split('\0') if p and not p.startswith('tests/node_modules/')]
+
+
+def _copy_repo(dst):
+    for rel in _tracked_files():
+        src = ROOT / rel
+        if src.is_file():
+            target = dst / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, target)
+
+
+def _env():
+    env = dict(os.environ)
+    env['PYTHONDONTWRITEBYTECODE'] = '1'   # no stale bytecode between planted bugs
+    env['NODE_PATH'] = str(ROOT / 'tests' / 'node_modules')
+    env.pop('GITHUB_STEP_SUMMARY', None)   # the suites' own summaries are not wanted here
+    return env
+
+
+def _run(suite, cwd, timeout=900):
+    try:
+        r = subprocess.run(SUITES[suite], cwd=cwd, env=_env(), capture_output=True, text=True,
+                           encoding='utf-8', errors='replace', timeout=timeout)
+        return r.returncode, r.stdout + r.stderr
+    except subprocess.TimeoutExpired:
+        return 124, 'timed out'
+
+
+def _first_failure(output):
+    for line in output.splitlines():
+        s = line.strip()
+        if s.startswith(('FAIL', 'FAILED', 'E  ', 'Error')):
+            return s[:110]
+    return ''
+
+
+def drill(bug_ids=None, log=print):
+    work = pathlib.Path(tempfile.mkdtemp(prefix='bug-drill-'))
+    try:
+        _copy_repo(work)
+        bugs = [b for b in BUGS if not bug_ids or b[0] in bug_ids]
+        needed = sorted({s for b in bugs for s in b[4]})
+        for suite in needed:
+            code, out = _run(suite, work)
+            if code != 0:
+                log('The %s suite fails before any bug is planted, so the drill cannot run:' % suite)
+                log(out[-3000:])
+                return [], 2
+            log('baseline  %-12s passes' % suite)
+        results = []
+        for bug_id, what, rel, edits, suites in bugs:
+            path = work / rel
+            original = path.read_text(encoding='utf-8')
+            text = original
+            stale = [find for find, _ in edits if text.count(find) != 1]
+            if stale:
+                results.append((bug_id, what, 'STALE', '', 'the code it changes is not found exactly once'))
+                log('%-4s STALE   %s' % (bug_id, what))
+                continue
+            for find, replace in edits:
+                text = text.replace(find, replace)
+            t0 = time.time()
+            try:
+                path.write_text(text, encoding='utf-8')
+                verdict, by, detail = 'MISSED', '', ''
+                for suite in suites:
+                    code, out = _run(suite, work)
+                    if code != 0:
+                        verdict, by, detail = 'CAUGHT', suite, _first_failure(out)
+                        break
+            finally:
+                path.write_text(original, encoding='utf-8')
+            results.append((bug_id, what, verdict, by, detail))
+            log('%-4s %-7s %-55s %-11s %3.0fs' % (bug_id, verdict, what[:55], by, time.time() - t0))
+        bad = [r for r in results if r[2] != 'CAUGHT']
+        return results, 1 if bad else 0
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def markdown(results):
+    lines = ['| Bug | What breaks | Result | Caught by |', '| --- | --- | --- | --- |']
+    for bug_id, what, verdict, by, _detail in results:
+        lines.append('| %s | %s | %s | %s |' % (bug_id, what, verdict, by))
+    return '\n'.join(lines)
+
+
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else argv
+    if '--list' in args:
+        for bug_id, what, rel, _edits, suites in BUGS:
+            print('%-4s %-60s %-13s %s' % (bug_id, what, rel, ', '.join(suites)))
+        return 0
+    results, code = drill(set(args) or None)
+    if results:
+        caught = sum(1 for r in results if r[2] == 'CAUGHT')
+        print('\n%d of %d planted bugs caught' % (caught, len(results)))
+        summary = os.environ.get('GITHUB_STEP_SUMMARY')
+        if summary:
+            with open(summary, 'a', encoding='utf-8') as f:
+                f.write('\n### Bug drill: %d of %d caught\n\n%s\n' % (caught, len(results), markdown(results)))
+    return code
+
+
+if __name__ == '__main__':
+    sys.exit(main())

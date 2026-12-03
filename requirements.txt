@@ -1,3 +1,3 @@
 flask>=3.0
-ortools>=9.9
+ortools==9.15.6755   # pinned: a different version can change the schedule (see tests/fixtures/fingerprints.json)
 gunicorn>=21.2

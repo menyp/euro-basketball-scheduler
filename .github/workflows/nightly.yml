@@ -1,0 +1,133 @@
+name: Nightly
+
+# The checks that are too slow for every pull request:
+#   * bug drill   - plant known bugs one at a time; the tests must catch each (tools/bug_drill.py)
+#   * real setups - long solves of the big test setups with several seeds (tools/nightly.py real)
+#   * random      - random tournaments, solved and checked by the referee (tools/nightly.py random)
+# When the night fails, an issue labelled "nightly-failure" is opened, or the
+# open one gets a comment, with a link to the run.
+#
+# Pull requests that change these tools run the bug drill and a few random
+# setups, so the workflow is tried before it is merged.
+
+on:
+  schedule:
+    - cron: "17 2 * * *"   # 02:17 UTC every night
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/nightly.yml"
+      - "tools/bug_drill.py"
+      - "tools/nightly.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bug-drill:
+    name: Bug drill (planted bugs must be caught)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+      - name: Install dependencies
+        run: |
+          pip install -r requirements-dev.txt
+          npm ci --prefix tests --no-audit --no-fund
+      - name: Plant each bug and run the tests
+        run: python tools/bug_drill.py
+
+  real:
+    name: Real setup ${{ matrix.setup }}, seed ${{ matrix.seed }}
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        setup: [june-2026, sample-default, awkward-c]
+        seed: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Solve and check with the referee
+        run: python tools/nightly.py real ${{ matrix.setup }} --seed ${{ matrix.seed }} --minutes-per-phase 10
+      - name: Keep the failing setup
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failing-${{ matrix.setup }}-seed${{ matrix.seed }}
+          path: nightly-out/
+          if-no-files-found: ignore
+
+  random:
+    name: Random setups
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Solve random setups and check with the referee
+        # The seed is printed in the summary; rerun one setup with
+        # python tools/nightly.py random --seed <seed> --only <n>
+        run: python tools/nightly.py random --seed ${{ github.run_number }} --count ${{ github.event_name == 'pull_request' && 4 || 10 }} --minutes-per-phase 1
+      - name: Keep the failing setups
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failing-random
+          path: nightly-out/
+          if-no-files-found: ignore
+
+  open-issue:
+    name: Open an issue when the night fails
+    needs: [bug-drill, real, random]
+    if: ${{ !cancelled() && contains(needs.*.result, 'failure') && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open the nightly issue, or comment on the open one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULTS: "bug drill: ${{ needs.bug-drill.result }}, real setups: ${{ needs.real.result }}, random setups: ${{ needs.random.result }}"
+        run: |
+          gh label create nightly-failure --color B60205 --description "Opened by the nightly run" 2>/dev/null || true
+          body=$(printf 'The nightly run on %s failed.\n\n%s\n\nWhat failed, and the failing setups to download: %s\n' \
+            "$(date -u +%Y-%m-%d)" "$RESULTS" "$RUN_URL")
+          open=$(gh issue list --label nightly-failure --state open --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "Nightly run failed" --label nightly-failure --body "$body"
+          fi

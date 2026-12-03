@@ -5,6 +5,8 @@ conftest fixtures can use the same factories. `tests/python` is on sys.path in
 pytest's prepend import mode, so `import helpers` resolves here; `pythonpath = .`
 in pytest.ini puts the repo root on sys.path for `import scheduler` etc.
 """
+import json
+import pathlib
 
 DEFAULT_SITES = [
     {"name": "Blanes", "numCourts": 6},
@@ -111,3 +113,23 @@ def _flat_game(g, div_name, day_idx, group):
         "t2": g.get("t2"),
         "lbl": g.get("lbl", ""),
     }
+
+
+FIXTURES_DIR = pathlib.Path(__file__).resolve().parents[1] / "fixtures"
+
+
+def fixture_names():
+    """Names of the test setups in tests/fixtures (without .config.json)."""
+    return sorted(p.name[: -len(".config.json")] for p in FIXTURES_DIR.glob("*.config.json"))
+
+
+def load_fixture(name, **extra):
+    """Load tests/fixtures/<name>.config.json as a solver config.
+
+    extra is merged on top, for example solverSettings={...}.
+    """
+    with open(FIXTURES_DIR / (name + ".config.json"), encoding="utf-8") as f:
+        cfg = json.load(f)
+    cfg.pop("_about", None)
+    cfg.update(extra)
+    return cfg
