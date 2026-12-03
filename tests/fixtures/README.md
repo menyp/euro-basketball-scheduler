@@ -1,0 +1,22 @@
+# Test setups
+
+Solver configs (the shape the page sends to `/api/generate`) used by the tests. **No real names:** every team is called `<DIVISION> T<NN>` with its country tag kept, or `Unknown NN` for a name left over from an older setup. `tests/python/test_fixtures.py` fails if a real-looking name gets in.
+
+| File | What it is | How it was made |
+| --- | --- | --- |
+| `june-2026.config.json` | The June 2026 event: 7 divisions, 88 teams; Blanes, Palafolls, Pineda, Tordera; its real venue and team rules | The real setup through `tools/anonymise_setup.py` |
+| `sample-default.config.json` | The page's built-in sample: 7 divisions, 88 teams; Blanes 5, Santa Susanna 2, Palafolls 2, Pineda 1 | `tests/tools/make-fixtures.js`, then `tools/anonymise_setup.py` |
+| `march-2027-planned.config.json` | March 2027 as planned before the format decision (#57): 36 teams; Sant Pol all day, Calella afternoons only. Each split hall counts as one court until story 4.4. **Does not fit as planned.** | `tests/tools/make-fixtures.js` |
+| `awkward-a.config.json` | Divisions of 7, 9 and 11 teams (11 gives a group of 2) | `tests/tools/make-fixtures.js` |
+| `awkward-b.config.json` | Divisions of 15 and 17 teams | `tests/tools/make-fixtures.js` |
+| `awkward-c.config.json` | Divisions of 18, 19 and 20 teams (5 groups each) | `tests/tools/make-fixtures.js` |
+
+The awkward setups use the page's own grouping, so they show what the page really sends for those sizes.
+
+## Adding the next event
+
+1. Save the event's setup from the page (Save JSON), or keep the config it sent.
+2. Run `python tools/anonymise_setup.py <saved.json> tests/fixtures/<event>.config.json --label "<what it is>"`. It refuses to write if any original name survives.
+3. Add a row to the table above.
+
+To rebuild the page-made setups: `node tests/tools/make-fixtures.js <out-dir>` (after `npm ci` in `tests/`), then anonymise `sample-default.raw.json`.
