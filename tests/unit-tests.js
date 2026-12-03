@@ -22,6 +22,7 @@
  */
 
 const path = require('path');
+const { installOffline } = require('./offline-page');
 const fs   = require('fs');
 
 let JSDOM;
@@ -62,10 +63,10 @@ function section(title) {
 async function bootApp(sites) {
   const dom = new JSDOM(html, {
     runScripts:        'dangerously',
-    resources:         'usable',
     pretendToBeVisual: true,
     url:               'file://' + htmlPath.replace(/\\/g, '/'),
     beforeParse(win) {
+      installOffline(win);
       win.alert    = function() {};
       win.confirm  = function() { return true; };
       win.prompt   = function() { return ''; };
@@ -257,7 +258,7 @@ async function runUnitTests() {
   const dom = new JSDOM(html, {
     runScripts: 'dangerously', pretendToBeVisual: true,
     url: 'file://' + htmlPath.replace(/\\/g, '/'),
-    beforeParse(w) { w.alert = w.confirm = w.prompt = w.scrollTo = function(){}; w.console = {log:function(){},warn:function(){},error:function(){}}; }
+    beforeParse(w) { installOffline(w); w.alert = w.confirm = w.prompt = w.scrollTo = function(){}; w.console = {log:function(){},warn:function(){},error:function(){}}; }
   });
   await tick(120);
   const fn = dom.window._testExports;
@@ -521,7 +522,7 @@ async function runShuttleTests() {
   const dom = new JSDOM(html, {
     runScripts: 'dangerously', pretendToBeVisual: true,
     url: 'file://' + htmlPath.replace(/\\/g, '/'),
-    beforeParse(w) { w.alert = w.confirm = w.prompt = w.scrollTo = function(){}; w.console = {log:function(){},warn:function(){},error:function(){}}; }
+    beforeParse(w) { installOffline(w); w.alert = w.confirm = w.prompt = w.scrollTo = function(){}; w.console = {log:function(){},warn:function(){},error:function(){}}; }
   });
   await tick(120);
   const fn = dom.window._testExports;
@@ -912,6 +913,12 @@ async function runSnapshotTests() {
       && 'busCapacity' in snap.shuttleConfig
       && typeof snap.shuttleConfig.busCapacities === 'object',
     'keys=' + Object.keys(snap.shuttleConfig || {}).join(','));
+
+  section('SNAPSHOT 0b — Version is shown and saved');
+  const verEl = document.getElementById('appVersion');
+  check('Footer shows the version ("Version dev" when not released)',
+    verEl && verEl.textContent === 'Version dev', verEl ? verEl.textContent : 'missing');
+  check('Saved JSON carries appVersion', snap.appVersion === 'dev', String(snap.appVersion));
 
   section('SNAPSHOT 1 — XLSX day-header contract (first 10 columns validated)');
   // The full header carries free-form staff columns past J; the validator only
