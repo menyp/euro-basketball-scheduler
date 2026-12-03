@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('path');
+const { installOffline } = require('./offline-page');
 const fs   = require('fs');
 
 // ── Resolve jsdom ─────────────────────────────────────────────────────────────
@@ -915,10 +916,10 @@ async function runTest(tc) {
 
   const dom = new JSDOM(html, {
     runScripts:        'dangerously',
-    resources:         'usable',
     pretendToBeVisual: true,
     url:               'file://' + htmlPath.replace(/\\/g, '/'),
     beforeParse(win) {
+      installOffline(win);
       win.alert    = function() {};
       win.confirm  = function() { return true; };
       win.prompt   = function() { return ''; };
