@@ -14,7 +14,7 @@ import json
 import pathlib
 
 import referee
-from test_referee import DIV, FOUR, SF, A2, A3, bracket_config, bracket_schedule, config, game, rules, schedule
+from test_referee import DIV, SF, A2, A3, bracket_config, bracket_schedule, config, game, rules, schedule
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / 'tests' / 'fixtures'
