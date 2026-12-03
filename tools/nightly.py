@@ -12,8 +12,10 @@ Every schedule the solver returns is checked by the referee. The night fails whe
 Known bracket problems (story 3.8, #51) are excused only for the playoff games
 of a division whose bracket the referee already reports as broken; everything
 else in that division must still be clean. Games the solver honestly lists as
-unplaced are reported, not failed. For the big real setups, "no schedule in
-time" is reported too: it shows whether they fit in the time the organiser has.
+unplaced (no free slot keeps every rule) are reported, not failed; an unplaced
+game that would fit in a free slot fails the night. For the big real setups,
+"no schedule in time" is reported too: it shows whether they fit in the time
+the organiser has.
 
 Failing setups are written to nightly-out/ so they can be rerun by hand.
 """
@@ -87,7 +89,8 @@ def judge(config, result):
     if broken:
         report = referee.check(config, _without_playoffs(sched, set(broken)),
                                [u for u in unplaced if u.get('divName') not in broken])
-    unexpected = [b for b in report['breaks'] if b['rule'] not in EXCUSED]
+    unexpected = [b for b in report['breaks']
+                  if b['rule'] not in EXCUSED or (b['rule'] == 'not_placed' and b.get('freeSlot'))]
     return {'schedule': True, 'status': result.get('status'), 'error': '',
             'unexpected': ['[%s] %s' % (b['rule'], b['message']) for b in unexpected],
             'known': len(broken), 'unplaced': len(unplaced),

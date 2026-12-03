@@ -181,6 +181,21 @@ BUGS = [
        "            if False:\n                _break(breaks, 'court_double_booked'")], ['python']),
     ('R3', 'Referee stops checking the main-venue group game', 'referee.py',
      [('    _check_main_venue(setup, games, breaks)\n', '')], ['python']),
+    # Story 3.6, part 2: the playoff order, and unplaced games tried in every free slot.
+    ('R4', 'Referee stops checking the playoff order', 'referee.py',
+     [('    _check_playoff_order(games, tokens, breaks)\n', '')], ['python']),
+    ('R5', 'Referee: a Final may start while its semi-final is still on', 'referee.py',
+     [("(f['day'], f['start'] + SLOT_MINUTES) > (g['day'], g['start'])",
+       "(f['day'], f['start']) > (g['day'], g['start'])")], ['python']),
+    ('U1', 'Referee: unplaced games are not tried in the free slots', 'referee.py',
+     [('found, tried, why = _free_slot(setup, games, court_venue, breaks, u)', "found, tried, why = None, 0, ''")],
+     ['python']),
+    ('U2', 'Referee: a free slot is judged without the game in it', 'referee.py',
+     [('_hard_rules(setup, games + [g], court_venue)', '_hard_rules(setup, games, court_venue)')], ['python']),
+    ('U3', 'Referee: a busy court counts as a free slot', 'referee.py',
+     [('abs(start - s) < SLOT_MINUTES for s in busy', 'abs(start - s) < 0 for s in busy')], ['python']),
+    ('U4', 'Nightly excuses an unplaced game that would fit', 'tools/nightly.py',
+     [(" or (b['rule'] == 'not_placed' and b.get('freeSlot'))", '')], ['python']),
 ]
 
 
