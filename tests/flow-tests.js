@@ -12,7 +12,7 @@
  *
  *   Page 1: type the teams -> Generate -> the solver result arrives
  *           -> enter every group score -> standings -> playoff seeding
- *           -> Save JSON -> one Edit Mode move
+ *           -> Audit Schedule -> Save JSON -> one Edit Mode move
  *   Page 2: Load JSON -> same data as saved -> Excel export (every game has a row)
  *           -> Validate Edited Excel on the unchanged file -> same games as the original
  *
@@ -131,7 +131,7 @@ async function openPage() {
     '/api/health': () => [200, { status: 'ok' }],
     '/api/generate': () => [200, plain(savedResult)],
     '/api/validate': () => [200, { checks: [{ rule: 'Test server: request received', passed: true, violations: [] }], notes: [] }],
-    '/api/health-report': () => [500, { error: 'not used in this test' }]
+    '/api/health-report': () => [200, { metrics: [] }]
   };
   const dom = new JSDOM(html, {
     runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
@@ -316,7 +316,20 @@ async function pageOne() {
   known('The Schedule tab keeps showing group places after seeding (playoffs are stored twice)', drift.length > 0,
     'story 5.2, #69', drift.length + ' playoff games on the Schedule tab not seeded');
 
-  section('FLOW 5 — Save JSON');
+  section('FLOW 5 — Schedule Audit');
+  p.doc.getElementById('auditBtn').click();
+  await until(() => p.requests.some((r) => r.url === '/api/health-report'), 2000);
+  const auditOpen = p.doc.getElementById('auditModal').classList.contains('active');
+  check('Audit Schedule opens its report', auditOpen);
+  const auditText = p.doc.getElementById('auditContent').textContent;
+  check('The report lists its checks', /pass/i.test(auditText) && auditText.length > 200, auditText.length + ' characters');
+  const hr = (p.requests.find((r) => r.url === '/api/health-report') || {}).body;
+  check('The audit asks the server for the health report with every game',
+    hr && canon(setupData(hr.config)) === canon(setupData(config)) && hr.games.length === gamesOf(nowSched).length,
+    hr ? hr.games.length + ' games' : 'no request');
+  p.doc.getElementById('auditCloseBtn').click();
+
+  section('FLOW 6 — Save JSON');
   const beforeSave = plain(p.win._testExports.buildSnapshot());
   p.doc.getElementById('jsonExportBtn').click();
   await tick(20);
@@ -324,7 +337,7 @@ async function pageOne() {
   const savedText = p.downloads.blobs.length ? await readBlob(p.win, p.downloads.blobs[0]) : '{}';
   check('The saved file holds the page state', canon(JSON.parse(savedText)) === canon(beforeSave));
 
-  section('FLOW 6 — Edit Mode: move one group game to a free slot');
+  section('FLOW 7 — Edit Mode: move one group game to a free slot');
   p.doc.getElementById('editModeBtn').click();
   await tick(20);
   const before = gamesOf(p.win._testExports.getSched()).map((x) => ({ ref: x.g, key: slotKey(x) }));
@@ -366,7 +379,7 @@ async function pageOne() {
 
 // ── Page 2 ───────────────────────────────────────────────────────────────────
 async function pageTwo(savedText, beforeSave) {
-  section('FLOW 7 — Load JSON in a fresh page');
+  section('FLOW 8 — Load JSON in a fresh page');
   const p = await openPage();
   chooseFile(p, 'jsonImportInput', new p.win.File([savedText], 'saved.json', { type: 'application/json' }));
   const loaded = await until(() => { const s = p.win._testExports.getSched(); return s && s.gameDays; });
@@ -381,7 +394,7 @@ async function pageTwo(savedText, beforeSave) {
   check('The loaded page sends the same setup to the server', canon(setupData(loadedSetup)) === canon(setupData(config)),
     firstDiff(setupData(config), setupData(loadedSetup)) || '');
 
-  section('FLOW 8 — Excel export: every game has a row');
+  section('FLOW 9 — Excel export: every game has a row');
   p.doc.getElementById('exportXLSXBtn').click();
   await tick(20);
   check('Excel export makes one workbook', p.downloads.workbooks.length === 1);
@@ -399,7 +412,7 @@ async function pageTwo(savedText, beforeSave) {
   check('Each day sheet has one row per game', short.length === 0,
     perDay.map((d) => d.name + ' ' + d.gameRows + '/' + d.want).join(', '));
 
-  section('FLOW 9 — Validate Edited Excel on the unchanged file');
+  section('FLOW 10 — Validate Edited Excel on the unchanged file');
   const bytes = p.win.XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
   chooseFile(p, 'xlsxValidateInput', new p.win.File([new Uint8Array(bytes)], 'edited.xlsx'));
   const sent = await until(() => p.requests.some((r) => r.url === '/api/validate'));

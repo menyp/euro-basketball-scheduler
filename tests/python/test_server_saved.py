@@ -192,8 +192,10 @@ def test_blank_day_rotation_moves_a_blank_away_from_a_late_arrival():
     # U12 MIXED Group A has 3 teams over 2 group days, so one team must sit a
     # day out. The solver blanked T05 on day 2. A late arrival for T05 on that
     # day makes T05 a worse choice (fewer slots for its training game), so the
-    # rotation hands the blank to another team of the group.
-    late = [{'day': 1, 'notBefore': '14:00', 'teams': [{'div': 'U12 MIXED', 'team': 'U12 MIXED T05'}]}]
+    # rotation hands the blank to another team of the group. T01 then plays
+    # twice on day 2 (09:00 at Santa Susanna), so the moved game must keep the
+    # rest rules: without its rest checks the rotation picks 10:30 at Blanes.
+    late = [{'day': 1, 'notBefore': '10:30', 'teams': [{'div': 'U12 MIXED', 'team': 'U12 MIXED T05'}]}]
     cfg = _config(teamAvailability=late)
     asm, ctx = _assembled(cfg)
     pairs_before = _group_pairs(asm['sched'])

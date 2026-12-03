@@ -38,3 +38,6 @@ venv/
 
 # Personal scratch folder for local scripts and outputs
 scratch/
+
+# Failing setups written by tools/nightly.py
+/nightly-out/

@@ -9,6 +9,7 @@ import ast
 import copy
 import pathlib
 
+import pytest
 
 import referee
 
@@ -143,6 +144,18 @@ def test_rest_at_the_same_venue():
 def test_rest_after_a_venue_change():
     s = schedule(day1=[game(A1, A2, '09:00'), game(A1, A3, '12:00', court='Pineda'), game(A2, A3, '16:00')])
     assert rules(referee.check(config(), s)) == {'rest_venue_change'}
+
+
+@pytest.mark.parametrize('second, broken', [('11:30', True), ('12:00', False)])
+def test_rest_at_the_same_venue_is_exactly_180_minutes(second, broken):
+    s = schedule(day1=[game(A1, A2, '09:00'), game(A1, A3, second, court='Blanes Court 2'), game(A2, A3, '16:00')])
+    assert ('rest_same_venue' in rules(referee.check(config(), s))) is broken
+
+
+@pytest.mark.parametrize('second, broken', [('14:30', True), ('15:00', False)])
+def test_rest_after_a_venue_change_is_exactly_270_minutes(second, broken):
+    s = schedule(day1=[game(A1, A2, '10:30'), game(A1, A3, second, court='Pineda'), game(A2, A3, '19:30')])
+    assert ('rest_venue_change' in rules(referee.check(config(), s))) is broken
 
 
 def test_venue_change_rest_set_to_high_priority_is_a_note_not_a_break():
