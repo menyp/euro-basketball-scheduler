@@ -1,10 +1,11 @@
 [run]
-# Production modules only. Throwaway analysis scripts (_*.py, verify_*.py,
-# spike_*.py, audit_*.py, etc.) are excluded.
+# Production modules only, given as module names. File names here made
+# `pytest --cov` stop with import errors, and CI's `--cov=.` workaround
+# counted the test files too (28% shown instead of the real ~61%).
 source =
-    app.py
-    scheduler.py
-    validator.py
+    app
+    scheduler
+    validator
 branch = True
 
 [report]

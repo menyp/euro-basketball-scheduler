@@ -7,12 +7,15 @@
     "test": "node unit-tests.js && node smoke-test.js && node flow-tests.js",
     "test:unit": "node unit-tests.js",
     "test:smoke": "node smoke-test.js",
-    "test:flow": "node flow-tests.js"
+    "test:flow": "node flow-tests.js",
+    "lint": "node lint-page.js"
   },
   "dependencies": {
     "jsdom": "^25.0.0"
   },
   "devDependencies": {
+    "eslint": "^9.39.5",
+    "globals": "^15.15.0",
     "xlsx-js-style": "1.2.0"
   }
 }
