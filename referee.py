@@ -20,13 +20,19 @@ a team could take: a playoff game is checked for each team that could end up
 in it, and two playoff games are only compared for a team that could really
 play both (a team cannot be 1st and 2nd of its group, or win and lose the
 same semi-final).
+
+Each unplaced game is tried in every free slot (a court that is free at one of
+the day's start times). Its break says either that no free slot keeps every
+rule, or the first one that does: then the solver missed it. The break carries
+`freeSlot` ({day, time, court, venue} or None) and `freeSlotsTried`.
 """
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 SLOT_MINUTES = 90           # every game occupies one 90-minute slot
 REST_SAME_VENUE = 180       # minutes, start to start
 REST_VENUE_CHANGE = 270     # minutes, start to start
+MAX_UNPLACED_TRIED = 40     # unplaced games tried in the free slots; beyond that, listed only
 
 RULES = [
     ('all_group_games', 'Every group game is placed exactly once'),
@@ -47,6 +53,7 @@ RULES = [
     ('late_arrival', 'Late-arrival rules'),
     ('blackout', 'Venue blackout windows'),
     ('groups_before_playoffs', 'All group games before the playoffs (per division)'),
+    ('playoff_order', 'Final and placement games after the semi-finals that decide them'),
     ('finals_venue', 'Final, 3rd place and semi-finals at the main venue (Mandatory)'),
 ]
 RULE_TITLES = dict(RULES)
@@ -401,32 +408,38 @@ def _break(breaks, rule, g, message, teams=None):
 def check(config, sched, unscheduled=None):
     setup = Setup(config)
     games, court_venue = _games(sched or {})
-    breaks, notes = [], []
+    breaks, notes = _hard_rules(setup, games, court_venue)
 
-    tokens = _resolve_sides(games, setup, breaks)
-    entries = _team_entries(games, tokens, setup)
-
-    # Today every division ends with playoffs (at least a Final). A division
-    # with teams but no playoff game at all means its bracket was never built.
-    with_playoffs = {g['div'] for g in games if g['kind'] == 'playoff'}
-    n_groups = defaultdict(int)
-    for (div, _letter) in setup.groups:
-        n_groups[div] += 1
-    for div in sorted(setup.div_teams):
-        if div not in with_playoffs:
-            _break(breaks, 'bracket_shape', None, '%s (%d group%s) has no playoff games at all'
-                   % (div, n_groups[div], '' if n_groups[div] == 1 else 's'), teams=[])
-            breaks[-1]['div'] = div
-
-    _check_group_games(setup, games, breaks)
-    for u in unscheduled or []:
-        _break(breaks, 'not_placed', None, 'Not placed: %s' % _describe_unplaced(u))
-    _check_places(setup, games, court_venue, breaks)
-    _check_courts(games, breaks)
-    _check_teams(setup, games, tokens, entries, breaks, notes)
-    _check_venue_rules(setup, games, tokens, breaks)
-    _check_main_venue(setup, games, breaks)
-    _check_order(games, breaks)
+    # An unplaced game is tried in every free slot (court and time). If one
+    # keeps every rule, the solver missed it, and the break says where.
+    unplaced = list(unscheduled or [])
+    missed = 0
+    for i, u in enumerate(unplaced):
+        if i >= MAX_UNPLACED_TRIED:
+            _break(breaks, 'not_placed', None, 'Not placed: %s.' % _describe_unplaced(u))
+            breaks[-1].update({'div': _unplaced_div(u) or None, 'freeSlot': None, 'freeSlotsTried': None})
+            continue
+        found, tried, why = _free_slot(setup, games, court_venue, breaks, u)
+        name = _describe_unplaced(u)
+        if why:
+            msg = 'Not placed: %s. %s' % (name, why)
+        elif found:
+            missed += 1
+            msg = ('Not placed: %s, but it fits on day %d at %s on %s (%s) without breaking a rule.'
+                   % (name, found['day'] + 1, found['time'], found['court'], found['venue']))
+        elif tried:
+            msg = 'Not placed: %s. None of the %d free slots keeps every rule.' % (name, tried)
+        else:
+            msg = 'Not placed: %s. There is no free slot (court and time) at all.' % name
+        _break(breaks, 'not_placed', None, msg)
+        breaks[-1].update({'div': _unplaced_div(u) or None, 'freeSlotsTried': None if why else tried,
+                           'freeSlot': {k: found[k] for k in ('day', 'time', 'court', 'venue')} if found else None})
+    if len(unplaced) > MAX_UNPLACED_TRIED:
+        notes.append('Only the first %d of %d unplaced games were tried in the free slots.'
+                     % (MAX_UNPLACED_TRIED, len(unplaced)))
+    if missed:
+        notes.append('%d unplaced game%s would fit in a free slot without breaking a rule.'
+                     % (missed, '' if missed == 1 else 's'))
 
     counts = defaultdict(int)
     for b in breaks:
@@ -447,10 +460,96 @@ def check(config, sched, unscheduled=None):
     }
 
 
+def _hard_rules(setup, games, court_venue):
+    """Every hard rule except "nothing unplaced": (breaks, notes)."""
+    breaks, notes = [], []
+    tokens = _resolve_sides(games, setup, breaks)
+    entries = _team_entries(games, tokens, setup)
+
+    # Today every division ends with playoffs (at least a Final). A division
+    # with teams but no playoff game at all means its bracket was never built.
+    with_playoffs = {g['div'] for g in games if g['kind'] == 'playoff'}
+    n_groups = defaultdict(int)
+    for (div, _letter) in setup.groups:
+        n_groups[div] += 1
+    for div in sorted(setup.div_teams):
+        if div not in with_playoffs:
+            _break(breaks, 'bracket_shape', None, '%s (%d group%s) has no playoff games at all'
+                   % (div, n_groups[div], '' if n_groups[div] == 1 else 's'), teams=[])
+            breaks[-1]['div'] = div
+
+    _check_group_games(setup, games, breaks)
+    _check_places(setup, games, court_venue, breaks)
+    _check_courts(games, breaks)
+    _check_teams(setup, games, tokens, entries, breaks, notes)
+    _check_venue_rules(setup, games, tokens, breaks)
+    _check_main_venue(setup, games, breaks)
+    _check_order(games, breaks)
+    _check_playoff_order(games, tokens, breaks)
+    return breaks, notes
+
+
+def _unplaced_div(u):
+    # The solver writes divName; the page's own scheduler writes div.
+    return _norm(u.get('divName') or u.get('div')) if isinstance(u, dict) else ''
+
+
 def _describe_unplaced(u):
-    if isinstance(u, dict):
-        return ' '.join(str(u.get(k)) for k in ('divName', 'lbl', 't1', 't2') if u.get(k)) or str(u)
-    return str(u)
+    """Like the other games: 'FINAL [U14 BOYS]', '5th Place: 3rd Group A vs 3rd Group B [U14 BOYS]'."""
+    if not isinstance(u, dict):
+        return str(u)
+    lbl, t1, t2, div = _norm(u.get('lbl')), _norm(u.get('t1')), _norm(u.get('t2')), _unplaced_div(u)
+    teams = '%s vs %s' % (t1 or '?', t2 or '?') if (t1 or t2) else ''
+    text = ': '.join(p for p in (lbl, teams) if p)
+    return ('%s [%s]' % (text, div) if div else text) or str(u)
+
+
+def _free_slot(setup, games, court_venue, base, u):
+    """Try an unplaced game in every free slot (court and time) of the schedule.
+
+    A slot is legal when the whole referee, run again with the game there,
+    finds no break that was not already there. Returns (the first legal slot
+    or None, number of free slots tried, a reason it could not be tried or '').
+    """
+    div = _unplaced_div(u)
+    if not div:
+        return None, 0, 'It names no division, so no slot was tried.'
+    if div not in setup.div_teams:
+        return None, 0, 'Its division "%s" is not in the setup, so no slot was tried.' % div
+    lbl = _norm(u.get('lbl'))
+    t1, t2 = _norm(u.get('t1')), _norm(u.get('t2'))
+    game = {'kind': 'playoff' if lbl else 'group', 'div': div, 'group': _norm(u.get('group')),
+            'lbl': lbl, 't1': t1, 't2': t2, 'id': len(games),
+            'desc': '%s%s vs %s [%s]' % ((lbl + ': ') if lbl else '', t1 or '?', t2 or '?', div)}
+
+    courts = []                                   # (court, venue), in the schedule's order
+    for court, venue in list(court_venue.items()) or sorted({(g['court'], g['venue']) for g in games}):
+        if court and (court, venue) not in courts:
+            courts.append((court, venue))
+    busy = defaultdict(list)                      # (day, court) -> starts
+    for g in games:
+        if g['start'] is not None:
+            busy[(g['day'], g['court'])].append(g['start'])
+
+    before = Counter((b['rule'], b['message']) for b in base)
+    tried = 0
+    for day in range(setup.n_days):
+        for start in setup.day_slots[day]:
+            for court, venue in courts:
+                if any(abs(start - s) < SLOT_MINUTES for s in busy[(day, court)]):
+                    continue                      # not free
+                g = dict(game, day=day, start=start, time=to_time(start), court=court, venue=venue)
+                tried += 1
+                # Rules about the game alone first: cheap, and the same check.
+                alone = []
+                _check_places(setup, [g], court_venue, alone)
+                _check_venue_rules(setup, [g], {}, alone)
+                if alone:
+                    continue
+                after, _notes = _hard_rules(setup, games + [g], court_venue)
+                if not Counter((b['rule'], b['message']) for b in after) - before:
+                    return g, tried, ''
+    return None, tried, ''
 
 
 def _check_group_games(setup, games, breaks):
@@ -674,6 +773,25 @@ def _check_order(games, breaks):
                 d, s = first_po[g['div']]
                 _break(breaks, 'groups_before_playoffs', g, '%s (day %d %s) is not before the first playoff game '
                        '(day %d %s)' % (g['desc'], g['day'] + 1, g['time'], d + 1, to_time(s)))
+
+
+def _check_playoff_order(games, tokens, breaks):
+    """A game with no named teams (a Final, 3rd Place, 5th/6th...) is played by
+    the winners or losers of its semi-finals, so it starts only after both of
+    them have finished. Rest between the two is checked with the team rules."""
+    by_id = {g['id']: g for g in games}
+    for g in games:
+        if g['kind'] != 'playoff' or g['start'] is None or not isinstance(g['day'], int):
+            continue
+        feeders = sorted({t[3][-1][1] for t in tokens.get(g['id'], []) if t[0] == 'pos' and t[3]})
+        for fid in feeders:
+            f = by_id[fid]
+            if f['start'] is None or not isinstance(f['day'], int):
+                continue
+            if (f['day'], f['start'] + SLOT_MINUTES) > (g['day'], g['start']):
+                _break(breaks, 'playoff_order', g, '%s (day %d, %s) starts before %s (day %d, %s) has finished, '
+                       'but that semi-final decides who plays it'
+                       % (g['desc'], g['day'] + 1, g['time'], f['desc'], f['day'] + 1, f['time']))
 
 
 def summary(report):

@@ -108,3 +108,28 @@ def test_groups_are_as_even_as_the_page_makes_them():
     teams = ['T%02d' % i for i in range(13)]
     assert [len(g) for g in nightly._groups(teams)] == [3, 3, 3, 4]
     assert [len(g) for g in nightly._groups(teams[:8])] == [4, 4]
+
+
+
+def _bracket(end_of_day_2, day2_extra):
+    import test_referee as tr
+    import test_unplaced_free_slot as tu
+    cfg = tr.bracket_config()
+    cfg['setupFields']['dayHours'][1]['end'] = end_of_day_2
+    sched = tr.bracket_schedule(list(tr.SF) + [tr.game('', '', t, court=c, lbl=lbl) for t, c, lbl in day2_extra])
+    return cfg, {'sched': sched, 'unscheduledGames': [tu.FINAL], 'status': 'partial'}
+
+
+def test_an_unplaced_game_that_would_fit_fails():
+    # Story 3.6: the solver must not leave a game out while a free slot keeps every rule.
+    cfg, result = _bracket('19:00', [('12:00', 'Blanes Court 2', '3rd Place')])
+    row = nightly.judge(cfg, result)
+    assert row['unplaced'] == 1
+    assert row['unexpected'] == ['[not_placed] Not placed: FINAL [U14 BOYS], but it fits on day 2 at 12:00 '
+                                 'on Blanes Court 1 (Blanes) without breaking a rule.']
+
+
+def test_an_honestly_unplaced_game_is_reported_not_failed():
+    cfg, result = _bracket('10:30', [])                    # no room after the semi-finals
+    row = nightly.judge(cfg, result)
+    assert row['unexpected'] == [] and row['unplaced'] == 1

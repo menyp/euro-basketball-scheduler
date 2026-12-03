@@ -203,6 +203,11 @@
    },
    {
     "breaks": 0,
+    "id": "playoff_order",
+    "title": "Final and placement games after the semi-finals that decide them"
+   },
+   {
+    "breaks": 0,
     "id": "finals_venue",
     "title": "Final, 3rd place and semi-finals at the main venue (Mandatory)"
    }
