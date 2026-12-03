@@ -13,12 +13,15 @@ Merging a pull request into `main` does **not** change the live app. The hosted 
    - writes the tag into the page, so the footer says for example "Version v2026.12.1";
    - pushes to the Space, which rebuilds in a few minutes.
 6. Open the Space and check that the footer shows the new version.
+7. **Generate one schedule on the live app** with a real setup. If anything looks wrong, put the previous version back (below).
+
+**When not to release:** in the days just before a tournament. There is no test site (a decision of 2026-12-03, see [decisions.md](decisions.md)), so a release is checked on the live app, and that needs calm time.
 
 Tag names may use letters, digits, dots, dashes and underscores only.
 
-## To re-deploy an existing version
+## To undo a release, or re-deploy an existing version
 
-Actions tab → **Release to Hugging Face Space** → **Run workflow**. Enter the tag. It is a dry run unless you untick **dry_run**.
+Actions tab → **Release to Hugging Face Space** → **Run workflow**. Enter the tag of the version you want live (to undo, the one before the bad release). It is a dry run unless you untick **dry_run**.
 
 ## Where the version shows
 

@@ -26,6 +26,15 @@ __pycache__/
 coverage.xml
 htmlcov/
 
-# Debug / scratch output from CLI scheduler runs
-test_*.json
+# Debug / scratch output from CLI scheduler runs (repo root only, so test
+# fixtures under tests/ can still be named test_*.json)
+/test_*.json
 schedule_output.json
+
+# Dependencies and local environments
+node_modules/
+venv/
+.venv/
+
+# Personal scratch folder for local scripts and outputs
+scratch/
