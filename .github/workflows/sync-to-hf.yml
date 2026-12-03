@@ -1,29 +1,91 @@
-name: Sync to Hugging Face Space
+name: Release to Hugging Face Space
 
-# Auto-deploys main branch to https://huggingface.co/spaces/menyp/eybc-scheduler
-# on every push. Uses the HF_TOKEN secret (Write-scope HF access token) to
-# authenticate the force-push to the HF git remote.
+# Going live is a separate step from merging. The Space at
+# https://huggingface.co/spaces/menyp/eybc-scheduler updates only when:
+#   * a GitHub release is published (the normal way, see docs/releasing.md), or
+#   * this workflow is run by hand from the Actions tab (to re-deploy a tag;
+#     it is a dry run unless "dry_run" is unticked).
+# Merging to main no longer deploys anything.
+# Either way, CI must have passed on the exact commit being released.
 
 on:
-  push:
-    branches:
-      - main
-  # Also allow manual triggering from the Actions tab
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Tag to deploy, for example v2026.12.1 (CI must have passed on it)
+        required: true
+      dry_run:
+        description: Do every check but do not push to the Space
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: release-to-hf
+  cancel-in-progress: false
 
 jobs:
-  sync-to-hub:
+  release:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Checkout repo (full history)
+      - name: Work out what to release
+        id: what
+        env:
+          EVENT: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          if [ "$EVENT" = "release" ]; then REF="$RELEASE_TAG"; else REF="$INPUT_REF"; fi
+          if ! [[ "$REF" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::'$REF' is not a valid tag name (letters, digits, dot, dash, underscore)."
+            exit 1
+          fi
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the release
         uses: actions/checkout@v4
         with:
-          # Need full history so we can force-push to HF without "shallow" errors
+          ref: ${{ steps.what.outputs.ref }}
           fetch-depth: 0
           lfs: true
 
-      - name: Push to Hugging Face Space
+      - name: Require a passed CI run on this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          SHA=$(git rev-parse HEAD)
+          PASSED=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&status=success" --jq '.total_count')
+          if [ "${PASSED:-0}" -lt 1 ]; then
+            echo "::error::CI has not passed on $SHA. Nothing was released."
+            exit 1
+          fi
+          echo "CI passed on $SHA"
+
+      - name: Stamp the version into the page
+        env:
+          VERSION: ${{ steps.what.outputs.ref }}
+        run: |
+          grep -q "var APP_VERSION = 'dev';" index.html || { echo "::error::Version marker not found in index.html"; exit 1; }
+          sed -i "s/var APP_VERSION = 'dev';/var APP_VERSION = '$VERSION';/" index.html
+          grep -q "var APP_VERSION = '$VERSION';" index.html
+          git config user.name "release-bot"
+          git config user.email "release-bot@users.noreply.github.com"
+          git commit -q -am "Release $VERSION"
+          echo "Stamped version $VERSION"
+
+      - name: Push to the Hugging Face Space
+        if: github.event_name == 'release' || inputs.dry_run == false
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-        run: |
-          git push --force https://menyp:$HF_TOKEN@huggingface.co/spaces/menyp/eybc-scheduler main
+        run: git push --force "https://menyp:$HF_TOKEN@huggingface.co/spaces/menyp/eybc-scheduler" HEAD:main
+
+      - name: Dry run finished
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        run: echo "Dry run passed every check. Nothing was pushed to the Space."

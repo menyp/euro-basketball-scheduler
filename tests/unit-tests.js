@@ -22,6 +22,7 @@
  */
 
 const path = require('path');
+const { installOffline } = require('./offline-page');
 const fs   = require('fs');
 
 let JSDOM;
@@ -62,10 +63,10 @@ function section(title) {
 async function bootApp(sites) {
   const dom = new JSDOM(html, {
     runScripts:        'dangerously',
-    resources:         'usable',
     pretendToBeVisual: true,
     url:               'file://' + htmlPath.replace(/\\/g, '/'),
     beforeParse(win) {
+      installOffline(win);
       win.alert    = function() {};
       win.confirm  = function() { return true; };
       win.prompt   = function() { return ''; };
@@ -257,7 +258,7 @@ async function runUnitTests() {
   const dom = new JSDOM(html, {
     runScripts: 'dangerously', pretendToBeVisual: true,
     url: 'file://' + htmlPath.replace(/\\/g, '/'),
-    beforeParse(w) { w.alert = w.confirm = w.prompt = w.scrollTo = function(){}; w.console = {log:function(){},warn:function(){},error:function(){}}; }
+    beforeParse(w) { installOffline(w); w.alert = w.confirm = w.prompt = w.scrollTo = function(){}; w.console = {log:function(){},warn:function(){},error:function(){}}; }
   });
   await tick(120);
   const fn = dom.window._testExports;
@@ -521,7 +522,7 @@ async function runShuttleTests() {
   const dom = new JSDOM(html, {
     runScripts: 'dangerously', pretendToBeVisual: true,
     url: 'file://' + htmlPath.replace(/\\/g, '/'),
-    beforeParse(w) { w.alert = w.confirm = w.prompt = w.scrollTo = function(){}; w.console = {log:function(){},warn:function(){},error:function(){}}; }
+    beforeParse(w) { installOffline(w); w.alert = w.confirm = w.prompt = w.scrollTo = function(){}; w.console = {log:function(){},warn:function(){},error:function(){}}; }
   });
   await tick(120);
   const fn = dom.window._testExports;
@@ -748,6 +749,123 @@ async function runShuttleTests() {
 }
 
 // ── SNAPSHOT / EXPORT TESTS ───────────────────────────────────────────────────
+// ── Excel export: every game reaches the day sheets ───────────────────────────
+// Counts come straight from `sched`, independent of the export code. Before the
+// fix, changing Setup hours or lunch after Generate dropped games silently
+// (29 of 182 with Day 1 at 08:30), and a training game on a game's court and
+// time replaced the game.
+function xlsxDayEntryCount(sched, day, dayIdx) {
+  let n = 0;
+  (day.divs || []).forEach(function(d) {
+    if (d.groups) Object.keys(d.groups).forEach(function(gk) { n += (d.groups[gk].games || []).length; });
+    if (d.games) n += d.games.length;
+  });
+  n += (sched.trainingGames || []).filter(function(tg) { return tg.day === dayIdx; }).length;
+  return n;
+}
+
+function xlsxGameRows(rows) {
+  return rows.slice(3).filter(function(r) { return r.length > 9 && (r[8] || r[9]); }).length;
+}
+
+function xlsxCompare(fn, sched) {
+  const sheets = fn.xlsxDaySheets();
+  let expected = 0, rowsOut = 0, offGrid = 0;
+  const perDay = [];
+  sheets.forEach(function(s) {
+    const day = sched.gameDays.find(function(d, i) {
+      return ((typeof d.dayIndex === 'number') ? d.dayIndex : i) === s.dayIdx;
+    });
+    const want = xlsxDayEntryCount(sched, day, s.dayIdx);
+    const got = xlsxGameRows(s.result.rows);
+    expected += want; rowsOut += got; offGrid += s.result.offGrid;
+    perDay.push(got + '/' + want);
+  });
+  return { expected, rowsOut, offGrid, sheets, detail: perDay.join(' ') };
+}
+
+async function runExcelTests() {
+  section('EXCEL 1 — Setup untouched: every game has a row, layout unchanged');
+  const { window, document, dom } = await bootApp();
+  const fn = window._testExports;
+  const sched = fn.getSched();
+  let r = xlsxCompare(fn, sched);
+  check('Every game and training game has a row', r.expected > 0 && r.rowsOut === r.expected, r.detail);
+  check('Nothing reported off-grid', r.offGrid === 0, 'offGrid=' + r.offGrid);
+  const layoutOk = r.sheets.every(function(s) {
+    const slots = sched.daySlots[Math.min(s.dayIdx, sched.daySlots.length - 1)].length;
+    const lunch = s.result.rows.filter(function(row) { return row[1] === 'LUNCH TIME'; }).length;
+    return s.result.rows.length === 3 + lunch + slots * sched.courts.length && lunch <= 1;
+  });
+  check('Each day sheet is header + one row per slot and court (+ lunch)', layoutOk);
+
+  section('EXCEL 2 — Setup hours and lunch changed after Generate');
+  const setVal = function(id, v) { const el = document.getElementById(id); const old = el.value; el.value = v; return old; };
+  const nDays = sched.gameDays.length;
+  const cases = [
+    ['Day 1 First Game 08:30', 'dayStart_0', '08:30'],
+    ['Lunch 12:00-13:00', null, null],
+    ['Last day Last Game Start 16:00', 'dayEnd_' + (nDays - 1), '16:00']
+  ];
+  cases.forEach(function(c) {
+    let undo;
+    if (c[1]) { const old = setVal(c[1], c[2]); undo = function() { setVal(c[1], old); }; }
+    else {
+      const oS = setVal('lS', '12:00'), oE = setVal('lE', '13:00');
+      undo = function() { setVal('lS', oS); setVal('lE', oE); };
+    }
+    const rc = xlsxCompare(fn, sched);
+    check(c[0] + ': every game still has a row', rc.rowsOut === rc.expected, rc.detail);
+    check(c[0] + ': nothing off-grid', rc.offGrid === 0, 'offGrid=' + rc.offGrid);
+    if (!c[1]) {
+      const lunchRows = rc.sheets.reduce(function(n, s) {
+        return n + s.result.rows.filter(function(row) { return row[1] === 'LUNCH TIME'; }).length;
+      }, 0);
+      check(c[0] + ': still one lunch divider per day at most', lunchRows <= nDays, lunchRows + ' lunch rows');
+    }
+    undo();
+  });
+
+  section('EXCEL 3 — A game at a time that is not a slot');
+  // Move the first group game of day 1 to 15 minutes after the first slot.
+  let moved = null;
+  sched.gameDays[0].divs.some(function(d) {
+    return d.groups && Object.keys(d.groups).some(function(gk) {
+      const g = (d.groups[gk].games || [])[0];
+      if (g) { moved = g; return true; }
+      return false;
+    });
+  });
+  const oldTime = moved.time;
+  moved.time = window._testExports.toT(toM(sched.daySlots[0][0]) + 15);
+  r = xlsxCompare(fn, sched);
+  check('Moved game still has a row', r.rowsOut === r.expected, r.detail);
+  check('Exactly one game reported off-grid', r.offGrid === 1, 'offGrid=' + r.offGrid);
+  const times = r.sheets[0].result.rows.slice(3).map(function(row) { return row[0]; })
+    .filter(function(v) { return typeof v === 'number'; });
+  check('Day 1 rows stay in time order', times.every(function(v, i) { return i === 0 || v >= times[i - 1]; }));
+  moved.time = oldTime;
+
+  section('EXCEL 4 — A training game on a game\'s court and time');
+  const host = moved;
+  if (!sched.trainingGames) sched.trainingGames = [];
+  sched.trainingGames.push({ day: 0, time: host.time, court: host.court, loc: host.loc,
+                             divName: sched.gameDays[0].divs[0].name, t1: 'Guest A', t2: 'Guest B' });
+  r = xlsxCompare(fn, sched);
+  check('Both the game and the training game have a row', r.rowsOut === r.expected, r.detail);
+  check('The shared slot is reported off-grid once', r.offGrid === 1, 'offGrid=' + r.offGrid);
+  sched.trainingGames.pop();
+
+  section('EXCEL 5 — An older saved schedule without its own slot list');
+  const savedSlots = sched.daySlots;
+  delete sched.daySlots;
+  r = xlsxCompare(fn, sched);
+  check('Slots derived from Setup: every game has a row', r.rowsOut === r.expected, r.detail);
+  sched.daySlots = savedSlots;
+
+  dom.window.close();
+}
+
 async function runSnapshotTests() {
   section('SNAPSHOT 0 — buildSnapshot exposes full state');
 
@@ -796,6 +914,12 @@ async function runSnapshotTests() {
       && typeof snap.shuttleConfig.busCapacities === 'object',
     'keys=' + Object.keys(snap.shuttleConfig || {}).join(','));
 
+  section('SNAPSHOT 0b — Version is shown and saved');
+  const verEl = document.getElementById('appVersion');
+  check('Footer shows the version ("Version dev" when not released)',
+    verEl && verEl.textContent === 'Version dev', verEl ? verEl.textContent : 'missing');
+  check('Saved JSON carries appVersion', snap.appVersion === 'dev', String(snap.appVersion));
+
   section('SNAPSHOT 1 — XLSX day-header contract (first 10 columns validated)');
   // The full header carries free-form staff columns past J; the validator only
   // checks the first 10 (Time .. Visiting Team). The test enforces that
@@ -821,6 +945,7 @@ async function runSnapshotTests() {
   try { await runIntegrationTests(); } catch (e) { console.error('Integration tests crashed:', e.message, e.stack); failed++; }
   try { await runShuttleTests(); } catch (e) { console.error('Shuttle tests crashed:', e.message, e.stack); failed++; }
   try { await runSnapshotTests(); } catch (e) { console.error('Snapshot tests crashed:', e.message, e.stack); failed++; }
+  try { await runExcelTests(); } catch (e) { console.error('Excel tests crashed:', e.message, e.stack); failed++; }
 
   console.log('\n═══════════════════════════════════════════════════════');
   console.log(' Results: ' + passed + ' passed, ' + failed + ' failed');
