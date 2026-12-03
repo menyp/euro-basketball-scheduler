@@ -168,6 +168,116 @@ def _detect_blank_days(assembled, divisions, n_days):
     return blank_pairs
 
 
+# ── What a team plays, or may play, on a day ─────────────────────────────────
+# The steps after the solve (training games, blank-day rotation) must keep the
+# rules the solver keeps. A playoff game often names a group place ("2nd Group
+# B") or nobody yet (a Final), so it counts for every team that could end up
+# in it, as the referee counts it.
+
+_GROUP_PLACE_RE = re.compile(r'^\d+(?:st|nd|rd|th)\s+Group\s+([A-Z])$')
+
+
+def _div_game_lists(divb):
+    """The game lists of one division on one day: d.groups[...].games (group
+    games, and playoffs stored the same way) and d.games (the other playoff shape)."""
+    lists = [gv.get('games') or [] for gv in (divb.get('groups') or {}).values()]
+    if divb.get('games'):
+        lists.append(divb['games'])
+    return lists
+
+
+def _occupied_cells(sched):
+    """{(day, time, court)} of every game in the schedule, training games
+    included: one court, one game."""
+    occupied = set()
+    for d_blk in sched.get('gameDays', []):
+        d = d_blk.get('dayIndex')
+        if d is None:
+            continue
+        for divb in d_blk.get('divs', []):
+            for games in _div_game_lists(divb):
+                for g in games:
+                    occupied.add((d, g.get('time', ''), g.get('court', '')))
+    for tg in sched.get('trainingGames') or []:
+        occupied.add((tg.get('day'), tg.get('time', ''), tg.get('court', '')))
+    return occupied
+
+
+def _team_day_load(sched, ctx):
+    """(div, team, day) -> [{'time', 'loc', 'named'}] for every game the team
+    plays or may play that day, training games already in the schedule included.
+
+    named is True for a game that names the team. It is False for a game the
+    team may end up in: a side such as '2nd Group B' or '4th Group B' could be
+    any team of Group B, and a playoff game with no teams named yet (a Final)
+    could be any team of the division.
+    """
+    members, div_teams = {}, {}
+    for d in ctx.get('divisions') or []:
+        mg = d.get('manualGroups') or []
+        div_teams[d.get('name')] = [t for grp in mg for t in grp]
+        for gi, grp in enumerate(mg):
+            members[(d.get('name'), chr(65 + gi))] = list(grp)
+
+    load = defaultdict(list)
+
+    def add(div, day, g):
+        entry = {'time': g.get('time', ''), 'loc': g.get('loc', '')}
+        sides = [s for s in (g.get('t1'), g.get('t2')) if s and s != 'TBD']
+        if not sides:
+            if g.get('lbl'):
+                for t in div_teams.get(div, []):
+                    load[(div, t, day)].append(dict(entry, named=False))
+            return
+        for s in sides:
+            m = _GROUP_PLACE_RE.match(s)
+            if m:
+                for t in members.get((div, m.group(1)), []):
+                    load[(div, t, day)].append(dict(entry, named=False))
+            else:
+                load[(div, s, day)].append(dict(entry, named=True))
+
+    for d_blk in sched.get('gameDays') or []:
+        day = d_blk.get('dayIndex')
+        if day is None:
+            continue
+        for divb in d_blk.get('divs', []):
+            for games in _div_game_lists(divb):
+                for g in games:
+                    add(divb.get('name', ''), day, g)
+    for tg in sched.get('trainingGames') or []:
+        add(tg.get('divName', ''), tg.get('day'), tg)
+    return load
+
+
+def _keeps_rest(entries, s_min, venue, ctx):
+    """True when a game starting at s_min at `venue` keeps the rest rules against
+    every game in `entries` (start to start: never in the same 90-minute slot,
+    180 minutes at the same venue, 270 after a venue change)."""
+    for e in entries:
+        if not e.get('time'):
+            continue
+        gap = abs(_time_to_min(e['time']) - s_min)
+        same_v = (e.get('loc') or '').lower() == (venue or '').lower()
+        if gap < 90:
+            return False
+        if ctx['rule_rest'] and same_v and gap < 180:
+            return False
+        if ctx['rule_venue_rest'] and not same_v and gap < 270:
+            return False
+    return True
+
+
+def _most_games(entries):
+    """The most games a team can play on a day, from its _team_day_load entries:
+    every game that names it, plus one for the games it may end up in. One is
+    exact where this is used: a team with a day without a game of its own can
+    only reach the playoff games of its group that day, and it takes one place
+    in its group."""
+    named = sum(1 for e in entries if e['named'])
+    return named + (1 if any(not e['named'] for e in entries) else 0)
+
+
 def _place_training_games(assembled, blank_pairs, ctx):
     """Pair blank teams within the same division on the same day into
     training games and place each pair in a free (court, time) slot.
@@ -176,7 +286,11 @@ def _place_training_games(assembled, blank_pairs, ctx):
 
     Pairing policy: same-division only. Odd-team-out stays blank (no
     cross-division fallback to avoid age/skill mismatches).
-    Slot policy: any free, non-blacked-out (court, time) on the blank day.
+    Slot policy: a free, non-blacked-out (court, time) on the blank day that
+    keeps both teams' rules: division venues, team and zone venue blocks, late
+    arrival, the games-per-day limit, and rest from every game either team
+    plays or may play that day (a playoff game of its group, a training game
+    already in the schedule, such as one the page asked for).
     """
     if not blank_pairs:
         return [], []
@@ -184,27 +298,15 @@ def _place_training_games(assembled, blank_pairs, ctx):
     sched = assembled.get('sched', {})
     courts = ctx['courts']
     day_slots = ctx['day_slots']
+    max_gpd = ctx['max_gpd']
     div_allowed_courts = ctx.get('div_allowed_courts', {})
     team_blocked_courts = ctx.get('team_blocked_courts', {})
     team_arrival_min = ctx.get('team_arrival_min', {})
 
-    # Build occupied set: {(day, time_str, court_name)} from already-placed
-    # RR/PO games. Training games may not collide with these.
-    occupied = set()
-    for d_blk in sched.get('gameDays', []):
-        d = d_blk.get('dayIndex')
-        if d is None:
-            continue
-        for divb in d_blk.get('divs', []):
-            game_lists = []
-            if divb.get('groups'):
-                for gv in divb['groups'].values():
-                    game_lists.append(gv.get('games', []))
-            elif divb.get('games'):
-                game_lists.append(divb['games'])
-            for games in game_lists:
-                for g in games:
-                    occupied.add((d, g.get('time', ''), g.get('court', '')))
+    # Courts already taken, training games already in the schedule included.
+    occupied = _occupied_cells(sched)
+    # What each team plays, or may play, on each day.
+    load = _team_day_load(sched, ctx)
 
     # Bucket blank teams by (divName, day).
     buckets = {}
@@ -233,8 +335,10 @@ def _place_training_games(assembled, blank_pairs, ctx):
             t1_blocked = team_blocked_courts.get((div_name, t1), set())
             t2_blocked = team_blocked_courts.get((div_name, t2), set())
             eff_allowed = div_allowed - t1_blocked - t2_blocked
-            if not eff_allowed:
-                # No legal court for this pair on any day — drop to remaining.
+            loads = (load[(div_name, t1, day)], load[(div_name, t2, day)])
+            if not eff_allowed or any(_most_games(tl) >= max_gpd for tl in loads):
+                # No legal court for this pair, or a team is already at its
+                # games limit that day — drop to remaining.
                 remaining.append({'divName': div_name, 'team': t1, 'day': day})
                 remaining.append({'divName': div_name, 'team': t2, 'day': day})
                 continue
@@ -253,6 +357,8 @@ def _place_training_games(assembled, blank_pairs, ctx):
                         continue
                     if _is_blacked_out(ctx, c_idx, day, s_min):
                         continue
+                    if not all(_keeps_rest(tl, s_min, c['venue'], ctx) for tl in loads):
+                        continue
                     occupied.add((day, t_str, c['name']))
                     training_games.append({
                         'day': day,
@@ -263,6 +369,8 @@ def _place_training_games(assembled, blank_pairs, ctx):
                         'loc': c['venue'],
                         'isTraining': True,
                     })
+                    for tl in loads:
+                        tl.append({'time': t_str, 'loc': c['venue'], 'named': True})
                     placed = True
                     break
                 if placed:
@@ -282,7 +390,7 @@ def _place_training_games(assembled, blank_pairs, ctx):
     # that maximizes the number of viable same-division opponents the admin
     # can pick later. The picker UI lets them choose; we just put the slot in
     # the spot that gives them the most (and best) options.
-    extra, still_unhandled = _place_tbd_for_unpaired(remaining, sched, occupied, ctx)
+    extra, still_unhandled = _place_tbd_for_unpaired(remaining, sched, occupied, ctx, load)
     training_games.extend(extra)
     return training_games, still_unhandled
 
@@ -378,19 +486,31 @@ def _count_viable_opponents(div, exclude_team, day, slot_min, court_idx, ctx,
     return count, total_gap
 
 
-def _place_tbd_for_unpaired(remaining, sched, occupied, ctx):
+def _place_tbd_for_unpaired(remaining, sched, occupied, ctx, load=None):
     """For each unpaired blank-day team, place a single training game on their
     blank day at the slot that maximizes viable same-division opponents.
 
-    `occupied` is mutated as each TBD game is placed so subsequent placements
-    see the slot as taken. Returns (placed_games, still_unhandled). If a team
-    has zero free slots on their day at all, they fall through to
-    still_unhandled (the legacy warning path).
+    The slot keeps the team's own rules: division venues, team and zone venue
+    blocks, late arrival, the games-per-day limit, and rest from every game it
+    plays or may play that day (`load`, from _team_day_load). The opponent's
+    rules are checked when the organiser picks one.
+
+    `occupied` and `load` are mutated as each TBD game is placed so subsequent
+    placements see the slot as taken. Returns (placed_games, still_unhandled).
+    If a team has no legal free slot on its day at all, it falls through to
+    still_unhandled (the warning path).
     """
     if not remaining:
         return [], []
     courts = ctx['courts']
     day_slots = ctx['day_slots']
+    max_gpd = ctx['max_gpd']
+    all_courts = set(range(len(courts)))
+    div_allowed_courts = ctx.get('div_allowed_courts', {})
+    team_blocked_courts = ctx.get('team_blocked_courts', {})
+    team_arrival_min = ctx.get('team_arrival_min', {})
+    if load is None:
+        load = _team_day_load(sched, ctx)
     placed = []
     still = []
 
@@ -408,25 +528,33 @@ def _place_tbd_for_unpaired(remaining, sched, occupied, ctx):
             if d_obj.get('name') == div:
                 division_teams = list(d_obj.get('teams') or [])
                 break
+        allowed = div_allowed_courts.get(div)
+        team_courts = (all_courts if allowed is None else set(allowed)) - team_blocked_courts.get((div, team), set())
+        arrival = team_arrival_min.get((div, team, day), -1)
+        own = load[(div, team, day)]
 
         best = None  # (count, total_gap, slot_min, court_idx, t_str, court_name, court_venue)
-        for s_min in day_slots[day]:
-            t_str = _min_to_time(s_min)
-            for c_idx, c in enumerate(courts):
-                if (day, t_str, c['name']) in occupied:
+        if _most_games(own) < max_gpd:
+            for s_min in day_slots[day]:
+                if arrival > 0 and s_min < arrival:
                     continue
-                if _is_blacked_out(ctx, c_idx, day, s_min):
-                    continue
-                cnt, gap_sum = _count_viable_opponents(
-                    div, team, day, s_min, c_idx, ctx,
-                    team_day_games, occupied, division_teams
-                )
-                key = (cnt, gap_sum, -s_min)  # higher viable, higher rest, earlier slot
-                if best is None or key > (best[0], best[1], -best[2]):
-                    best = (cnt, gap_sum, s_min, c_idx, t_str, c['name'], c['venue'])
+                t_str = _min_to_time(s_min)
+                for c_idx in sorted(team_courts):
+                    c = courts[c_idx]
+                    if (day, t_str, c['name']) in occupied or _is_blacked_out(ctx, c_idx, day, s_min):
+                        continue
+                    if not _keeps_rest(own, s_min, c['venue'], ctx):
+                        continue
+                    cnt, gap_sum = _count_viable_opponents(
+                        div, team, day, s_min, c_idx, ctx,
+                        team_day_games, occupied, division_teams
+                    )
+                    key = (cnt, gap_sum, -s_min)  # higher viable, higher rest, earlier slot
+                    if best is None or key > (best[0], best[1], -best[2]):
+                        best = (cnt, gap_sum, s_min, c_idx, t_str, c['name'], c['venue'])
 
         if best is None:
-            # No free slot at all on this day — leave as a warning.
+            # No legal free slot on this day — leave as a warning.
             still.append(entry)
             continue
 
@@ -445,11 +573,12 @@ def _place_tbd_for_unpaired(remaining, sched, occupied, ctx):
         placed.append(tg)
         # Make the new training game visible to subsequent viability checks.
         team_day_games[(div, team, day)].append({'time': t_str, 'court': c_name, 'loc': c_venue})
+        own.append({'time': t_str, 'loc': c_venue, 'named': True})
 
     return placed, still
 
 
-def _place_required_training_games(assembled, ctx):
+def _place_required_training_games(assembled, ctx, unplaced=None):
     """Place explicit training-game requests from the frontend (asymmetric
     [4,3,3,3] divisions where the 4th team in the oversized group has no
     PO slot and needs a training game with a TBD opponent).
@@ -458,35 +587,33 @@ def _place_required_training_games(assembled, ctx):
     its requested venue. If the preferred venue has no free slot on the day,
     falls back to the venue with the most empty slots on that day.
 
+    The game keeps the rules of every team that could fill it (for '4th Group
+    X', every team of Group X): division venues, team and zone venue blocks,
+    late arrival, the games-per-day limit and rest from their other games that
+    day. It keeps off the last slot of the last day (the Finals) when it can.
+    A request with no slot that keeps the rules is not placed; it is added to
+    `unplaced` as {'divName', 'team', 'day'} so the organiser sees it.
+
     Returns list of training-game dicts (same shape as _place_training_games).
     """
     required = ctx.get('required_training_games') or []
     if not required:
         return []
+    if unplaced is None:
+        unplaced = []
 
     sched = assembled.get('sched', {})
     courts = ctx['courts']
     day_slots = ctx['day_slots']
     n_days = ctx['n_days']
+    max_gpd = ctx['max_gpd']
     div_allowed_courts = ctx.get('div_allowed_courts', {})
     team_blocked_courts = ctx.get('team_blocked_courts', {})
+    team_arrival_min = ctx.get('team_arrival_min', {})
     divisions_cfg = ctx.get('divisions', [])
 
-    # Build occupied set (mirrors _place_training_games).
-    occupied = set()
-    for d_blk in sched.get('gameDays', []):
-        d = d_blk.get('dayIndex')
-        if d is None: continue
-        for divb in d_blk.get('divs', []):
-            game_lists = []
-            if divb.get('groups'):
-                for gv in divb['groups'].values():
-                    game_lists.append(gv.get('games', []))
-            elif divb.get('games'):
-                game_lists.append(divb['games'])
-            for games in game_lists:
-                for g in games:
-                    occupied.add((d, g.get('time', ''), g.get('court', '')))
+    occupied = _occupied_cells(sched)
+    load = _team_day_load(sched, ctx)
 
     def _placeholder_group_teams(div_name, placeholder):
         """If t1 is a placeholder like '4th Group X', return the list of
@@ -509,44 +636,47 @@ def _place_required_training_games(assembled, ctx):
         day = n_days - 1 if req.get('day', 'last') == 'last' else int(req['day'])
         pref_venue = (req.get('preferredVenue') or '').lower()
         div_name = req.get('divName', '')
+        not_placed = {'divName': div_name, 'team': req.get('t1', ''), 'day': day}
 
-        # Allowed-court set: intersect division mandatory venues with the
-        # union of per-team blocks for whichever team will resolve into the
-        # t1 placeholder (e.g. one of Group X's teams). If ANY team in the
-        # group is blocked from a court, treat it as blocked here too — the
-        # 4th-place finisher might be that team and we can't tell upfront.
+        # Every team that could fill this game: the teams of the group a
+        # placeholder such as '4th Group X' names, or the named teams. If ANY
+        # of them is blocked from a court, the court is out — the 4th-place
+        # finisher might be that team and we can't tell upfront.
         all_idx = set(range(len(courts)))
         div_allowed = div_allowed_courts.get(div_name)
         if div_allowed is None:
             div_allowed = all_idx
-        group_teams = _placeholder_group_teams(div_name, req.get('t1'))
+        group_teams = (_placeholder_group_teams(div_name, req.get('t1'))
+                       or [t for t in (req.get('t1'), req.get('t2')) if t and t != 'TBD'])
         blocked_union = set()
         for tm in group_teams:
             blocked_union |= team_blocked_courts.get((div_name, tm), set())
         eff_allowed = div_allowed - blocked_union
-        if not eff_allowed:
-            # Nothing legal — drop the request silently (rare; the admin
-            # will notice the missing training game and can resolve manually).
+        latest_arrival = max([team_arrival_min.get((div_name, tm, day), -1) for tm in group_teams] or [-1])
+        # Rest from the games those teams play that day. The playoff places of
+        # the same group are left out: whoever finishes 4th plays none of them.
+        their_games = [e for tm in group_teams for e in load[(div_name, tm, day)] if e['named']]
+        at_limit = any(sum(1 for e in load[(div_name, tm, day)] if e['named']) >= max_gpd for tm in group_teams)
+        if not eff_allowed or at_limit:
+            unplaced.append(not_placed)
             continue
 
-        # Choose a court + slot. Required training games must NOT land on the
-        # final slot of the last day — that's the Finals / closing-ceremony
-        # slot. The catch on the last day is that every court except Pineda is
-        # packed with placement games, so the only free non-Pineda slots are at
-        # that final time; and Pineda is normally excluded here because a
-        # placeholder group (e.g. "4th Group D") may contain a white-zone team
-        # and white is barred from Pineda. So we try, in order:
-        #   1) conservative allowed set, avoiding the final slot;
-        #   2) division venues with per-team/zone blocks relaxed, still avoiding
-        #      it (host is a placeholder + opponent is TBD, so a zone-only block
-        #      shouldn't pin the game onto the Finals slot);
-        #   3) conservative set, any slot — last resort so we never drop it.
+        # Choose a court + slot. Required training games keep off the final
+        # slot of the last day when they can — that's the Finals /
+        # closing-ceremony slot — but never break a rule to do it: a game for
+        # '4th Group X' does not go to a venue a team of Group X is barred
+        # from (an earlier version relaxed the blocks here).
         is_last_day = (day == n_days - 1)
         last_slot = day_slots[day][-1] if day_slots[day] else None
 
         def _pick(allowed_set, avoid_last):
             def _skip(s_min):
+                if latest_arrival > 0 and s_min < latest_arrival:
+                    return True
                 return avoid_last and is_last_day and s_min == last_slot
+
+            def _fits(s_min, c):
+                return _keeps_rest(their_games, s_min, c['venue'], ctx)
             ranked = []
             for c_idx in allowed_set:
                 c = courts[c_idx]
@@ -555,6 +685,7 @@ def _place_required_training_games(assembled, ctx):
                     if _skip(s_min): continue
                     t_str = _min_to_time(s_min)
                     if (day, t_str, c['name']) in occupied: continue
+                    if not _fits(s_min, c): continue
                     if _is_blacked_out(ctx, c_idx, day, s_min): continue
                     free += 1
                 if free > 0:
@@ -566,29 +697,27 @@ def _place_required_training_games(assembled, ctx):
                     if _skip(s_min): continue
                     t_str = _min_to_time(s_min)
                     if (day, t_str, c['name']) in occupied: continue
+                    if not _fits(s_min, c): continue
                     if _is_blacked_out(ctx, c_idx, day, s_min): continue
                     return (c_idx, c, t_str)
             return None
 
-        pick = (_pick(eff_allowed, True)
-                or _pick(div_allowed, True)
-                or _pick(eff_allowed, False))
-        if pick:
-            c_idx, c, t_str = pick
-            occupied.add((day, t_str, c['name']))
-            placed.append({
-                'day':      day,
-                'divName':  div_name,
-                't1':       req['t1'],
-                't2':       req['t2'],
-                'time':     t_str,
-                'court':    c['name'],
-                'loc':      c['venue'],
-                'isTraining': True,
-            })
-        # If absolutely no slot is free on the requested day (unlikely), the
-        # request is silently dropped — the admin will see no training game
-        # for that team and can resolve manually.
+        pick = _pick(eff_allowed, True) or _pick(eff_allowed, False)
+        if not pick:
+            unplaced.append(not_placed)
+            continue
+        c_idx, c, t_str = pick
+        occupied.add((day, t_str, c['name']))
+        placed.append({
+            'day':      day,
+            'divName':  div_name,
+            't1':       req['t1'],
+            't2':       req['t2'],
+            'time':     t_str,
+            'court':    c['name'],
+            'loc':      c['venue'],
+            'isTraining': True,
+        })
 
     return placed
 
@@ -631,14 +760,16 @@ def _rotate_structural_blanks(assembled, blank_pairs, ctx):
     day_slots = ctx['day_slots']
     n_days = ctx['n_days']
     max_gpd = ctx['max_gpd']
-    rule_rest = ctx['rule_rest']
-    rule_venue_rest = ctx['rule_venue_rest']
     lunch_start = ctx.get('lunch_start', -1)
     lunch_end = ctx.get('lunch_end', -1)
     div_allowed_courts = ctx.get('div_allowed_courts', {})
     team_blocked_courts = ctx.get('team_blocked_courts', {})
     team_arrival_min = ctx.get('team_arrival_min', {})
     divisions_cfg = ctx['divisions']
+    po_days_per_div = ctx.get('po_days_per_div', {})
+    rr_slot_mask = ctx.get('rr_slot_mask', {})
+    main_courts = set(ctx.get('blanes_courts') or [])
+    court_idx_of = {c['name']: i for i, c in enumerate(courts)}
 
     # Map team -> group letter, group -> teams.
     team_to_letter = {}
@@ -658,11 +789,18 @@ def _rotate_structural_blanks(assembled, blank_pairs, ctx):
     occupied = set()
     team_day_games = defaultdict(list)
     game_at = {}  # (div, frozenset({t1,t2})) -> {'day','group_key','game_ref'}
+    group_games = defaultdict(list)  # (div, team) -> its group games (no playoffs)
+    load = {}  # (div, team, day) -> what it plays or may play (_team_day_load)
 
     def _rebuild_indices():
         occupied.clear()
         team_day_games.clear()
         game_at.clear()
+        group_games.clear()
+        load.clear()
+        # Every court taken, playoffs in both shapes and training games too.
+        occupied.update(_occupied_cells(sched))
+        load.update(_team_day_load(sched, ctx))
         for d_blk in (sched.get('gameDays') or []):
             d_idx = d_blk.get('dayIndex')
             if d_idx is None:
@@ -680,7 +818,6 @@ def _rotate_structural_blanks(assembled, blank_pairs, ctx):
                         t2 = g.get('t2', '')
                         if not time or not court:
                             continue
-                        occupied.add((d_idx, time, court))
                         if t1:
                             team_day_games[(dn, t1, d_idx)].append(
                                 {'time': time, 'court': court, 'loc': loc})
@@ -693,7 +830,26 @@ def _rotate_structural_blanks(assembled, blank_pairs, ctx):
                                 'group_key': gk,
                                 'game_ref': g,
                             }
+                        if not g.get('lbl'):
+                            for t in (t1, t2):
+                                if t:
+                                    group_games[(dn, t)].append(g)
     _rebuild_indices()
+
+    # When each division's playoffs begin: (day, start minute).
+    first_playoff = {}
+    for d_blk in (sched.get('gameDays') or []):
+        d_idx = d_blk.get('dayIndex')
+        if d_idx is None:
+            continue
+        for divb in d_blk.get('divs', []):
+            dn = divb.get('name', '')
+            for games in _div_game_lists(divb):
+                for g in games:
+                    if g.get('lbl') and g.get('time'):
+                        key = (d_idx, _time_to_min(g['time']))
+                        if dn not in first_playoff or key < first_playoff[dn]:
+                            first_playoff[dn] = key
 
     # Group blanks by (div, letter).
     blanks_by_group = defaultdict(list)
@@ -746,7 +902,9 @@ def _rotate_structural_blanks(assembled, blank_pairs, ctx):
         late_penalty = -5 if (div, team, blank_day) in team_arrival_min else 0
         return free_count + club_bonus + late_penalty
 
-    def find_feasible_slot(div, t1, t2, dest_day):
+    def find_feasible_slot(div, t1, t2, dest_day, moved):
+        """A slot on dest_day for moved (t1 vs t2) that keeps every rule the
+        solver keeps for a group game."""
         allowed = div_allowed_courts.get(div)
         if allowed is None:
             allowed = set(range(len(courts)))
@@ -760,14 +918,38 @@ def _rotate_structural_blanks(assembled, blank_pairs, ctx):
         arr_min = max(arr_t1, arr_t2)
         t1_games = team_day_games.get((div, t1, dest_day), [])
         t2_games = team_day_games.get((div, t2, dest_day), [])
-        if len(t1_games) >= max_gpd or len(t2_games) >= max_gpd:
+        # Games per day. On a playoff day of the division the solver keeps one
+        # game free for a playoff game; and no team may reach more than the
+        # limit counting the playoff and training games it may play that day.
+        day_limit = max_gpd
+        if dest_day in po_days_per_div.get(div, set()):
+            day_limit = max(max_gpd - 1, 1)
+        if len(t1_games) >= day_limit or len(t2_games) >= day_limit:
             return None
-        for s_min in day_slots[dest_day]:
+        t1_load = load.get((div, t1, dest_day), [])
+        t2_load = load.get((div, t2, dest_day), [])
+        if _most_games(t1_load) >= max_gpd or _most_games(t2_load) >= max_gpd:
+            return None
+        # A game leaving the main venue must not take away a team's only group
+        # game there (the solver guarantees every team one).
+        must_stay_main = court_idx_of.get(moved.get('court')) in main_courts and any(
+            not any(g is not moved and court_idx_of.get(g.get('court')) in main_courts
+                    for g in group_games.get((div, t), []))
+            for t in (t1, t2))
+        window = rr_slot_mask.get(dest_day, set())
+        first_po = first_playoff.get(div)
+        for s_idx, s_min in enumerate(day_slots[dest_day]):
+            if s_idx not in window:
+                continue  # the solver keeps these slots for playoffs
+            if first_po is not None and (dest_day, s_min) >= first_po:
+                continue  # group games come before the division's playoffs
             if lunch_start <= s_min < lunch_end:
                 continue
             if arr_min > 0 and s_min < arr_min:
                 continue
             for c_idx in sorted(eff_allowed):
+                if must_stay_main and c_idx not in main_courts:
+                    continue
                 court = courts[c_idx]
                 t_str = _min_to_time(s_min)
                 if (dest_day, t_str, court['name']) in occupied:
@@ -775,22 +957,7 @@ def _rotate_structural_blanks(assembled, blank_pairs, ctx):
                 if _is_blacked_out(ctx, c_idx, dest_day, s_min):
                     continue
                 slot_venue = court['venue']
-                ok = True
-                for other_games in (t1_games, t2_games):
-                    for g in other_games:
-                        if not g['time']:
-                            continue
-                        gap = abs(_time_to_min(g['time']) - s_min)
-                        same_v = (g['loc'] or '').lower() == slot_venue.lower()
-                        if rule_rest and same_v and gap < 180:
-                            ok = False
-                            break
-                        if rule_venue_rest and not same_v and gap < 270:
-                            ok = False
-                            break
-                    if not ok:
-                        break
-                if not ok:
+                if not _keeps_rest(t1_load + t2_load, s_min, slot_venue, ctx):
                     continue
                 return (t_str, c_idx, court['name'], slot_venue)
         return None
@@ -825,7 +992,7 @@ def _rotate_structural_blanks(assembled, blank_pairs, ctx):
         # or blank V on busy_day (by moving T-V to blank_day).
         candidates = []
         for new_blank, move in [(u, g_tu), (v, g_tv)]:
-            slot = find_feasible_slot(dn, current_blank, new_blank, blank_day)
+            slot = find_feasible_slot(dn, current_blank, new_blank, blank_day, move['game_ref'])
             if slot is None:
                 continue
             score = score_blank(dn, new_blank, busy_day,
@@ -910,12 +1077,18 @@ def _apply_no_blank_day_check(assembled, ctx):
 
     Also places explicit training-game requests from the frontend (asymmetric
     group cases) — those run unconditionally, regardless of rule_no_blank_day.
+    They go into the schedule straight away, so the rotation and the fillers
+    see their courts and times. A request with no slot that keeps the rules
+    becomes a warning too.
     """
-    required_games = _place_required_training_games(assembled, ctx)
+    sched = assembled.setdefault('sched', {})
+    unplaced = []
+    required_games = _place_required_training_games(assembled, ctx, unplaced)
+    if required_games:
+        sched['trainingGames'] = list(required_games)
     if not ctx.get('rule_no_blank_day', False):
-        if required_games:
-            sched = assembled.setdefault('sched', {})
-            sched['trainingGames'] = required_games
+        if unplaced:
+            sched['noBlankDayWarnings'] = unplaced
         return assembled
     blank_pairs = _detect_blank_days(assembled, ctx['divisions'], ctx['n_days'])
     # Rotate structural blanks (3-team groups) to better-positioned teams
@@ -923,9 +1096,8 @@ def _apply_no_blank_day_check(assembled, ctx):
     _rotate_structural_blanks(assembled, blank_pairs, ctx)
     blank_pairs = _detect_blank_days(assembled, ctx['divisions'], ctx['n_days'])
     training_games, remaining = _place_training_games(assembled, blank_pairs, ctx)
-    sched = assembled.setdefault('sched', {})
     sched['trainingGames'] = required_games + training_games
-    sched['noBlankDayWarnings'] = remaining
+    sched['noBlankDayWarnings'] = unplaced + remaining
     return assembled
 
 

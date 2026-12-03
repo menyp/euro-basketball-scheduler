@@ -18,7 +18,7 @@ The saved solver run lives in `tests/fixtures/results/`. Re-save it with `python
 
 | Job | What it does |
 | --- | --- |
-| **Bug drill** (`tools/bug_drill.py`) | Plants 33 known bugs, one at a time, in a scratch copy, and checks the tests catch each. A `MISSED` bug means the tests have a gap. A `STALE` bug means the code it changes was rewritten: update its entry |
+| **Bug drill** (`tools/bug_drill.py`) | Plants 44 known bugs, one at a time, in a scratch copy, and checks the tests catch each. A `MISSED` bug means the tests have a gap. A `STALE` bug means the code it changes was rewritten: update its entry |
 | **Real setups** | Solves June 2026, the page's sample and the 57-team awkward setup with seeds 1, 2 and 3, up to 10 minutes per solver phase. The referee checks every schedule |
 | **Random setups** | Ten random tournaments, checked by the referee. The summary names the seed; rerun one with `python tools/nightly.py random --seed <seed> --only <n>` |
 
@@ -34,6 +34,6 @@ Big setups that find no schedule in time are reported, not failed: the summary s
 python -m pytest                       # fast Python tests
 python -m pytest -m slow               # solver tests, fingerprints, quality scores
 cd tests && npm ci && npm test         # page tests, including the flow test
-python tools/bug_drill.py              # about 5 minutes
+python tools/bug_drill.py              # about 7 minutes
 python tools/nightly.py random --seed 1 --count 3 --minutes-per-phase 0.5
 ```

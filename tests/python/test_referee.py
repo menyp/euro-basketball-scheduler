@@ -207,6 +207,23 @@ def test_team_block_applies_to_playoff_slots_the_team_could_fill():
     assert report['breaks'][0]['teams'] == [A2]
 
 
+def test_a_team_without_a_group_game_at_the_main_venue():
+    s = schedule(day1=[game(A1, A2, '09:00'), game(A1, A3, '14:30', court='Pineda'),
+                       game(A2, A3, '19:00', court='Pineda')])
+    report = referee.check(config(), s)
+    assert rules(report) == {'main_venue_group_game'}
+    assert [b['teams'] for b in report['breaks']] == [[A3]]
+
+
+def test_the_main_venue_game_is_not_asked_of_a_division_kept_away_from_it():
+    cfg = config()
+    cfg['venueRules'] = [{'divName': DIV, 'venues': ['Pineda'], 'mode': 'mandatory'}]
+    s = schedule(day1=[game(A1, A2, '09:00', court='Pineda'), game(A1, A3, '12:00', court='Pineda'),
+                       game(A2, A3, '16:00', court='Pineda')],
+                 day2=[game('1st Group A', '2nd Group A', '12:00', court='Pineda', lbl='FINAL')])
+    assert rules(referee.check(cfg, s)) == set()
+
+
 def test_late_arrival():
     cfg = config()
     cfg['teamAvailability'] = [{'teams': [{'div': DIV, 'team': A1}], 'day': 0, 'notBefore': '10:00'}]

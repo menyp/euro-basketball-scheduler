@@ -43,6 +43,7 @@ RULES = [
     ('rest_venue_change', 'Rest after a venue change (270 min start to start)'),
     ('division_venue', 'Division venue rules (Mandatory)'),
     ('team_venue_block', 'Team and zone venue blocks (Mandatory)'),
+    ('main_venue_group_game', 'Every team plays a group game at the main venue'),
     ('late_arrival', 'Late-arrival rules'),
     ('blackout', 'Venue blackout windows'),
     ('groups_before_playoffs', 'All group games before the playoffs (per division)'),
@@ -424,6 +425,7 @@ def check(config, sched, unscheduled=None):
     _check_courts(games, breaks)
     _check_teams(setup, games, tokens, entries, breaks, notes)
     _check_venue_rules(setup, games, tokens, breaks)
+    _check_main_venue(setup, games, breaks)
     _check_order(games, breaks)
 
     counts = defaultdict(int)
@@ -633,6 +635,30 @@ def _check_venue_rules(setup, games, tokens, breaks):
                 if on and mode == 'mandatory' and not setup.is_main(g['venue']):
                     _break(breaks, 'finals_venue', g, '%s at %s, not at the main venue %s'
                            % (g['desc'], g['venue'], setup.main_venue))
+
+
+def _check_main_venue(setup, games, breaks):
+    """Every team with group games plays at least one of them at the main venue.
+    Skipped when the main venue is not one of the venues, and for a division whose
+    Mandatory venue rule leaves the main venue out (that rule is checked above)."""
+    if not any(setup.is_main(name) for name, _n in setup.venues.values()):
+        return
+    played, at_main = defaultdict(int), defaultdict(int)
+    for g in games:
+        if g['kind'] != 'group':
+            continue
+        for team in {g['t1'], g['t2']}:
+            if (g['div'], team) in setup.team_group:
+                played[(g['div'], team)] += 1
+                at_main[(g['div'], team)] += 1 if setup.is_main(g['venue']) else 0
+    for (div, team) in sorted(played):
+        allowed = setup.div_venues.get(div)
+        if allowed and not any(setup.is_main(v) for v in allowed):
+            continue
+        if not at_main[(div, team)]:
+            _break(breaks, 'main_venue_group_game', None, '%s [%s] plays no group game at the main venue %s'
+                   % (team, div, setup.main_venue), teams=[team])
+            breaks[-1]['div'] = div
 
 
 def _check_order(games, breaks):
