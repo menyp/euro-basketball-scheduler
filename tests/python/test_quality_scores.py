@@ -51,6 +51,12 @@ def test_every_quick_setup_has_a_baseline():
     assert set(qs.QUICK) <= set(base)
 
 
+def test_every_nightly_setup_has_a_baseline():
+    # Without one, the nightly run would score the setup but compare it with nothing.
+    base = json.loads(qs.BASELINE.read_text(encoding='utf-8'))
+    assert set(qs.NIGHTLY) <= set(base)
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize('name', sorted(qs.QUICK))
 def test_quality_is_not_worse_than_the_baseline(name):

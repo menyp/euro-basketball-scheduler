@@ -27,6 +27,19 @@
   "unplaced": 0,
   "venue_changes": 13
  },
+ "awkward-c": {
+  "blank_team_days": 0,
+  "breaks": 3,
+  "breaks_by_rule": {
+   "bracket_shape": 3
+  },
+  "no_main_venue": 0,
+  "placed": 81,
+  "short_rest": 11,
+  "status": "optimal",
+  "unplaced": 0,
+  "venue_changes": 17
+ },
  "march-2027-planned": {
   "blank_team_days": 108,
   "breaks": 70,
@@ -40,5 +53,16 @@
   "status": "INFEASIBLE",
   "unplaced": 0,
   "venue_changes": 0
+ },
+ "sample-default": {
+  "blank_team_days": 0,
+  "breaks": 0,
+  "breaks_by_rule": {},
+  "no_main_venue": 0,
+  "placed": 182,
+  "short_rest": 0,
+  "status": "optimal",
+  "unplaced": 0,
+  "venue_changes": 42
  }
 }

@@ -31,7 +31,10 @@ FIXTURES = ROOT / 'tests' / 'fixtures'
 BASELINE = FIXTURES / 'quality-baseline.json'
 SETTINGS = {'randomSeed': 7, 'numWorkers': 1}
 QUICK = {'awkward-a': 5, 'awkward-b': 5, 'march-2027-planned': 5}        # setup -> work budget
-NIGHTLY = {'awkward-c': 20, 'sample-default': 60, 'june-2026': 60}
+NIGHTLY = {'awkward-c': 20, 'sample-default': 60}
+# june-2026 is not scored here: with one worker (needed for repeatable results) the
+# solver finds no schedule for it even with a budget of 240 (measured 2026-12-03).
+# The nightly 'real' job covers it instead: many workers, three seeds, referee-checked.
 LOWER_IS_BETTER = ('unplaced', 'breaks', 'blank_team_days', 'short_rest', 'venue_changes', 'no_main_venue')
 REST_TARGET = 240
 
