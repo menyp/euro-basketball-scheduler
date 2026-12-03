@@ -22,6 +22,7 @@ Product and engineering decisions, newest first within each part. Add a line whe
 | 2026-12-03 | **A task closes when it is proven, not when it is merged.** `Refs #N`, never `Closes`. A task the owner can see stays open "In Review" until tried on the live app after a release; a behind-the-scenes task closes with a one-line proof. | |
 | 2026-12-03 | **No chained pull requests.** Every branch starts from `main`. | The chain #92 to #99 from 2026-12-02 is merged in order, not rebuilt. |
 | 2026-12-03 | **Plain words.** Every update, question and recommendation must be clear to anyone, with one recommendation and the reason. | |
+| 2026-12-03 | **No licence.** The code stays public to read, but nobody may copy or reuse it without the owner's permission. | The README said "MIT" by mistake; corrected. |
 | 2026-12-02 | **The repository is public.** No real team, club, player or passenger data in issues, commits or test files. Security issues get neutral titles. | Real setups are anonymised before they become test setups (story 2.2). |
 | 2026-12-02 | **Working rules:** engine quality first; rules change per event and are added through one recipe; simple screens, sketched before coding. | Details in [CLAUDE.md](../CLAUDE.md). |
 | 2026-12-02 | **Merging is not releasing.** The hosted copy changes only when a GitHub release is published. | [releasing.md](releasing.md), story 1.5. |

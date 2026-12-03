@@ -141,4 +141,4 @@ guardrails that gate every change.
 
 ## License
 
-MIT — free to use and modify.
+No licence is granted. The code is public so it can be read, but it may not be copied or reused without the owner's permission.
