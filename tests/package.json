@@ -4,9 +4,10 @@
   "private": true,
   "description": "Automated smoke tests for the scheduler (test infrastructure only — not part of the app)",
   "scripts": {
-    "test": "node unit-tests.js && node smoke-test.js",
+    "test": "node unit-tests.js && node smoke-test.js && node flow-tests.js",
     "test:unit": "node unit-tests.js",
     "test:smoke": "node smoke-test.js",
+    "test:flow": "node flow-tests.js",
     "lint": "node lint-page.js"
   },
   "dependencies": {
@@ -14,6 +15,7 @@
   },
   "devDependencies": {
     "eslint": "^9.39.5",
-    "globals": "^15.15.0"
+    "globals": "^15.15.0",
+    "xlsx-js-style": "1.2.0"
   }
 }
