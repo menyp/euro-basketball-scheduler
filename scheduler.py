@@ -91,7 +91,7 @@ def _detect_blank_days(assembled, divisions, n_days):
       (c) Downstream TBD: a game on d in T's division has empty t1/t2
           (Final / 3rd Place / medal final waiting on SF results).
 
-    Mirrors measure_blank_days.measure() exactly so verification scripts
+    Mirrors tools/measure_blank_days.measure() exactly so verification scripts
     and live solver runs agree on what constitutes a blank.
     """
     import re
