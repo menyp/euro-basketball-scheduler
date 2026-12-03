@@ -21,6 +21,8 @@ Tag names may use letters, digits, dots, dashes and underscores only.
 
 ## To undo a release, or re-deploy an existing version
 
+The full emergency steps, including what to do during a tournament, are in [emergency.md](emergency.md).
+
 Actions tab → **Release to Hugging Face Space** → **Run workflow**. Enter the tag of the version you want live (to undo, the one before the bad release). It is a dry run unless you untick **dry_run**.
 
 ## Where the version shows

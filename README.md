@@ -13,7 +13,7 @@ short_description: Euro Youth Basketball Cup tournament scheduler
 
 A tournament scheduling web app built for the **Euro Youth Basketball Cup** (Barcelona, Spain 🇪🇸), powered by Google OR-Tools CP-SAT for mathematically optimal placement.
 
-Hosted version: a Hugging Face Space (`menyp/eybc-scheduler`). It updates only when a release is published; see [docs/releasing.md](docs/releasing.md).
+Hosted version: a Hugging Face Space (`menyp/eybc-scheduler`). It updates only when a release is published; see [docs/releasing.md](docs/releasing.md). If something goes wrong, see [docs/emergency.md](docs/emergency.md).
 
 GitHub Pages preview (UI + lower-quality JS-greedy fallback only): https://menyp.github.io/euro-basketball-scheduler/
 
