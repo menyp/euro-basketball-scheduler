@@ -5,7 +5,6 @@ The bug: it branched only on max_grp_size, so 3-team groups in a 4-group
 division still emitted 4th-place games. These tests pin the correct bracket per
 layout so a recurrence fails loudly.
 """
-import pytest
 
 from scheduler import _build_po_structure
 from helpers import make_division

@@ -1,21 +1,31 @@
 name: CI
 
-# Runs on every push and PR so regressions are caught before they reach the
-# Hugging Face deploy. Three suites run in parallel:
-#   * py-fast  — Python unit tests excluding @slow markers (every push)
-#   * py-slow  — CP-SAT + happy-path API tests (PRs and main only)
-#   * js       — jsdom-based smoke + unit tests for index.html (every push)
+# Every check runs on every pull request push and on main, so a regression is
+# caught before it can reach a release. Three jobs run in parallel:
+#   * python — the whole Python suite, solver tests included, with coverage
+#              of the three production modules and a floor
+#   * js     — jsdom page tests for index.html, fully offline
+#   * lint   — the page's script (ESLint) and the Python code (ruff)
+# Locally, `python tools/check_all.py` runs the same checks in one command.
 
 on:
   push:
-    branches:
-      - "**"
+    branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+# One run per branch or PR at a time; a newer push cancels the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  py-fast:
-    name: Python — fast unit tests
+  python:
+    name: Python — all tests (solver included) + coverage
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -30,41 +40,24 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
 
-      - name: Fast unit tests with coverage
-        run: pytest -m "not slow" --cov=. --cov-report=term-missing --cov-report=xml
+      # -m on the command line replaces the "not slow" default in pytest.ini.
+      # Coverage measures app, scheduler and validator only (.coveragerc).
+      # The floor sits a few points under today's 60.9%.
+      - name: All tests with coverage
+        run: pytest -m "slow or not slow" --cov --cov-report=term-missing --cov-report=xml --cov-fail-under=57
 
-      - name: Upload coverage artifact
+      - name: Upload coverage report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-fast
+          name: coverage
           path: coverage.xml
           if-no-files-found: ignore
 
-  py-slow:
-    name: Python — slow CP-SAT + API tests
-    runs-on: ubuntu-latest
-    # Run on PRs and on pushes to main; skip on day-to-day feature pushes.
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-          cache-dependency-path: |
-            requirements.txt
-            requirements-dev.txt
-
-      - name: Install dependencies
-        run: pip install -r requirements-dev.txt
-
-      - name: Slow tests
-        run: pytest -m slow
-
   js:
-    name: JS — index.html smoke + unit tests
+    name: JS — index.html page tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -74,10 +67,40 @@ jobs:
           cache: npm
           cache-dependency-path: tests/package-lock.json
 
-      - name: Install jsdom
+      - name: Install test dependencies
         working-directory: tests
         run: npm ci --no-audit --no-fund
 
-      - name: Run unit + smoke tests against index.html
+      - name: Unit + smoke tests against index.html (offline)
         working-directory: tests
         run: npm test
+
+  lint:
+    name: Lint — page script + Python
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+
+      - name: Install test dependencies
+        working-directory: tests
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint the page's script (ESLint)
+        working-directory: tests
+        run: npm run lint
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Lint Python (ruff, rules in ruff.toml)
+        run: |
+          pip install "ruff>=0.6"
+          ruff check app.py scheduler.py validator.py tests/python

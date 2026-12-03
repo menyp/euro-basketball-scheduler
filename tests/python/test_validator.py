@@ -3,7 +3,6 @@ setup, reusing _build_context so its rules can't drift from the solver. We asser
 on individual named checks (a fully rule-clean tournament is hard to hand-build),
 proving each rule both fires on a real violation and stays quiet when clean.
 """
-import pytest
 
 from validator import validate_schedule
 from helpers import make_division, make_config, get_check
