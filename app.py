@@ -13,6 +13,7 @@ Usage:
 from flask import Flask, send_from_directory, request, jsonify
 from scheduler import solve_schedule
 from validator import validate_schedule, report_health
+import referee
 import scheduler as _scheduler_module
 import os
 
@@ -41,12 +42,32 @@ def generate():
         if 'error' in result:
             return jsonify(result), 422
 
+        result['check'] = check_result(config, result)
         return jsonify(result)
 
     except Exception as e:
         import traceback
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
+
+
+MAX_BREAKS_SENT = 200
+
+
+def check_result(config, result):
+    """The referee's verdict on a finished schedule, sent with it so the page can
+    show it. A failure here never loses the schedule: it comes back as an error."""
+    try:
+        report = referee.check(config, result.get('sched') or {}, result.get('unscheduledGames') or [])
+    except Exception as e:  # the check must never cost the organiser the schedule
+        return {'error': 'The rule check could not run: %s' % e}
+    return {
+        'ok': report['ok'],
+        'rules': [{'id': rid, 'title': title, 'breaks': report['counts'][rid]} for rid, title in referee.RULES],
+        'breaks': report['breaks'][:MAX_BREAKS_SENT],
+        'moreBreaks': max(0, len(report['breaks']) - MAX_BREAKS_SENT),
+        'notes': report['notes'],
+    }
 
 
 @app.route('/api/validate', methods=['POST'])

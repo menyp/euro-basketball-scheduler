@@ -5,6 +5,7 @@ results, so they test real solver output without solving.
 
 Usage (from the repo root):
     python tools/save_solver_result.py awkward-a
+    python tools/save_solver_result.py --from-recording awkward-a
 
 Writes, in tests/fixtures/results/:
     <setup>.result.json   what /api/generate returned
@@ -17,6 +18,10 @@ Writes, in tests/fixtures/results/:
 The solve is repeatable (fixed seed, one worker, a fixed work budget), so
 rerunning it on the same machine gives the same files. Redo it only when the
 shape of the result changes, and say why in the pull request.
+
+--from-recording rebuilds only <setup>.result.json from the recorded phases,
+without solving: use it when a step after the solver, or the route, changes
+on purpose. The solver's own output, and so the phases file, stays the same.
 """
 import contextlib
 import json
@@ -104,6 +109,30 @@ def replay(scheduler, records):
         scheduler._solve_phase1, scheduler._solve_phase2, cp_model.CpSolver.solve = real
 
 
+def _generate(config):
+    """What /api/generate returns for this config."""
+    from app import app
+    app.config['TESTING'] = True
+    resp = app.test_client().post('/api/generate', json=config)
+    return resp.get_json()
+
+
+def _write(path, body):
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(body, f, indent=1, sort_keys=True)
+        f.write('\n')
+    return path
+
+
+def save_from_recording(name):
+    import scheduler
+    with replay(scheduler, load_phases(name)) as unused:
+        result = _generate(dict(load(name), solverSettings=SETTINGS, solverTimeLimit=600))
+    if unused:
+        raise SystemExit('%s: the recorded run was not used up; save it again by solving' % name)
+    return [_write(RESULTS / (name + '.result.json'), result)]
+
+
 def save(name):
     import scheduler
     records = []
@@ -121,26 +150,22 @@ def save(name):
 
     scheduler._solve_phase1, scheduler._solve_phase2 = rec1, rec2
     try:
-        result = scheduler.solve_schedule(dict(load(name), solverSettings=SETTINGS), time_limit=600)
+        result = _generate(dict(load(name), solverSettings=SETTINGS, solverTimeLimit=600))
     finally:
         scheduler._solve_phase1, scheduler._solve_phase2 = real1, real2
     if 'error' in result:
         raise SystemExit('%s: the solver returned an error: %s' % (name, result['error']))
     RESULTS.mkdir(exist_ok=True)
-    paths = []
-    for suffix, body in (('.result.json', result), ('.phases.json', records)):
-        path = RESULTS / (name + suffix)
-        with open(path, 'w', encoding='utf-8', newline='\n') as f:
-            json.dump(body, f, indent=1, sort_keys=True)
-            f.write('\n')
-        paths.append(path)
-    return paths
+    return [_write(RESULTS / (name + suffix), body)
+            for suffix, body in (('.result.json', result), ('.phases.json', records))]
 
 
 def main(argv=None):
-    names = (sys.argv[1:] if argv is None else argv) or list(SAVED)
+    args = list(sys.argv[1:] if argv is None else argv)
+    from_recording = '--from-recording' in args
+    names = [a for a in args if a != '--from-recording'] or list(SAVED)
     for name in names:
-        for path in save(name):
+        for path in (save_from_recording(name) if from_recording else save(name)):
             print('Wrote %s' % path)
     return 0
 
