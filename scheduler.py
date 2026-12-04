@@ -1911,8 +1911,10 @@ def _configure_solver(solver, ctx, time_limit):
     With `solverSettings` (tests, quality runs): a fixed seed, a fixed number
     of workers, and a work budget in CP-SAT's deterministic time, which does
     not depend on the machine's speed. With one worker the same setup then
-    gives the same schedule every time. The wall-clock limit stays as a
-    safety net and should be set well above the budget.
+    gives the same schedule every time on the same kind of machine; Windows
+    and Linux can give different schedules (measured 2026-12-03). The
+    wall-clock limit stays as a safety net and should be set well above the
+    budget.
     """
     solver.parameters.max_time_in_seconds = time_limit
     settings = ctx.get('solver_settings')
