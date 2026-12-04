@@ -211,6 +211,9 @@ BUGS = [
      [('    for r in _bracket_shortfall(divisions, po_games, min_games):', '    for r in []:')], ['python']),
     ('B6', 'A training game for a group place may start before the group has finished', 'scheduler.py',
      [('                if s_min <= group_done_after:\n                    return True\n', '')], ['python']),
+    ('B7', 'Two training games for the same place do not see each other', 'scheduler.py',
+     [("        for key, entries in _team_day_load({'trainingGames': [game]}, ctx).items():\n"
+       "            load[key].extend(entries)\n", '')], ['python']),
     ('R6', 'Referee stops checking games per team', 'referee.py',
      [('    _check_games_per_team(setup, games, tokens, breaks)\n', '')], ['python']),
     ('R7', "Referee stops checking that a bracket's semi-finals share a day", 'referee.py',

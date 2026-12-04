@@ -213,6 +213,25 @@ def test_the_training_games_the_bracket_needs_are_placed_with_the_others():
     assert not more, text
 
 
+@pytest.mark.parametrize('req_teams', [['3rd Group A', '3rd Group A'], ['A1', 'A1']])
+def test_two_training_games_for_the_same_team_keep_its_rules(req_teams):
+    # Found by the nightly random setups (seed 20): a division of 3 teams needs
+    # two training games for its 3rd place, and both went to 12:00 on the last
+    # day. Each placed game must count for the next: one team, one game at a
+    # time, rest between them, the games-per-day limit.
+    groups = [['A1', 'A2', 'A3']]
+    req = [{'divName': DIV, 't1': t, 't2': 'TBD', 'preferredVenue': 'Blanes', 'day': 'last'} for t in req_teams]
+    cfg = _config(groups=groups, min_games=0, requiredTrainingGames=req)
+    ctx = scheduler._build_context(cfg)
+    before = _sched(3, [])
+    after = copy.deepcopy(before)
+    placed = scheduler._place_required_training_games(after, ctx)
+    assert len(placed) == 2
+    after['sched']['trainingGames'] = placed
+    more, text = _added(cfg, before['sched'], after['sched'])
+    assert not more, text
+
+
 def test_a_requested_training_game_with_no_legal_slot_is_reported_not_dropped():
     # A1 may not play at Pineda; Blanes is blacked out all of the last day.
     groups = [['A1', 'A2', 'A3', 'A4'], ['B1', 'B2', 'B3']]

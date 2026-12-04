@@ -735,7 +735,7 @@ def _place_required_training_games(assembled, ctx, unplaced=None):
             continue
         c_idx, c, t_str = pick
         occupied.add((day, t_str, c['name']))
-        placed.append({
+        game = {
             'day':      day,
             'divName':  div_name,
             't1':       req['t1'],
@@ -744,7 +744,13 @@ def _place_required_training_games(assembled, ctx, unplaced=None):
             'court':    c['name'],
             'loc':      c['venue'],
             'isTraining': True,
-        })
+        }
+        placed.append(game)
+        # The next requests see this game: a second training game for the
+        # same place or team keeps one game at a time, rest and the daily
+        # limit (a division of 3 needs two for its 3rd place, #51).
+        for key, entries in _team_day_load({'trainingGames': [game]}, ctx).items():
+            load[key].extend(entries)
 
     return placed
 
