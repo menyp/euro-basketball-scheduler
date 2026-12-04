@@ -2,14 +2,13 @@
  "_made_on": "Linux",
  "awkward-a": {
   "blank_team_days": 0,
-  "breaks": 7,
+  "breaks": 13,
   "breaks_by_rule": {
-   "bracket_shape": 5,
-   "max_per_day": 1,
-   "team_double_booked": 1
+   "bracket_shape": 2,
+   "games_per_team": 11
   },
   "no_main_venue": 0,
-  "placed": 46,
+  "placed": 45,
   "short_rest": 0,
   "status": "optimal",
   "unplaced": 0,
@@ -17,12 +16,13 @@
  },
  "awkward-b": {
   "blank_team_days": 0,
-  "breaks": 2,
+  "breaks": 10,
   "breaks_by_rule": {
-   "bracket_shape": 2
+   "bracket_shape": 1,
+   "games_per_team": 9
   },
   "no_main_venue": 0,
-  "placed": 52,
+  "placed": 51,
   "short_rest": 0,
   "status": "optimal",
   "unplaced": 0,
@@ -30,9 +30,10 @@
  },
  "awkward-c": {
   "blank_team_days": 0,
-  "breaks": 3,
+  "breaks": 12,
   "breaks_by_rule": {
-   "bracket_shape": 3
+   "bracket_shape": 3,
+   "games_per_team": 9
   },
   "no_main_venue": 0,
   "placed": 81,
