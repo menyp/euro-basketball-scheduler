@@ -220,6 +220,12 @@ BUGS = [
      [('    _check_semis_same_day(games, tokens, breaks)\n', '')], ['python']),
     ('N1', 'Nightly excuses too few games in a division whose layout has a bracket', 'tools/nightly.py',
      [("        return brk.get('div') in known_divs", '        return True')], ['python']),
+    ('B8', 'Days without a game ignore the training games already placed', 'scheduler.py',
+     [("    for tg in sched.get('trainingGames') or []:\n        if isinstance(tg.get('day'), int)",
+       "    for tg in []:\n        if isinstance(tg.get('day'), int)")], ['python']),
+    ('B9', 'Games per day count one game per group place at most', 'scheduler.py',
+     [('    return named + max(max(by_place.values(), default=0), 1 if open_game else 0)',
+       '    return named + (1 if by_place or open_game else 0)')], ['python']),
 ]
 
 

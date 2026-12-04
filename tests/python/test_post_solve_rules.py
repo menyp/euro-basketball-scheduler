@@ -232,6 +232,43 @@ def test_two_training_games_for_the_same_team_keep_its_rules(req_teams):
     assert not more, text
 
 
+def test_no_extra_game_on_a_day_every_place_of_the_group_already_plays():
+    # Found by random setups (seed 101): a division of 3 teams. On the last
+    # day the Final takes 1st and 2nd, and the training games for 4 games each
+    # take 1st, 2nd and 3rd (twice). Whoever finishes where, every team plays
+    # that day, so no team has a day without a game; a filler game on top gave
+    # a team 3 games that day.
+    groups = [['A1', 'A2', 'A3']]
+    cfg = _config(groups=groups)
+    ctx = scheduler._build_context(cfg)
+    assert sorted(r['t1'] for r in ctx['required_training_games']) == [
+        '1st Group A', '2nd Group A', '3rd Group A', '3rd Group A']
+    grp = '%s Group A' % DIV
+    before = _sched(3, [
+        _game(0, 'A1', 'A2', '09:00', 'Blanes', 0, group=grp),
+        _game(0, 'A1', 'A3', '12:00', 'Blanes', 0, group=grp),
+        _game(1, 'A2', 'A3', '09:00', 'Blanes', 0, group=grp),
+        _game(2, '1st Group A', '2nd Group A', '17:30', 'Blanes', 0, lbl='FINAL'),
+    ])
+    after = scheduler._apply_no_blank_day_check(copy.deepcopy(before), ctx)
+    tg = after['sched']['trainingGames']
+    assert not [t for t in tg if t['day'] == 2 and ' Group ' not in t['t1']], tg     # no filler on day 3
+    assert not [w for w in after['sched']['noBlankDayWarnings'] if w['day'] == 2]
+    more, text = _added(cfg, before['sched'], after['sched'])
+    assert not more, text
+
+
+def test_the_most_games_a_team_can_play_counts_the_games_of_one_place():
+    def e(place, time, named=False):
+        return {'time': time, 'loc': 'Blanes', 'named': named, 'place': place}
+    # 1st of A: a training game and the Final; 2nd of A: the Final only.
+    entries = [e('1st Group A', '09:00'), e('1st Group A', '17:30'), e('2nd Group A', '17:30')]
+    assert scheduler._most_games(entries) == 2
+    assert scheduler._most_games(entries + [e(None, '12:00', named=True)]) == 3
+    # One game per place, and a Final no one is named in yet: one at most, as before.
+    assert scheduler._most_games([e('1st Group A', '09:00'), e('2nd Group A', '09:00'), e(None, '17:30')]) == 1
+
+
 def test_a_requested_training_game_with_no_legal_slot_is_reported_not_dropped():
     # A1 may not play at Pineda; Blanes is blacked out all of the last day.
     groups = [['A1', 'A2', 'A3', 'A4'], ['B1', 'B2', 'B3']]

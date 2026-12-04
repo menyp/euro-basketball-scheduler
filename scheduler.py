@@ -18,7 +18,7 @@ Usage:
 
 from ortools.sat.python import cp_model
 from itertools import combinations
-from collections import defaultdict
+from collections import Counter, defaultdict
 import copy
 import json
 import os
@@ -118,6 +118,12 @@ def _detect_blank_days(assembled, divisions, n_days):
     position_coverage = {}
     div_tbd = {}
 
+    # (division, day, game) for every game: the solver's, and the training
+    # games already in the schedule. A training game for a group place counts
+    # like a playoff game for that place (#51: a division of 3 teams gets
+    # training games for its 1st, 2nd and 3rd place on the Final's day, so
+    # nobody there has a day without a game).
+    day_games = []
     for d_blk in sched.get('gameDays', []):
         d_idx = d_blk.get('dayIndex')
         if d_idx is None or d_idx >= n_days:
@@ -131,26 +137,31 @@ def _detect_blank_days(assembled, divisions, n_days):
             elif divb.get('games'):
                 buckets.append(divb['games'])
             for games in buckets:
-                for g in games:
-                    t1 = g.get('t1', '')
-                    t2 = g.get('t2', '')
-                    if not t1 and not t2:
-                        div_tbd.setdefault(dn, [0] * n_days)[d_idx] += 1
-                        continue
-                    for raw in (t1, t2):
-                        if not raw:
-                            continue
-                        m = placeholder_re.match(raw)
-                        if m:
-                            position = raw.split(' Group ', 1)[0].strip()
-                            position_coverage.setdefault(
-                                (dn, m.group(1), d_idx), set()
-                            ).add(position)
-                        else:
-                            if (dn, raw) in team_to_group:
-                                concrete.setdefault(
-                                    (dn, raw), [0] * n_days
-                                )[d_idx] += 1
+                day_games.extend((dn, d_idx, g) for g in games)
+    for tg in sched.get('trainingGames') or []:
+        if isinstance(tg.get('day'), int) and 0 <= tg['day'] < n_days:
+            day_games.append((tg.get('divName', ''), tg['day'], tg))
+
+    for dn, d_idx, g in day_games:
+        t1 = g.get('t1', '')
+        t2 = g.get('t2', '')
+        if not t1 and not t2:
+            div_tbd.setdefault(dn, [0] * n_days)[d_idx] += 1
+            continue
+        for raw in (t1, t2):
+            if not raw:
+                continue
+            m = placeholder_re.match(raw)
+            if m:
+                position = raw.split(' Group ', 1)[0].strip()
+                position_coverage.setdefault(
+                    (dn, m.group(1), d_idx), set()
+                ).add(position)
+            else:
+                if (dn, raw) in team_to_group:
+                    concrete.setdefault(
+                        (dn, raw), [0] * n_days
+                    )[d_idx] += 1
 
     POSITION_LABELS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th']
     blank_pairs = []
@@ -279,12 +290,16 @@ def _keeps_rest(entries, s_min, venue, ctx):
 
 def _most_games(entries):
     """The most games a team can play on a day, from its _team_day_load entries:
-    every game that names it, plus one for the games it may end up in. One is
-    exact where this is used: a team with a day without a game of its own can
-    only reach the playoff games of its group that day, and it takes one place
-    in its group."""
+    every game that names it, plus the games of the one group place it finishes
+    in (a place can have two that day since #51: a training game and the Final,
+    say), and at least one for a game no one is named in yet (a Final waiting
+    for its semi-finals): a team that may reach the playoffs that day can only
+    reach the games of its group, and it takes one place in its group."""
     named = sum(1 for e in entries if e['named'])
-    return named + (1 if any(not e['named'] for e in entries) else 0)
+    per_place = Counter((e['place'], e['time'], e['loc']) for e in entries if not e['named'] and e.get('place'))
+    by_place = Counter(place for place, _t, _l in per_place)
+    open_game = any(not e['named'] and not e.get('place') for e in entries)
+    return named + max(max(by_place.values(), default=0), 1 if open_game else 0)
 
 
 def _place_training_games(assembled, blank_pairs, ctx):
