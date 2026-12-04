@@ -28,6 +28,7 @@ import re
 
 MAX_ITERATIONS = 4
 UNPLACED_WEIGHT = 1_000_000  # dominates any soft-preference penalty
+MIN_GAMES_PER_TEAM = 4       # owner rule, December 2026: every team plays 4 to 5 games (the referee agrees)
 
 # Global court numbering used by the Basketball Complex signage:
 # Blanes 1-6, Palafolls 7-8, Tordera 9-10, Pineda 11. Applied per-venue
@@ -176,6 +177,11 @@ def _detect_blank_days(assembled, divisions, n_days):
 # in it, as the referee counts it.
 
 _GROUP_PLACE_RE = re.compile(r'^\d+(?:st|nd|rd|th)\s+Group\s+([A-Z])$')
+_GROUP_POS_RE = re.compile(r'^(\d+)(?:st|nd|rd|th)\s+Group\s+([A-Z])$')     # place, group letter
+
+
+def _ordinal(n):
+    return '%d%s' % (n, 'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th'))
 
 
 def _div_game_lists(divb):
@@ -228,15 +234,17 @@ def _team_day_load(sched, ctx):
         if not sides:
             if g.get('lbl'):
                 for t in div_teams.get(div, []):
-                    load[(div, t, day)].append(dict(entry, named=False))
+                    load[(div, t, day)].append(dict(entry, named=False, place=None))
             return
         for s in sides:
             m = _GROUP_PLACE_RE.match(s)
             if m:
+                # place: the group place this game is for ('3rd Group A'), so a
+                # training game for that same place can keep rest from it.
                 for t in members.get((div, m.group(1)), []):
-                    load[(div, t, day)].append(dict(entry, named=False))
+                    load[(div, t, day)].append(dict(entry, named=False, place=s))
             else:
-                load[(div, s, day)].append(dict(entry, named=True))
+                load[(div, s, day)].append(dict(entry, named=True, place=None))
 
     for d_blk in sched.get('gameDays') or []:
         day = d_blk.get('dayIndex')
@@ -654,10 +662,26 @@ def _place_required_training_games(assembled, ctx, unplaced=None):
             blocked_union |= team_blocked_courts.get((div_name, tm), set())
         eff_allowed = div_allowed - blocked_union
         latest_arrival = max([team_arrival_min.get((div_name, tm, day), -1) for tm in group_teams] or [-1])
-        # Rest from the games those teams play that day. The playoff places of
-        # the same group are left out: whoever finishes 4th plays none of them.
-        their_games = [e for tm in group_teams for e in load[(div_name, tm, day)] if e['named']]
-        at_limit = any(sum(1 for e in load[(div_name, tm, day)] if e['named']) >= max_gpd for tm in group_teams)
+        # Rest from the games those teams play that day: their named games, and
+        # for a group place ('3rd Group A') the playoff games of that same place
+        # (the 5th-place game, say). Other places of the group are left out:
+        # whoever finishes 3rd plays none of them.
+        place = req.get('t1') if _GROUP_PLACE_RE.match(req.get('t1') or '') else None
+
+        def _theirs(tm, d):
+            return [e for e in load[(div_name, tm, d)] if e['named'] or (place and e.get('place') == place)]
+        their_games = [e for tm in group_teams for e in _theirs(tm, day)]
+        at_limit = any(len({(e['time'], e['loc']) for e in _theirs(tm, day)}) >= max_gpd for tm in group_teams)
+        # A game for a group place can only be played once the group is over,
+        # so it starts after the group's last game that day, and there may be
+        # none on a later day.
+        group_done_after = -1
+        if place:
+            named_today = [_time_to_min(e['time']) for tm in group_teams for e in load[(div_name, tm, day)]
+                           if e['named'] and e['time']]
+            group_done_after = max(named_today or [-1])
+            if any(e['named'] for tm in group_teams for d2 in range(day + 1, n_days) for e in load[(div_name, tm, d2)]):
+                eff_allowed = set()
         if not eff_allowed or at_limit:
             unplaced.append(not_placed)
             continue
@@ -673,6 +697,8 @@ def _place_required_training_games(assembled, ctx, unplaced=None):
         def _pick(allowed_set, avoid_last):
             def _skip(s_min):
                 if latest_arrival > 0 and s_min < latest_arrival:
+                    return True
+                if s_min <= group_done_after:
                     return True
                 return avoid_last and is_last_day and s_min == last_slot
 
@@ -1818,6 +1844,21 @@ def _build_context(config):
             'day':             r.get('day', 'last'),
         })
 
+    # Every team plays at least `min_games` (owner rule, story 3.8): the places
+    # the bracket leaves short get a training game. The page already asks for
+    # some of these (the 13-team case), so only the missing ones are added.
+    raw_min = sf.get('minGamesPerTeam')
+    min_games = MIN_GAMES_PER_TEAM if raw_min is None or raw_min == '' else int(raw_min)
+    asked = defaultdict(int)
+    for r in required_training_games:
+        asked[(r['divName'], r['t1'])] += 1
+    for r in _bracket_shortfall(divisions, po_games, min_games):
+        key = (r['divName'], r['t1'])
+        if asked[key]:
+            asked[key] -= 1
+        else:
+            required_training_games.append(r)
+
     return {
         'config': config, 'divisions': divisions, 'sites_cfg': sites_cfg,
         'courts': courts, 'num_courts': num_courts,
@@ -2749,6 +2790,20 @@ def _solve_phase2(ctx, rr_result, rr_occupied, time_limit, po_excluded_cells=Non
         po_model.add(sum(cell_vars) == placed_p)
         placed_vars.append(placed_p)
 
+    # Semi-finals of one bracket are on the same day (story 3.8, #51), so both
+    # finalists get the same rest before the Final. Enforced when both are placed.
+    sf_by_bracket = defaultdict(list)
+    for p, pg in enumerate(po_games):
+        if pg.get('type') == 'SF':
+            sf_by_bracket[(pg['divName'], pg.get('bracket'))].append(p)
+    for sfs in sf_by_bracket.values():
+        for p1, p2 in combinations(sfs, 2):
+            for d in range(n_days):
+                on1 = sum(y[p1, d, s, c] for s in range(len(day_slots[d])) for c in range(num_courts))
+                on2 = sum(y[p2, d, s, c] for s in range(len(day_slots[d])) for c in range(num_courts))
+                po_model.add(on1 <= on2 + 1 - placed_vars[p2])
+                po_model.add(on2 <= on1 + 1 - placed_vars[p1])
+
     # ── Cross-phase No-Blank-Day constraint ────────────────────────────────
     # For each (div, group, day) where any team in the group has 0 RR games on
     # day d (per Phase 1's frozen placement), require ALL positions of that
@@ -3284,35 +3339,27 @@ def _build_po_structure(divisions, groups):
                              'bracket': 'Championship', 'groups': group_letters,
                              't1': '2nd Group A', 't2': '2nd Group B'})
         elif n_groups == 2 and max_grp_size <= 4:
-            is_u18_girls = 'GIRL' in div_name.upper() and '18' in div_name
-            if is_u18_girls:
-                po_games.append({'divName': div_name, 'lbl': 'SF 1', 'type': 'SF',
-                                 'bracket': 'Championship', 'groups': ['A', 'B'],
-                                 't1': '1st Group A', 't2': '2nd Group B'})
-                po_games.append({'divName': div_name, 'lbl': 'SF 2', 'type': 'SF',
-                                 'bracket': 'Championship', 'groups': ['A', 'B'],
-                                 't1': '1st Group B', 't2': '2nd Group A'})
-            else:
-                po_games.append({'divName': div_name, 'lbl': 'SF 1', 'type': 'SF',
-                                 'bracket': 'Championship', 'groups': ['A', 'B'],
-                                 't1': '1st Group A', 't2': '1st Group B'})
-                po_games.append({'divName': div_name, 'lbl': 'SF 2', 'type': 'SF',
-                                 'bracket': 'Championship', 'groups': ['A', 'B'],
-                                 't1': '1st Group B', 't2': '1st Group A'})
+            # Cross-over semi-finals for every division (story 3.8, #51): the two
+            # group winners meet only in the Final. Before, only U18 GIRLS had this
+            # and every other division paired 1st A v 1st B twice.
+            po_games.append({'divName': div_name, 'lbl': 'SF 1', 'type': 'SF',
+                             'bracket': 'Championship', 'groups': ['A', 'B'],
+                             't1': '1st Group A', 't2': '2nd Group B'})
+            po_games.append({'divName': div_name, 'lbl': 'SF 2', 'type': 'SF',
+                             'bracket': 'Championship', 'groups': ['A', 'B'],
+                             't1': '1st Group B', 't2': '2nd Group A'})
             po_games.append({'divName': div_name, 'lbl': '3rd Place', 'type': '3rd',
                              'bracket': 'Championship', 'groups': group_letters,
                              't1': '', 't2': ''})
             po_games.append({'divName': div_name, 'lbl': 'FINAL', 'type': 'Final',
                              'bracket': 'Championship', 'groups': group_letters,
                              't1': '', 't2': ''})
-            if max_grp_size >= 3:
-                po_games.append({'divName': div_name, 'lbl': '5th Place', 'type': 'Medal',
-                                 'bracket': '5th Place', 'groups': group_letters,
-                                 't1': '3rd Group A', 't2': '3rd Group B'})
-            if max_grp_size >= 4:
-                po_games.append({'divName': div_name, 'lbl': '7th Place', 'type': 'Medal',
-                                 'bracket': '7th Place', 'groups': group_letters,
-                                 't1': '4th Group A', 't2': '4th Group B'})
+            po_games.append({'divName': div_name, 'lbl': '5th Place', 'type': 'Medal',
+                             'bracket': '5th Place', 'groups': group_letters,
+                             't1': '3rd Group A', 't2': '3rd Group B'})
+            po_games.append({'divName': div_name, 'lbl': '7th Place', 'type': 'Medal',
+                             'bracket': '7th Place', 'groups': group_letters,
+                             't1': '4th Group A', 't2': '4th Group B'})
         elif n_groups == 4:
             # Asymmetric layouts share the symmetric 12-team tiered structure
             # (top 3 of every group earn a tier slot). Only a true 16-team
@@ -3406,7 +3453,86 @@ def _build_po_structure(divisions, groups):
                 po_games.append({'divName': div_name, 'lbl': '15th/16th', 'type': 'Medal',
                                  'bracket': '13th–16th Place', 'groups': group_letters,
                                  't1': '4th Group C', 't2': '4th Group D'})
-    return po_games
+    return _drop_ghost_placement_games(po_games, divisions)
+
+
+def _group_place_exists(sizes, side):
+    """False when a side such as '4th Group B' names a place its group does not have."""
+    m = _GROUP_POS_RE.match(side or '')
+    if not m:
+        return True
+    idx = ord(m.group(2)) - ord('A')
+    return 0 <= idx < len(sizes) and int(m.group(1)) <= sizes[idx]
+
+
+def _drop_ghost_placement_games(po_games, divisions):
+    """Leave out placement games against a team that does not exist (story 3.8, #51).
+
+    Groups of different sizes make some placement games name a place one group
+    lacks, e.g. '7th Place: 4th Group A v 4th Group B' when Group B has 3 teams.
+    Such a game is not scheduled; the team left without it reaches the minimum
+    number of games through a training game (see _bracket_shortfall).
+    Semi-finals are kept: a semi-final with a missing side means the group
+    layout has no working bracket at all, and the referee reports it.
+    """
+    sizes = {d['name']: [len(g) for g in d.get('manualGroups') or []] for d in divisions}
+    return [g for g in po_games
+            if g.get('type') == 'SF'
+            or all(_group_place_exists(sizes.get(g['divName'], []), g.get(s)) for s in ('t1', 't2'))]
+
+
+def _games_per_place(div, po_games):
+    """{(group letter, place): games} that a team finishing in that place plays:
+    its group games plus the playoff games that place leads to. A semi-final
+    leads to exactly one more game (the Final or 3rd place, or the next
+    placement game) when its bracket has games fed by the semi-finals."""
+    mg = div.get('manualGroups') or []
+    games = {(chr(65 + i), p): len(g) - 1 for i, g in enumerate(mg) for p in range(1, len(g) + 1)}
+    mine = [g for g in po_games if g['divName'] == div['name']]
+    fed_brackets = {g.get('bracket') for g in mine if not g.get('t1') and not g.get('t2')}
+    for g in mine:
+        for side in ('t1', 't2'):
+            m = _GROUP_POS_RE.match(g.get(side) or '')
+            if not m:
+                continue
+            key = (m.group(2), int(m.group(1)))
+            if key not in games:
+                continue
+            games[key] += 1
+            if g.get('type') == 'SF' and g.get('bracket') in fed_brackets:
+                games[key] += 1
+    return games
+
+
+def _bracket_shortfall(divisions, po_games, min_games):
+    """Training games the bracket needs so every team plays at least `min_games`
+    (owner rule, 4 December 2026: every team plays 4 to 5 games; training games
+    fill the gap, only where needed).
+
+    Returns [{'divName', 't1': '3rd Group A', 't2': 'TBD', 'day': 'last'}], one
+    per missing game. Only for divisions that have a playoff bracket, and only
+    for places that do not play a semi-final: a layout where a semi-final team
+    falls short has no working bracket, and the referee reports it instead.
+    """
+    out = []
+    for div in divisions:
+        mine = [g for g in po_games if g['divName'] == div['name']]
+        if not mine:
+            continue
+        in_semis = set()
+        for g in mine:
+            if g.get('type') == 'SF':
+                for side in ('t1', 't2'):
+                    m = _GROUP_POS_RE.match(g.get(side) or '')
+                    if m:
+                        in_semis.add((m.group(2), int(m.group(1))))
+        for (letter, place), n in sorted(_games_per_place(div, po_games).items()):
+            if (letter, place) in in_semis:
+                continue
+            for _ in range(max(0, min_games - n)):
+                out.append({'divName': div['name'], 't1': '%s Group %s' % (_ordinal(place), letter),
+                            't2': 'TBD', 'preferredVenue': '', 'day': 'last'})
+    return out
 
 
 def _assemble_sched(rr_result, po_result, unscheduled, ctx, config):

@@ -6,6 +6,11 @@ Product and engineering decisions, newest first within each part. Add a line whe
 
 | Date | Decision | Notes |
 | --- | --- | --- |
+| 2026-12-04 | **Every team plays 4 to 5 games in a tournament,** training games included. A training game fills the gap to 4, only where needed. | #51. The engine adds the missing training games and the referee checks every team (part 1). The two numbers become Setup settings in part 2 (`minGamesPerTeam`, `maxGamesPerTeam`). |
+| 2026-12-04 | **When the logic does not clearly cover a case, Generate stops with a clear message** instead of guessing. The message must show a way forward, because some cases are real and cannot be changed (for example a division that really has 9 teams). | #51 part 2, for 9 teams, 11 teams and more than 16. |
+| 2026-12-04 | **Divisions aim for 8 or 10 teams; 16 is the maximum.** | From the co-organiser, #51. |
+| 2026-12-04 | **Two-group divisions use cross-over semi-finals** (1st A v 2nd B, 1st B v 2nd A), so the group winners meet only in the Final. **A bracket's semi-finals are on the same day.** | #51 part 1. Before, only U18 GIRLS had cross-over semi-finals. |
+| 2026-12-04 | **U18 Finals on the last two main-venue courts is a preference,** not a must. If those courts cannot be used, another main-venue court is used and a notice says so. It becomes a Setup setting. | #51 part 2. Until then it stays a hard rule in the solver. |
 | 2026-11-30 | **Split halls.** Some halls divide into two half courts. U12 and U14 (boys and girls) may play on a half court. Every U16 and U18 game (boys and girls) needs the whole hall. | Used by the Capacity Check today. The generator learns it in stories 4.4 and 4.6. |
 | 2026-06 | **Main-venue share has a floor per division** set by the setup (for example about 38% for U14 BOYS in June 2026). Rebalancing it further was tried and is not pursued. | |
 | 2026-06 | **Every team should play at least one group game at the main venue.** Best effort, not guaranteed. | Whether this applies to every event, or only to June-type events, is open (event profile, story 4.1). |

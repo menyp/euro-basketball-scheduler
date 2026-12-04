@@ -929,6 +929,41 @@ async function runSnapshotTests() {
   dom.window.close();
 }
 
+// ── BRACKET: the page builds the same bracket as the server (story 3.8, #51) ──
+// tests/fixtures/brackets.json is written by tools/bracket_contract.py from
+// scheduler.py. The page's getBracketGames (used when the server is not there)
+// must give the same games for every supported group layout.
+async function runBracketContractTests() {
+  section('BRACKET — page and server build the same playoff games');
+  const file = path.resolve(__dirname, 'fixtures', 'brackets.json');
+  const layouts = JSON.parse(fs.readFileSync(file, 'utf8')).layouts;
+  const { window, dom } = await bootApp();
+  const fn = window._testExports;
+  if (!fn || !fn.getBracketGames) {
+    check('getBracketGames export available', false, '_testExports.getBracketGames missing');
+    dom.window.close();
+    return;
+  }
+  function key(g) { return [g.lbl, g.bracket, g.t1 || '', g.t2 || ''].join(' | '); }
+  layouts.forEach(function(l) {
+    const groups = l.groups.map(function(n, gi) {
+      const out = [];
+      for (let i = 0; i < n; i++) out.push('U14 BOYS ' + String.fromCharCode(65 + gi) + (i + 1));
+      return out;
+    });
+    const div = { name: 'U14 BOYS', teams: [].concat.apply([], groups), manualGroups: groups };
+    const page = fn.getBracketGames(div).map(key).sort();
+    const server = l.bracket.map(key).sort();
+    const missing = server.filter(function(k) { return page.indexOf(k) < 0; });
+    const extra = page.filter(function(k) { return server.indexOf(k) < 0; });
+    check('groups ' + l.groups.join('+') + ': same ' + server.length + ' playoff games',
+      missing.length === 0 && extra.length === 0,
+      (missing.length ? 'page lacks: ' + missing.join('; ') + '  ' : '') +
+      (extra.length ? 'page adds: ' + extra.join('; ') : ''));
+  });
+  dom.window.close();
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 (async function main() {
   console.log('=======================================================');
@@ -940,6 +975,7 @@ async function runSnapshotTests() {
   try { await runShuttleTests(); } catch (e) { console.error('Shuttle tests crashed:', e.message, e.stack); failed++; }
   try { await runSnapshotTests(); } catch (e) { console.error('Snapshot tests crashed:', e.message, e.stack); failed++; }
   try { await runExcelTests(); } catch (e) { console.error('Excel tests crashed:', e.message, e.stack); failed++; }
+  try { await runBracketContractTests(); } catch (e) { console.error('Bracket tests crashed:', e.message, e.stack); failed++; }
 
   console.log('\n═══════════════════════════════════════════════════════');
   console.log(' Results: ' + passed + ' passed, ' + failed + ' failed');

@@ -38,8 +38,22 @@ def test_the_saved_result_passes_with_its_bracket_problems_excused():
     cfg, result = _saved()
     row = nightly.judge(cfg, result)
     assert row['schedule'] and row['unexpected'] == []
-    assert row['known'] == 3                   # U12 MIXED, U14 GIRLS, U16 BOYS
-    assert row['placed'] == 46 and row['unplaced'] == 0
+    assert row['known'] == 2                   # U14 GIRLS (3 groups), U16 BOYS (a group of 2)
+    assert row['placed'] == 45 and row['unplaced'] == 0   # 7th Place 4th A v 4th B (no 4th in B) is gone
+
+
+def test_too_few_games_fails_in_a_division_whose_layout_has_a_bracket():
+    # U12 MIXED (4+3) has a working bracket since #51: drop its training games
+    # and the teams that needed them fall short, which fails the night.
+    cfg, result = _saved()
+    result['sched']['trainingGames'] = [t for t in result['sched']['trainingGames'] if t['divName'] != 'U12 MIXED']
+    row = nightly.judge(cfg, result)
+    assert any(m.startswith('[games_per_team] U12 MIXED') for m in row['unexpected'])
+
+
+def test_too_few_games_is_excused_only_where_the_layout_has_no_bracket_yet():
+    cfg, _ = _saved()
+    assert nightly.unsupported_divisions(cfg) == {'U14 GIRLS', 'U16 BOYS'}
 
 
 def test_a_group_game_clash_in_a_division_with_a_broken_bracket_still_fails():

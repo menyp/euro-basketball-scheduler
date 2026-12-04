@@ -13,6 +13,10 @@ Solver configs (the shape the page sends to `/api/generate`) used by the tests. 
 
 The awkward setups use the page's own grouping, so they show what the page really sends for those sizes.
 
+## Brackets
+
+`brackets.json` is the engine's playoff bracket for every supported group layout, with the training games it adds so every team plays 4 to 5 games. It is written by `python tools/bracket_contract.py --update`, never by hand. `tests/unit-tests.js` checks that the page's own bracket builder (used without the server) makes the same games, and `tools/nightly.py` excuses "4 to 5 games" only for layouts not in this file.
+
 ## Saved solver results
 
 `results/<setup>.result.json` is what `/api/generate` returned for that setup, solved repeatably by `python tools/save_solver_result.py <setup>`. The page tests (`tests/flow-tests.js`) hand it to the page through a fake server, so they test real solver output without solving. `tests/python/test_saved_results.py` checks that it still belongs to its setup and holds only known engine problems.

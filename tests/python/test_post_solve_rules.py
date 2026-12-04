@@ -28,7 +28,7 @@ COURT = {'Blanes': ['Court 1', 'Court 2'], 'Palafolls': ['Court 7', 'Court 8'], 
 
 
 def _config(groups=TWO_GROUPS, n_days=3, max_gpd=2, sites=BLANES_PALAFOLLS, last_day_end='19:00',
-            other=None, **extra):
+            other=None, min_games=None, **extra):
     divs = [{'name': DIV, 'color': '#888', 'teams': [t for g in groups for t in g],
              'manualGroups': [list(g) for g in groups]}]
     if other:
@@ -36,6 +36,8 @@ def _config(groups=TWO_GROUPS, n_days=3, max_gpd=2, sites=BLANES_PALAFOLLS, last
                      'manualGroups': [list(g) for g in other]})
     hours = [{'start': '09:00', 'end': '19:00'}] * (n_days - 1) + [{'start': '09:00', 'end': last_day_end}]
     setup = {'nDays': n_days, 'maxGPD': max_gpd, 'ruleNoBlankDay': True, 'dayHours': hours}
+    if min_games is not None:
+        setup['minGamesPerTeam'] = min_games
     return make_config(divs, sites=[dict(s) for s in sites], setup=setup, **extra)
 
 
@@ -151,7 +153,7 @@ def test_a_requested_training_game_never_goes_where_a_team_of_its_group_is_barre
              'zoneVenueRules': [{'zone': 'white', 'venues': ['Pineda'], 'mode': 'mandatory'}]}
     other = [['C1', 'C2', 'C3', 'C4']]
     cfg = _config(groups=groups, sites=[{'name': 'Blanes', 'numCourts': 1}, {'name': 'Pineda', 'numCourts': 1}],
-                  last_day_end='17:30', other=other, requiredTrainingGames=req, **zones)
+                  last_day_end='17:30', other=other, min_games=0, requiredTrainingGames=req, **zones)
     ctx = scheduler._build_context(cfg)
     busy = [_game(2, '', '', t, 'Blanes', lbl=lbl, div=OTHER)
             for t, lbl in [('09:00', '7th/8th'), ('10:30', '5th/6th'), ('12:00', '3rd Place'),
@@ -169,13 +171,44 @@ def test_a_requested_training_game_waits_for_the_latest_arrival_in_its_group():
     groups = [['A1', 'A2', 'A3', 'A4'], ['B1', 'B2', 'B3']]
     req = [{'divName': DIV, 't1': '4th Group A', 't2': 'TBD', 'preferredVenue': 'Blanes', 'day': 'last'}]
     late = [{'day': 2, 'notBefore': '12:00', 'teams': [{'div': DIV, 'team': 'A4'}]}]
-    cfg = _config(groups=groups, requiredTrainingGames=req, teamAvailability=late)
+    cfg = _config(groups=groups, min_games=0, requiredTrainingGames=req, teamAvailability=late)
     ctx = scheduler._build_context(cfg)
     before = _sched(3, [])
     after = copy.deepcopy(before)
     placed = scheduler._place_required_training_games(after, ctx)
     assert len(placed) == 1 and placed[0]['time'] >= '12:00'
     after['sched']['trainingGames'] = placed
+    more, text = _added(cfg, before['sched'], after['sched'])
+    assert not more, text
+
+
+def test_a_training_game_for_a_group_place_waits_until_the_group_has_finished():
+    # Group A's last game is at 14:30 on the last day. Who finishes 4th is
+    # known only after it, so the training game for '4th Group A' comes later,
+    # although 09:00 would keep every rest rule.
+    groups = [['A1', 'A2', 'A3', 'A4'], ['B1', 'B2', 'B3']]
+    req = [{'divName': DIV, 't1': '4th Group A', 't2': 'TBD', 'preferredVenue': 'Blanes', 'day': 'last'}]
+    cfg = _config(groups=groups, min_games=0, requiredTrainingGames=req)
+    ctx = scheduler._build_context(cfg)
+    before = _sched(3, [_game(2, 'A1', 'A2', '14:30', 'Blanes', group='%s Group A' % DIV)])
+    after = copy.deepcopy(before)
+    placed = scheduler._place_required_training_games(after, ctx)
+    assert [(t['t1'], t['time']) for t in placed] == [('4th Group A', '17:30')]
+    after['sched']['trainingGames'] = placed
+    more, text = _added(cfg, before['sched'], after['sched'])
+    assert not more, text
+
+
+def test_the_training_games_the_bracket_needs_are_placed_with_the_others():
+    # Groups of 4 and 3 (7 teams): 4th of A and 3rd of B would play 3 games.
+    # Nothing asked for them; the whole step after the solve places both.
+    groups = [['A1', 'A2', 'A3', 'A4'], ['B1', 'B2', 'B3']]
+    cfg = _config(groups=groups, n_days=2, sites=[{'name': 'Blanes', 'numCourts': 2}])
+    ctx = scheduler._build_context(cfg)
+    before = _sched(2, [])
+    after = scheduler._apply_no_blank_day_check(copy.deepcopy(before), ctx)
+    places = sorted(t['t1'] for t in after['sched']['trainingGames'] if ' Group ' in t['t1'])
+    assert places == ['3rd Group B', '4th Group A']
     more, text = _added(cfg, before['sched'], after['sched'])
     assert not more, text
 
@@ -187,7 +220,7 @@ def test_a_requested_training_game_with_no_legal_slot_is_reported_not_dropped():
     block = [{'teams': [{'div': DIV, 'team': 'A1'}], 'venues': ['Pineda'], 'mode': 'mandatory'}]
     blackout = [{'venue': 'Blanes', 'day': 2, 'afterTime': '08:00', 'beforeTime': ''}]
     cfg = _config(groups=groups, sites=[{'name': 'Blanes', 'numCourts': 1}, {'name': 'Pineda', 'numCourts': 1}],
-                  requiredTrainingGames=req, teamVenueRules=block, venueBlackouts=blackout)
+                  min_games=0, requiredTrainingGames=req, teamVenueRules=block, venueBlackouts=blackout)
     cfg['setupFields']['ruleNoBlankDay'] = False
     ctx = scheduler._build_context(cfg)
     out = scheduler._apply_no_blank_day_check(_sched(3, []), ctx)

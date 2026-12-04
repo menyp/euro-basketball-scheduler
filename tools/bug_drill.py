@@ -195,7 +195,28 @@ BUGS = [
     ('U3', 'Referee: a busy court counts as a free slot', 'referee.py',
      [('abs(start - s) < SLOT_MINUTES for s in busy', 'abs(start - s) < 0 for s in busy')], ['python']),
     ('U4', 'Nightly excuses an unplaced game that would fit', 'tools/nightly.py',
-     [(" or (b['rule'] == 'not_placed' and b.get('freeSlot'))", '')], ['python']),
+     [("        return not brk.get('freeSlot')", '        return True')], ['python']),
+
+    # ── Brackets and 4 to 5 games per team (story 3.8, #51) ──
+    ('B1', 'Two-group semi-finals: the group winners meet before the Final', 'scheduler.py',
+     [("'t1': '1st Group A', 't2': '2nd Group B'})", "'t1': '1st Group A', 't2': '1st Group B'})")], ['python']),
+    ('B2', 'Placement games against a team that does not exist come back', 'scheduler.py',
+     [('    return _drop_ghost_placement_games(po_games, divisions)', '    return po_games')], ['python']),
+    ('B3', 'Page: placement games against a team that does not exist come back', 'index.html',
+     [('(_groupPlaceExists(groups, m.t1) && _groupPlaceExists(groups, m.t2))', 'true')], ['page-unit']),
+    ('B4', 'Phase 2: semi-finals of one bracket may be on different days', 'scheduler.py',
+     [('                po_model.add(on1 <= on2 + 1 - placed_vars[p2])\n'
+       '                po_model.add(on2 <= on1 + 1 - placed_vars[p1])\n', '')], ['fingerprint']),
+    ('B5', 'No training games for the teams the bracket leaves short', 'scheduler.py',
+     [('    for r in _bracket_shortfall(divisions, po_games, min_games):', '    for r in []:')], ['python']),
+    ('B6', 'A training game for a group place may start before the group has finished', 'scheduler.py',
+     [('                if s_min <= group_done_after:\n                    return True\n', '')], ['python']),
+    ('R6', 'Referee stops checking games per team', 'referee.py',
+     [('    _check_games_per_team(setup, games, tokens, breaks)\n', '')], ['python']),
+    ('R7', "Referee stops checking that a bracket's semi-finals share a day", 'referee.py',
+     [('    _check_semis_same_day(games, tokens, breaks)\n', '')], ['python']),
+    ('N1', 'Nightly excuses too few games in a division whose layout has a bracket', 'tools/nightly.py',
+     [("        return brk.get('div') in known_divs", '        return True')], ['python']),
 ]
 
 

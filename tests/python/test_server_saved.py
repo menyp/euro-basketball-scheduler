@@ -29,11 +29,17 @@ ssr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ssr)
 
 NAME = 'awkward-a'
-KNOWN = KNOWN_BREAKS[NAME]   # bracket problems only (story 3.8, #51)
-REST_RULE = 'Rest between games (180 min same venue / 270 min across venues)'
-# What the validator says about the unchanged schedule: the known U12 MIXED
-# semi-finals that pair the same two group winners twice (story 3.8, #51).
-KNOWN_VALIDATE_FAILS = {'No team double-booked': 2, REST_RULE: 2}
+KNOWN = KNOWN_BREAKS[NAME]   # the two layouts with no working bracket yet (story 3.8, #51)
+# The tests below run one step after the solve on its own. How many games a
+# team plays depends on every step, so they switch the 4-game minimum off
+# (minGamesPerTeam 0: no training games for it, and no check of it); the
+# 5-game maximum is still checked. The whole run is checked in
+# test_saved_results.py and test_check_every_result.py.
+KNOWN_ONE_STEP = {rule: n for rule, n in KNOWN.items() if rule != 'games_per_team'}
+# What the validator says about the unchanged schedule: nothing. Before #51
+# the U12 MIXED semi-finals paired the same two group winners twice, which
+# showed up as a team in two games at once and short rest.
+KNOWN_VALIDATE_FAILS = {}
 HEALTH_RULES = {'Blanes saturation', 'Rest fairness', 'Early-slot preference',
                 'Back-to-back older divisions', 'Finals-day atmosphere', 'Shuttle balance'}
 
@@ -47,6 +53,12 @@ def client():
 def _config(**extra):
     cfg = dict(ssr.load(NAME), solverSettings=ssr.SETTINGS)
     cfg.update(extra)
+    return cfg
+
+
+def _one_step_config(**extra):
+    cfg = _config(**extra)
+    cfg['setupFields'] = dict(cfg['setupFields'], minGamesPerTeam=0)
     return cfg
 
 
@@ -113,10 +125,7 @@ def test_validate_route_on_the_request_the_page_sends(client):
     body = resp.get_json()
     fails = {c['rule']: len(c['violations']) for c in body['checks'] if not c['passed']}
     assert fails == KNOWN_VALIDATE_FAILS
-    for c in body['checks']:
-        for v in c['violations']:
-            assert 'U12 MIXED' in v and 'day 3' in v.lower(), v
-    assert body['valid'] is False
+    assert body['valid'] is True
     assert body['health']['pct'] == 100       # the Excel file was not changed
 
 
@@ -143,7 +152,7 @@ def test_validate_route_catches_a_team_double_booking(client):
     a['time'] = b['time']
     body = client.post('/api/validate', json=req).get_json()
     team = next(c for c in body['checks'] if c['rule'] == 'No team double-booked')
-    assert len(team['violations']) > KNOWN_VALIDATE_FAILS['No team double-booked']
+    assert len(team['violations']) > KNOWN_VALIDATE_FAILS.get('No team double-booked', 0)
     assert any(a['t1'].lower() in v.lower() for v in team['violations'])
 
 
@@ -163,7 +172,7 @@ def test_health_report_route_on_the_request_the_page_sends(client):
 # ── The steps after the solver ───────────────────────────────────────────────
 
 def test_blank_day_training_games_follow_every_rule():
-    cfg = _config()
+    cfg = _one_step_config()
     asm, ctx = _assembled(cfg)
     blanks = scheduler._detect_blank_days(asm, ctx['divisions'], ctx['n_days'])
     scheduler._rotate_structural_blanks(asm, blanks, ctx)
@@ -185,7 +194,7 @@ def test_blank_day_training_games_follow_every_rule():
         seen.add(slot)
     asm['sched']['trainingGames'] = training
     found, report = _breaks(cfg, asm['sched'])
-    assert found == KNOWN, referee.summary(report)
+    assert found == KNOWN_ONE_STEP, referee.summary(report)
 
 
 def test_blank_day_rotation_moves_a_blank_away_from_a_late_arrival():
@@ -196,7 +205,7 @@ def test_blank_day_rotation_moves_a_blank_away_from_a_late_arrival():
     # twice on day 2 (09:00 at Santa Susanna), so the moved game must keep the
     # rest rules: without its rest checks the rotation picks 10:30 at Blanes.
     late = [{'day': 1, 'notBefore': '10:30', 'teams': [{'div': 'U12 MIXED', 'team': 'U12 MIXED T05'}]}]
-    cfg = _config(teamAvailability=late)
+    cfg = _one_step_config(teamAvailability=late)
     asm, ctx = _assembled(cfg)
     pairs_before = _group_pairs(asm['sched'])
     blanks = scheduler._detect_blank_days(asm, ctx['divisions'], ctx['n_days'])
@@ -207,13 +216,13 @@ def test_blank_day_rotation_moves_a_blank_away_from_a_late_arrival():
     assert len(u12) == 1 and u12[0] != ('U12 MIXED T05', 1)
     assert _group_pairs(asm['sched']) == pairs_before, 'a group game was lost or duplicated'
     found, report = _breaks(cfg, asm['sched'])
-    assert found == KNOWN, referee.summary(report)      # includes the late-arrival rule
+    assert found == KNOWN_ONE_STEP, referee.summary(report)      # includes the late-arrival rule
 
 
 @pytest.mark.parametrize('venue', ['Blanes', 'Palafolls', 'Pineda'])
 def test_requested_training_game_goes_to_the_preferred_venue(venue):
     req = [{'divName': 'U14 GIRLS', 't1': 'U14 GIRLS T01', 't2': 'TBD', 'preferredVenue': venue, 'day': 'last'}]
-    cfg = _config(requiredTrainingGames=req)
+    cfg = _one_step_config(requiredTrainingGames=req)
     asm, ctx = _assembled(cfg)
     placed = scheduler._place_required_training_games(asm, ctx)
     assert len(placed) == 1
@@ -222,24 +231,24 @@ def test_requested_training_game_goes_to_the_preferred_venue(venue):
     assert (tg['day'], tg['time'], tg['court']) not in _taken(asm['sched'])
     asm['sched']['trainingGames'] = placed
     found, report = _breaks(cfg, asm['sched'])
-    assert found == KNOWN, referee.summary(report)
+    assert found == KNOWN_ONE_STEP, referee.summary(report)
 
 
 def test_requested_training_game_avoids_a_blacked_out_venue():
     req = [{'divName': 'U14 GIRLS', 't1': 'U14 GIRLS T01', 't2': 'TBD', 'preferredVenue': 'Pineda', 'day': 'last'}]
     blackout = [{'venue': 'Pineda', 'day': 2, 'afterTime': '08:00', 'beforeTime': ''}]
-    cfg = _config(requiredTrainingGames=req, venueBlackouts=blackout)
+    cfg = _one_step_config(requiredTrainingGames=req, venueBlackouts=blackout)
     asm, ctx = _assembled(cfg)
     placed = scheduler._place_required_training_games(asm, ctx)
     assert len(placed) == 1 and placed[0]['loc'] != 'Pineda' and placed[0]['day'] == ctx['n_days'] - 1
     asm['sched']['trainingGames'] = placed
     found, report = _breaks(cfg, asm['sched'])
-    assert found == KNOWN, referee.summary(report)      # includes the blackout rule
+    assert found == KNOWN_ONE_STEP, referee.summary(report)      # includes the blackout rule
 
 
 def test_requested_training_games_are_placed_with_the_no_blank_day_rule_off():
     req = [{'divName': 'U14 GIRLS', 't1': 'U14 GIRLS T01', 't2': 'TBD', 'preferredVenue': 'Blanes', 'day': 'last'}]
-    cfg = _config(requiredTrainingGames=req)
+    cfg = _one_step_config(requiredTrainingGames=req)
     cfg['setupFields'] = dict(cfg['setupFields'], ruleNoBlankDay=False)
     asm, ctx = _assembled(cfg)
     out = scheduler._apply_no_blank_day_check(copy.deepcopy(asm), ctx)

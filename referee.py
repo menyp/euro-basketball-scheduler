@@ -33,6 +33,8 @@ SLOT_MINUTES = 90           # every game occupies one 90-minute slot
 REST_SAME_VENUE = 180       # minutes, start to start
 REST_VENUE_CHANGE = 270     # minutes, start to start
 MAX_UNPLACED_TRIED = 40     # unplaced games tried in the free slots; beyond that, listed only
+MIN_GAMES_PER_TEAM = 4      # owner rule, December 2026: every team plays 4 to 5 games
+MAX_GAMES_PER_TEAM = 5
 
 RULES = [
     ('all_group_games', 'Every group game is placed exactly once'),
@@ -54,6 +56,8 @@ RULES = [
     ('blackout', 'Venue blackout windows'),
     ('groups_before_playoffs', 'All group games before the playoffs (per division)'),
     ('playoff_order', 'Final and placement games after the semi-finals that decide them'),
+    ('semis_same_day', "A bracket's semi-finals are on the same day"),
+    ('games_per_team', 'Every team plays 4 to 5 games, training games included (minGamesPerTeam, maxGamesPerTeam)'),
     ('finals_venue', 'Final, 3rd place and semi-finals at the main venue (Mandatory)'),
 ]
 RULE_TITLES = dict(RULES)
@@ -78,6 +82,11 @@ def to_time(m):
     return '%02d:%02d' % (m // 60, m % 60) if isinstance(m, int) else '?'
 
 
+def _int_or(value, default):
+    """A whole-number setting; missing or empty means the default."""
+    return default if value is None or value == '' else int(value)
+
+
 def _truthy(v, default):
     if v is None:
         return default
@@ -95,6 +104,10 @@ class Setup:
         sf = config.get('setupFields') or {}
         self.n_days = int(sf.get('nDays') or 3)
         self.max_gpd = int(sf.get('maxGPD') or 2)
+        # Owner rule (4 December 2026): every team plays 4 to 5 games in the
+        # tournament, training games included.
+        self.min_games = _int_or(sf.get('minGamesPerTeam'), MIN_GAMES_PER_TEAM)
+        self.max_games = _int_or(sf.get('maxGamesPerTeam'), MAX_GAMES_PER_TEAM)
         self.lunch = (to_min(sf.get('lS') or '13:30'), to_min(sf.get('lE') or '14:30'))
         self.main_venue = _norm(sf.get('mainVenue')) or 'Blanes'
         self.rule_rest = _truthy(sf.get('ruleRest'), True)
@@ -484,8 +497,10 @@ def _hard_rules(setup, games, court_venue):
     _check_teams(setup, games, tokens, entries, breaks, notes)
     _check_venue_rules(setup, games, tokens, breaks)
     _check_main_venue(setup, games, breaks)
-    _check_order(games, breaks)
+    _check_order(games, breaks, setup)
     _check_playoff_order(games, tokens, breaks)
+    _check_semis_same_day(games, tokens, breaks)
+    _check_games_per_team(setup, games, tokens, breaks)
     return breaks, notes
 
 
@@ -531,7 +546,7 @@ def _free_slot(setup, games, court_venue, base, u):
         if g['start'] is not None:
             busy[(g['day'], g['court'])].append(g['start'])
 
-    before = Counter((b['rule'], b['message']) for b in base)
+    before = Counter(b.get('key') or (b['rule'], b['message']) for b in base)
     tried = 0
     for day in range(setup.n_days):
         for start in setup.day_slots[day]:
@@ -547,7 +562,7 @@ def _free_slot(setup, games, court_venue, base, u):
                 if alone:
                     continue
                 after, _notes = _hard_rules(setup, games + [g], court_venue)
-                if not Counter((b['rule'], b['message']) for b in after) - before:
+                if not Counter(b.get('key') or (b['rule'], b['message']) for b in after) - before:
                     return g, tried, ''
     return None, tried, ''
 
@@ -760,7 +775,7 @@ def _check_main_venue(setup, games, breaks):
             breaks[-1]['div'] = div
 
 
-def _check_order(games, breaks):
+def _check_order(games, breaks, setup=None):
     first_po = {}
     for g in games:
         if g['kind'] == 'playoff' and g['start'] is not None and isinstance(g['day'], int):
@@ -773,6 +788,94 @@ def _check_order(games, breaks):
                 d, s = first_po[g['div']]
                 _break(breaks, 'groups_before_playoffs', g, '%s (day %d %s) is not before the first playoff game '
                        '(day %d %s)' % (g['desc'], g['day'] + 1, g['time'], d + 1, to_time(s)))
+    if setup is None:
+        return
+    # A training game for a group place ('3rd Group A') is played by whoever
+    # finishes there, so it starts only after the group's last game has ended.
+    for g in games:
+        if g['kind'] != 'training' or g['start'] is None or not isinstance(g['day'], int):
+            continue
+        for side in (g['t1'], g['t2']):
+            m = POS_RE.match(side or '')
+            if not m:
+                continue
+            letter = m.group(3).upper()
+            members = set(setup.groups.get((g['div'], letter), []))
+            ends = [(x['day'], x['start'] + SLOT_MINUTES) for x in games
+                    if x['kind'] == 'group' and x['div'] == g['div'] and x['start'] is not None
+                    and isinstance(x['day'], int) and (x['t1'] in members or x['t2'] in members)]
+            if ends and max(ends) > (g['day'], g['start']):
+                d, e = max(ends)
+                _break(breaks, 'groups_before_playoffs', g, '%s (day %d %s) starts before Group %s has finished '
+                       '(its last game ends day %d %s), so nobody knows yet who plays it'
+                       % (g['desc'], g['day'] + 1, g['time'], letter, d + 1, to_time(e)))
+
+
+def _check_semis_same_day(games, tokens, breaks):
+    """The semi-finals that feed the same games (one tier of one bracket) are
+    on the same day, so both finalists get the same rest (story 3.8)."""
+    tiers = defaultdict(list)
+    for g in games:
+        if g['kind'] != 'playoff' or not g['lbl'].upper().startswith('SF') or not isinstance(g['day'], int):
+            continue
+        toks = tokens.get(g['id'], [])
+        if toks and all(t[0] == 'pos' and not t[3] for t in toks):
+            tiers[(g['div'], min(t[2] for t in toks))].append(g)
+    for (div, _best), gs in sorted(tiers.items()):
+        if len({x['day'] for x in gs}) > 1:
+            gs = sorted(gs, key=lambda x: (x['day'], x['start'] or 0))
+            _break(breaks, 'semis_same_day', gs[-1], '%s: %s is on day %d but %s is on day %d'
+                   % (div, gs[0]['desc'], gs[0]['day'] + 1, gs[-1]['desc'], gs[-1]['day'] + 1))
+
+
+def _check_games_per_team(setup, games, tokens, breaks):
+    """Every team plays between setup.min_games and setup.max_games games,
+    training games included, whatever place it finishes in its group.
+
+    A team plays the games that name it (its group games, a named training
+    game) plus the games of the place it finishes in. A semi-final leads to
+    one more game either way (win: Final, lose: 3rd place), so the count is
+    taken along every possible win/loss path. A group with a game missing is
+    left out: all_group_games reports that.
+    """
+    named = Counter()
+    chains = defaultdict(list)                   # (div, letter, place) -> [path]
+    pairs = defaultdict(set)
+    for g in games:
+        if g['kind'] == 'group':
+            pairs[g['div']].add(frozenset((g['t1'], g['t2'])))
+        seen = set()
+        for tok in tokens.get(g['id'], []):
+            if tok[0] == 'team':
+                if tok[1] not in seen:
+                    named[(g['div'], tok[1])] += 1
+                    seen.add(tok[1])
+            else:
+                chains[(g['div'], tok[1], tok[2])].append(tok[3])
+    issues = defaultdict(list)                   # (div, letter, place, under/over, games) -> [team]
+    for (div, letter), members in sorted(setup.groups.items()):
+        if not all(frozenset((a, b)) in pairs[div] for i, a in enumerate(members) for b in members[i + 1:]):
+            continue
+        for place in range(1, len(members) + 1):
+            paths = chains.get((div, letter, place), [])
+            leaves = [p for p in paths if not any(len(q) > len(p) and q[:len(p)] == p for q in paths)] or [()]
+            per_path = [sum(1 for q in paths if p[:len(q)] == q) for p in leaves]
+            for team in members:
+                lo, hi = named[(div, team)] + min(per_path), named[(div, team)] + max(per_path)
+                if lo < setup.min_games:
+                    issues[(div, letter, place, 'under', lo)].append(team)
+                if hi > setup.max_games:
+                    issues[(div, letter, place, 'over', hi)].append(team)
+    for (div, letter, place, kind, n), teams in sorted(issues.items()):
+        limit = ('fewer than %d' % setup.min_games) if kind == 'under' else ('more than %d' % setup.max_games)
+        who = teams[0] if len(teams) == 1 else '%d teams (%s)' % (len(teams), ', '.join(teams))
+        _break(breaks, 'games_per_team', None, '%s, Group %s: %s would play %d games finishing %s, %s'
+               % (div, letter, who, n, _ordinal(place), limit), teams=teams)
+        # Compared by place, not by the number: one more game placed changes
+        # the number without making anything worse (see _free_slot). A plain
+        # string, so the report stays the same after a trip through JSON.
+        breaks[-1].update({'div': div, 'key': 'games_per_team|%s|%s|%d|%s|%s'
+                                              % (div, letter, place, kind, ','.join(teams))})
 
 
 def _check_playoff_order(games, tokens, breaks):
