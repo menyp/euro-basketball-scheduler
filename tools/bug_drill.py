@@ -229,6 +229,16 @@ BUGS = [
     ('B10', 'A training game for the last day never tries an earlier day', 'scheduler.py',
      [('        for try_day in (range(day, -1, -1) if last else [day]):', '        for try_day in [day]:')],
      ['python']),
+    # ── Generate stops for divisions the scheduler has no logic for (story 3.8a, #106) ──
+    ('G1', 'Generate no longer stops for a division it cannot schedule', 'index.html',
+     [('    if (!validateSupportedDivisions()) return;\n', '')], ['page-unit', 'page-flow']),
+    ('G2', 'The page accepts 3 groups of 3, which has no playoff plan', 'index.html',
+     [('    [3, 3], [4, 3], [3, 4],', '    [3, 3, 3], [3, 3], [4, 3], [3, 4],')], ['page-unit']),
+    ('G3', 'The stop message offers Cancel as well as OK', 'index.html',
+     [("      okLabel: 'OK',\n      hideCancel: true\n", "      okLabel: 'OK'\n")], ['page-unit', 'page-flow']),
+    ('G4', 'The Groups tab no longer marks a division Generate will stop for', 'index.html',
+     [('      var _support = hasOversized ? null : divisionSupportProblem(d);', '      var _support = null;')],
+     ['page-unit', 'page-flow']),
 ]
 
 

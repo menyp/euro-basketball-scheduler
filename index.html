@@ -839,6 +839,13 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     Object.keys(cfg).forEach(function(k) { shuttleConfig[k] = cfg[k]; });
   };
   window._setSched = function(s) { sched = s; };
+  // Test hook: arrange a division's groups the way an organiser does on the
+  // Groups tab (the same teams, other groups).
+  window._setManualGroups = function(divName, groups) {
+    divisions.forEach(function(d) {
+      if (d.name === divName) d.manualGroups = groups.map(function(g) { return g.slice(); });
+    });
+  };
   // ── Test exports: pure utility functions for unit-test isolation ─────────────
   window._testExports = {
     optimalChunkSize: function(n) { return optimalChunkSize(n); },
@@ -855,6 +862,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     xlsxDayHeader: function() { return _XLSX_DAY_HEADER.slice(); },
     buildSolverConfig: function() { return _buildSolverConfig(); },
     getBracketGames: function(div) { return getBracketGames(div); },
+    supportedGroupSplits: function() { return SUPPORTED_GROUP_SPLITS.map(function(s) { return s.slice(); }); },
+    divisionSupportProblem: function(div) { return divisionSupportProblem(div); },
+    findUnsupportedDivisions: function() { return findUnsupportedDivisions(); },
     xlsxDaySheets: function() {
       var n = 0;
       return _xlsxBuildAllDaySheets({ next: function() { return ++n; } });
@@ -1723,11 +1733,13 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     okBtn.textContent     = opts.okLabel     || 'OK';
     cancelBtn.textContent = opts.cancelLabel || 'Cancel';
     okBtn.style.background = opts.danger ? '#c53030' : '';   // '' falls back to .modal-btn.confirm orange
+    cancelBtn.style.display = opts.hideCancel ? 'none' : '';  // hideCancel: a message with OK only
     function cleanup() {
       modal.classList.remove('active');
       okBtn.onclick = null;
       cancelBtn.onclick = null;
       okBtn.style.background = '';
+      cancelBtn.style.display = '';
     }
     okBtn.onclick     = function() { cleanup(); if (callback) callback(true);  };
     cancelBtn.onclick = function() { cleanup(); if (callback) callback(false); };
@@ -1819,6 +1831,70 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // use a direct-seed playoff: Final (1A vs 1B) + Semi Final (2A vs 2B).
   // Anything larger than 5 creates RR math that doesn't fit the day window.
   var MAX_GROUP_SIZE = 5;
+
+  // Group splits the scheduler has a tested playoff plan for (story #106).
+  // The same list as LAYOUTS in tools/bracket_contract.py, which writes
+  // tests/fixtures/brackets.json; a unit test checks that the two match. To
+  // support a new split: give it a playoff plan in scheduler.py and in
+  // getBracketGames, add it to both lists, then run
+  // python tools/bracket_contract.py --update.
+  var SUPPORTED_GROUP_SPLITS = [
+    [4], [5],
+    [3, 3], [4, 3], [3, 4], [4, 4], [5, 4], [4, 5], [5, 5],
+    [3, 3, 3, 3], [4, 3, 3, 3], [3, 3, 3, 4], [4, 4, 3, 3], [3, 3, 4, 4],
+    [4, 4, 4, 3], [3, 4, 4, 4], [4, 4, 4, 4]
+  ];
+
+  function _splitTeams(split) { return split.reduce(function(a, b) { return a + b; }, 0); }
+
+  // Why the scheduler can't take this division yet, in plain words, or null
+  // when it can: { divName, teams, sizes, head, reason }. Nothing is changed
+  // here: by the owner's decision the organiser sorts it out (story #106).
+  function divisionSupportProblem(d) {
+    var sizes = (d.manualGroups || []).map(function(g) { return g.length; });
+    var n = (d.teams || []).length;
+    var counts = SUPPORTED_GROUP_SPLITS.map(_splitTeams);
+    var fewest = Math.min.apply(null, counts), most = Math.max.apply(null, counts);
+    var head = d.name + ': ' + n + ' team' + (n === 1 ? '' : 's');
+    var reason = null;
+    if (n < fewest) {
+      var rr = Math.max(0, n - 1);
+      reason = rr === 0 ? 'Too few teams: no games can be played.'
+        : 'Too few teams: each team would play only ' + rr + ' game' + (rr === 1 ? '' : 's') + '.';
+    } else if (n > most) {
+      reason = 'The most a division can have is ' + most + ' teams.';
+    } else if (!SUPPORTED_GROUP_SPLITS.some(function(s) { return s.join(',') === sizes.join(','); })) {
+      head += ' in ' + sizes.length + ' group' + (sizes.length === 1 ? '' : 's') + ' (' + sizes.join(' + ') + ')';
+      var empty = sizes.indexOf(0);
+      reason = empty >= 0 ? 'Group ' + String.fromCharCode(65 + empty) + ' has no teams.'
+        : 'The scheduler has no playoff plan for this split.';
+    }
+    return reason ? { divName: d.name, teams: n, sizes: sizes, head: head, reason: reason } : null;
+  }
+
+  function findUnsupportedDivisions() {
+    return divisions.map(divisionSupportProblem).filter(Boolean);
+  }
+
+  // Generate guard (story #106): one pop-up naming every division the
+  // scheduler has no logic for yet. It only has OK and changes nothing.
+  function validateSupportedDivisions() {
+    var problems = findUnsupportedDivisions();
+    if (!problems.length) return true;
+    var items = problems.map(function(p) {
+      return '<li style="margin-bottom:8px"><strong>' + escHtml(p.head) + '</strong><br>'
+        + '<span style="color:#cbd5e0">' + escHtml(p.reason) + '</span></li>';
+    }).join('');
+    appConfirm({
+      title: '⛔ Can’t generate yet: ' + problems.length + ' division'
+        + (problems.length === 1 ? ' is' : 's are') + ' not supported',
+      message: '<ul style="margin:4px 0 12px 18px;padding:0;font-size:13px;line-height:1.5">' + items + '</ul>'
+        + '<div style="color:#ffd494">Change the teams or the groups, then Generate again.</div>',
+      okLabel: 'OK',
+      hideCancel: true
+    });
+    return false;
+  }
 
   // Returns an array of offenders: [{ divName, gi, size }, ...] for each
   // manual group that exceeds MAX_GROUP_SIZE. Empty array means all clean.
@@ -3950,6 +4026,19 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           + ' are entered — nothing to fill in manually.</span></span>'
           + '</div>';
       }
+      // Story #106: the scheduler has no logic for this division yet. Plain
+      // text, no buttons: the organiser decides what to change. It replaces
+      // the "Group sizes differ" note, which only applies to splits that work.
+      var _support = hasOversized ? null : divisionSupportProblem(d);
+      var unsupportedBanner = _support
+        ? '<div class="div-blocked" style="display:flex;align-items:center;gap:8px;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4);border-radius:6px;padding:8px 12px;margin-top:8px;font-size:12px;font-family:Montserrat,sans-serif">'
+          + '<span style="font-size:16px">&#x26D4;</span>'
+          + '<span><strong style="color:#fca5a5">Generate is blocked for this division.</strong>'
+          + ' <span style="color:#cbd5e0">' + escHtml(_support.reason)
+          + ' Change the teams or the groups, then Generate again.</span></span>'
+          + '</div>'
+        : '';
+      if (_support) asymmetryBanner = '';
       var applyTitle = hasDivDups ? 'Remove duplicate teams first'
                       : hasOversized ? 'Rebalance oversized groups first'
                       : '';
@@ -3961,7 +4050,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           + (blockApply ? ';opacity:.45;cursor:not-allowed' : '') + '"'
           + (applyTitle ? ' title="' + applyTitle + '"' : '') + '>Apply</button>'
         + '</div></div>'
-        + dupDivBanner + oversizedBanner + asymmetryBanner;
+        + dupDivBanner + oversizedBanner + unsupportedBanner + asymmetryBanner;
       html += '<div style="display:flex;gap:12px;margin-top:8px;flex-wrap:wrap">';
       d.manualGroups.forEach(function(g, gi){
         // Check for same-country violations in this group
@@ -5451,6 +5540,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     if (!validateGroupSizes()) return;
     // Guard: block generation if teams[] and manualGroups are out of sync
     if (!validateDivisionIntegrity()) return;
+    // Guard: block generation for a division the scheduler has no logic for
+    // yet (too few or too many teams, or an untested group split). #106
+    if (!validateSupportedDivisions()) return;
 
     // Try CP-SAT server first, fall back to greedy
     if (_cpSatAvailable) {
