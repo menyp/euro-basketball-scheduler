@@ -6,12 +6,15 @@ name: Nightly
 #   * random      - random tournaments, solved and checked by the referee (tools/nightly.py random)
 #   * quality     - quality scores of the test setups against the stored baseline
 #                   (tools/quality_scores.py --nightly); no score may get worse.
-#                   june-2026 is left to the real-setup job (see quality_scores.py)
+#                   june-2026 is left to the real-setup job (see quality_scores.py).
+#                   Every run keeps its scores as the "quality-scores" file: that file
+#                   is the new baseline when a change makes the scores better.
 # When the night fails, an issue labelled "nightly-failure" is opened, or the
 # open one gets a comment, with a link to the run.
 #
-# Pull requests that change these tools run the bug drill and a few random
-# setups, so the workflow is tried before it is merged.
+# Pull requests that change these tools, the engine (scheduler.py, referee.py)
+# or the solver version (requirements.txt) run everything except the real
+# setups, so an engine change shows its quality scores before it is merged.
 
 on:
   schedule:
@@ -24,6 +27,9 @@ on:
       - "tools/nightly.py"
       - "tools/quality_scores.py"
       - "tests/fixtures/quality-baseline.json"
+      - "scheduler.py"
+      - "referee.py"
+      - "requirements.txt"
 
 permissions:
   contents: read
@@ -127,10 +133,17 @@ jobs:
         run: pip install -r requirements.txt
       - name: Solve repeatably, score, compare with the baseline
         run: |
-          python tools/quality_scores.py --nightly | tee quality.txt
+          python tools/quality_scores.py --nightly --save quality-baseline.json | tee quality.txt
           status=${PIPESTATUS[0]}
-          { echo '### Quality scores ("a -> b" means it moved)'; echo; grep -E '^[|]' quality.txt || true; grep '^WORSE' quality.txt || true; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '### Quality scores ("a -> b" means it moved)'; echo; grep -E '^[|]' quality.txt || true; grep -E '^(WORSE|NOTE)' quality.txt || true; } >> "$GITHUB_STEP_SUMMARY"
           exit $status
+      - name: Keep the scores (the next baseline, if they are better)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-scores
+          path: quality-baseline.json
+          if-no-files-found: ignore
 
   open-issue:
     name: Open an issue when the night fails

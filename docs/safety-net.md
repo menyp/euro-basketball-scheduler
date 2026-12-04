@@ -8,7 +8,7 @@ What checks the scheduler on every pull request and every night, and what to do 
 | --- | --- | --- |
 | **Referee** (`referee.py`, `tests/python/test_referee.py`) | An independent checker, with no solver code, finds every hard-rule break in a schedule | A rule check got weaker, or a test schedule changed |
 | **Solver fingerprint** (`tools/solver_fingerprint.py`) | The model sent to the solver is byte-for-byte the same as before | The change altered what the solver is asked. If that was the point, run `python tools/solver_fingerprint.py --update` and say why in the pull request |
-| **Quality scores** (`tools/quality_scores.py`) | Three setups solved repeatably are no worse on any score (games placed, rule breaks, short rests, venue changes, blank days, main venue) | A score got worse. If it got better, run `python tools/quality_scores.py --update` |
+| **Quality scores** (`tools/quality_scores.py`) | Three setups solved repeatably are no worse on any score (games placed, rule breaks, short rests, venue changes, blank days, main venue) | A score got worse. If it got better, take the new baseline from the Nightly run's `quality-scores` file (see below) |
 | **Page flow** (`tests/flow-tests.js`) | The page handles a real solver result end to end: scores, standings, seeding, Audit, Save/Load, Excel export, Validate Edited Excel, an Edit Mode move | Read the FAIL line; `KNOWN` lines are known bugs and do not fail |
 | **Server on a saved schedule** (`tests/python/test_server_saved.py`) | Everything around the solver (training games, blank-day rotation, validator, health report, the API routes), with a recorded solver run instead of solving | Read the failing test's message |
 
@@ -26,13 +26,18 @@ The page does not show these yet; that part of story 3.6 waits for an approved s
 
 ## Every night (`.github/workflows/nightly.yml`)
 
+A pull request that changes the engine (`scheduler.py`, `referee.py`), the solver version (`requirements.txt`) or these tools runs the same jobs, except the real setups.
+
 | Job | What it does |
 | --- | --- |
 | **Bug drill** (`tools/bug_drill.py`) | Plants 54 known bugs, one at a time, in a scratch copy, and checks the tests catch each. A `MISSED` bug means the tests have a gap. A `STALE` bug means the code it changes was rewritten: update its entry |
 | **Real setups** | Solves June 2026, the page's sample and the 57-team awkward setup with seeds 1, 2 and 3, up to 10 minutes per solver phase. The referee checks every schedule |
 | **Random setups** | Ten random tournaments, checked by the referee. The summary names the seed; rerun one with `python tools/nightly.py random --seed <seed> --only <n>` |
+| **Quality scores** (`tools/quality_scores.py --nightly`) | The three quick setups plus the 57-team awkward setup and the page's sample, solved repeatably; no score may get worse. June 2026 is left to the real-setup job: with one worker it finds no schedule in a usable budget |
 
-The night fails when a schedule breaks a hard rule, the solver leaves a game unplaced although a free slot keeps every rule, the solver crashes, or a small setup gets no schedule. Then an issue labelled `nightly-failure` is opened, or the open one gets a comment, with a link to the run. Failing setups can be downloaded from the run page.
+**The quality baseline comes from GitHub's machines.** Solved repeatably, a setup gives the same scores every time on the same kind of machine, but Windows and Linux give different ones (found 2026-12-03). So `tests/fixtures/quality-baseline.json` holds the scores of GitHub's Linux machines and says so (`"_made_on": "Linux"`). On a Windows or Mac computer the scores are shown but not compared, and `--update` refuses to write. To refresh the baseline after a change that makes scores better: open the pull request's Nightly run on GitHub (Actions → Nightly), download its `quality-scores` file, copy the `quality-baseline.json` inside it over the one in `tests/fixtures/`, and say in the pull request which scores moved and why.
+
+The night fails when a schedule breaks a hard rule, the solver leaves a game unplaced although a free slot keeps every rule, the solver crashes, a small setup gets no schedule, or a quality score gets worse. Then an issue labelled `nightly-failure` is opened, or the open one gets a comment, with a link to the run. Failing setups can be downloaded from the run page.
 
 Known bracket problems (story 3.8, #51) are excused, but only for the playoff games of a division whose bracket the referee already reports as broken. When 3.8 is fixed, remove that excuse in `tools/nightly.py` (`EXCUSED`) and the `KNOWN` lines in the tests.
 
