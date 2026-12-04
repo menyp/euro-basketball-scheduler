@@ -655,12 +655,11 @@ def _place_required_training_games(assembled, ctx, unplaced=None):
                 break
         return []
 
-    placed = []
-    for req in required:
-        day = n_days - 1 if req.get('day', 'last') == 'last' else int(req['day'])
+    def _place_one(req, day):
+        """The training game for one request on one day, or None when no
+        court and slot that day keep every rule."""
         pref_venue = (req.get('preferredVenue') or '').lower()
         div_name = req.get('divName', '')
-        not_placed = {'divName': div_name, 'team': req.get('t1', ''), 'day': day}
 
         # Every team that could fill this game: the teams of the group a
         # placeholder such as '4th Group X' names, or the named teams. If ANY
@@ -698,8 +697,7 @@ def _place_required_training_games(assembled, ctx, unplaced=None):
             if any(e['named'] for tm in group_teams for d2 in range(day + 1, n_days) for e in load[(div_name, tm, d2)]):
                 eff_allowed = set()
         if not eff_allowed or at_limit:
-            unplaced.append(not_placed)
-            continue
+            return None
 
         # Choose a court + slot. Required training games keep off the final
         # slot of the last day when they can — that's the Finals /
@@ -746,11 +744,9 @@ def _place_required_training_games(assembled, ctx, unplaced=None):
 
         pick = _pick(eff_allowed, True) or _pick(eff_allowed, False)
         if not pick:
-            unplaced.append(not_placed)
-            continue
+            return None
         c_idx, c, t_str = pick
-        occupied.add((day, t_str, c['name']))
-        game = {
+        return {
             'day':      day,
             'divName':  div_name,
             't1':       req['t1'],
@@ -760,6 +756,25 @@ def _place_required_training_games(assembled, ctx, unplaced=None):
             'loc':      c['venue'],
             'isTraining': True,
         }
+
+    placed = []
+    for req in required:
+        last = req.get('day', 'last') == 'last'
+        day = n_days - 1 if last else int(req['day'])
+        not_placed = {'divName': req.get('divName', ''), 'team': req.get('t1', ''), 'day': day}
+        # 'last' means the last day when it has room. When it has none, an
+        # earlier day is tried, latest first, with every rule kept (for a group
+        # place: only once its group is over). A full last day left places short
+        # of 4 games in random setups (#51).
+        game = None
+        for try_day in (range(day, -1, -1) if last else [day]):
+            game = _place_one(req, try_day)
+            if game:
+                break
+        if not game:
+            unplaced.append(not_placed)
+            continue
+        occupied.add((game['day'], game['time'], game['court']))
         placed.append(game)
         # The next requests see this game: a second training game for the
         # same place or team keeps one game at a time, rest and the daily

@@ -269,12 +269,34 @@ def test_the_most_games_a_team_can_play_counts_the_games_of_one_place():
     assert scheduler._most_games([e('1st Group A', '09:00'), e('2nd Group A', '09:00'), e(None, '17:30')]) == 1
 
 
+def test_a_requested_training_game_goes_to_an_earlier_day_when_the_last_day_is_full():
+    # Found by random setups (seed 404): one venue, a full last day, and the
+    # 3rd places short of 4 games. Group A finishes on day 2 at 10:30; the last
+    # day has no court left, so the game goes to day 2 after the group is over.
+    groups = [['A1', 'A2', 'A3', 'A4'], ['B1', 'B2', 'B3']]
+    req = [{'divName': DIV, 't1': '4th Group A', 't2': 'TBD', 'preferredVenue': 'Blanes', 'day': 'last'}]
+    cfg = _config(groups=groups, sites=[{'name': 'Blanes', 'numCourts': 1}], last_day_end='17:30',
+                  min_games=0, requiredTrainingGames=req)
+    ctx = scheduler._build_context(cfg)
+    grp = '%s Group A' % DIV
+    full = [_game(2, '', '', t, 'Blanes', 0, lbl=lbl, div=OTHER)        # another division's playoffs
+            for t, lbl in [('09:00', '7th/8th'), ('10:30', '5th/6th'), ('12:00', '3rd Place'),
+                           ('14:30', 'FINAL'), ('16:00', 'FINAL'), ('17:30', 'FINAL')]]
+    before = _sched(3, [_game(1, 'A1', 'A2', '10:30', 'Blanes', 0, group=grp)] + full)
+    after = copy.deepcopy(before)
+    placed = scheduler._place_required_training_games(after, ctx)
+    assert [(t['day'], t['time']) for t in placed] == [(1, '14:30')]
+    after['sched']['trainingGames'] = placed
+    more, text = _added(cfg, before['sched'], after['sched'])
+    assert not more, text
+
+
 def test_a_requested_training_game_with_no_legal_slot_is_reported_not_dropped():
-    # A1 may not play at Pineda; Blanes is blacked out all of the last day.
+    # A1 may not play at Pineda; Blanes is blacked out every day.
     groups = [['A1', 'A2', 'A3', 'A4'], ['B1', 'B2', 'B3']]
     req = [{'divName': DIV, 't1': '4th Group A', 't2': 'TBD', 'preferredVenue': 'Blanes', 'day': 'last'}]
     block = [{'teams': [{'div': DIV, 'team': 'A1'}], 'venues': ['Pineda'], 'mode': 'mandatory'}]
-    blackout = [{'venue': 'Blanes', 'day': 2, 'afterTime': '08:00', 'beforeTime': ''}]
+    blackout = [{'venue': 'Blanes', 'day': d, 'afterTime': '08:00', 'beforeTime': ''} for d in range(3)]
     cfg = _config(groups=groups, sites=[{'name': 'Blanes', 'numCourts': 1}, {'name': 'Pineda', 'numCourts': 1}],
                   min_games=0, requiredTrainingGames=req, teamVenueRules=block, venueBlackouts=blackout)
     cfg['setupFields']['ruleNoBlankDay'] = False

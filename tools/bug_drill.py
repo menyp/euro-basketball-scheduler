@@ -226,6 +226,9 @@ BUGS = [
     ('B9', 'Games per day count one game per group place at most', 'scheduler.py',
      [('    return named + max(max(by_place.values(), default=0), 1 if open_game else 0)',
        '    return named + (1 if by_place or open_game else 0)')], ['python']),
+    ('B10', 'A training game for the last day never tries an earlier day', 'scheduler.py',
+     [('        for try_day in (range(day, -1, -1) if last else [day]):', '        for try_day in [day]:')],
+     ['python']),
 ]
 
 
