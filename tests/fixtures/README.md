@@ -19,11 +19,11 @@ The awkward setups use the page's own grouping, so they show what the page reall
 
 ## Saved solver results
 
-`results/<setup>.result.json` is what `/api/generate` returned for that setup, solved repeatably by `python tools/save_solver_result.py <setup>`. The page tests (`tests/flow-tests.js`) hand it to the page through a fake server, so they test real solver output without solving. `tests/python/test_saved_results.py` checks that it still belongs to its setup and holds only known engine problems.
+`results/<setup>.result.json` is what `/api/generate` returned for that setup, solved repeatably by `python tools/save_solver_result.py <setup>`. Two setups are saved: `awkward-a` and `sample-default` (since #106, with a bigger work budget, because a budget of 5 finds no schedule for it). The page tests (`tests/flow-tests.js`) hand `sample-default` to the page through a fake server, so they test real solver output without solving. They use `awkward-a` only to check that Generate stops for it: the page has no playoff plan for its 9- and 11-team splits (#106). `tests/python/test_saved_results.py` checks that it still belongs to its setup and holds only known engine problems.
 
 `results/<setup>.phases.json` is what the solver's two phases returned in that same solve. `tests/python/test_server_saved.py` replays it with CP-SAT switched off, so everything around the solver (assembling the schedule, blank-day rotation, training games, the API routes) runs for real in under a second.
 
-`results/<setup>.validate-request.json` is what the page sends to `/api/validate` when the unchanged Excel export is validated. `tests/flow-tests.js` checks the page still sends exactly this; the server tests post it to the real `/api/validate`. If the page changes it on purpose, run `node flow-tests.js --update` in `tests/` and explain why in the pull request.
+`results/<setup>.validate-request.json` is what the page sends to `/api/validate` when the unchanged Excel export is validated. `tests/flow-tests.js` checks the page still sends exactly this for `sample-default`. The server tests post the `awkward-a` one to the real `/api/validate`; the page made it before #106 and no longer remakes it. If the page changes it on purpose, run `node flow-tests.js --update` in `tests/` and explain why in the pull request.
 
 ## Adding the next event
 
