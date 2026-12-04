@@ -11,6 +11,7 @@ What checks the scheduler on every pull request and every night, and what to do 
 | **Quality scores** (`tools/quality_scores.py`) | Three setups solved repeatably are no worse on any score (games placed, rule breaks, short rests, venue changes, blank days, main venue) | A score got worse. If it got better, take the new baseline from the Nightly run's `quality-scores` file (see below) |
 | **Page flow** (`tests/flow-tests.js`) | The page handles a real solver result end to end: scores, standings, seeding, Audit, Save/Load, Excel export, Validate Edited Excel, an Edit Mode move | Read the FAIL line; `KNOWN` lines are known bugs and do not fail |
 | **Server on a saved schedule** (`tests/python/test_server_saved.py`) | Everything around the solver (training games, blank-day rotation, validator, health report, the API routes), with a recorded solver run instead of solving | Read the failing test's message |
+| **Same bracket on page and server** (`tools/bracket_contract.py`, `tests/fixtures/brackets.json`) | For every supported group layout, the page's bracket builder (used without the server) makes the same playoff games as the engine; the file also lists the training games the engine adds so every team plays 4 to 5 games | The engine's bracket changed: run `python tools/bracket_contract.py --update` and say why. Or the page's builder drifted: fix `getBracketGames` |
 
 The saved solver run lives in `tests/fixtures/results/`. Re-save it with `python tools/save_solver_result.py awkward-a` only when the shape of the result changes on purpose. When only a step after the solver or the route changed, rebuild the result from the recorded run instead, without solving: `python tools/save_solver_result.py --from-recording awkward-a`.
 
@@ -19,8 +20,9 @@ The saved solver run lives in `tests/fixtures/results/`. Re-save it with `python
 - `/api/generate` sends `check`, the referee's verdict on the schedule it returns: every rule with its number of breaks, and the breaks themselves (at most 200). If the check itself fails, `check` says so and the schedule still comes back.
 - If a step after the solve fails (training games, the blank-day rotation), the schedule comes back as the solver made it, with a line in `warnings`. A finished solve is never lost.
 - `/api/generate`, `/api/validate` and `/api/health-report` send `unmatchedRules`: one plain sentence for every rule that matches nothing in the setup (a venue, team, division, group or day it does not have), so it does nothing.
-- Every unplaced game is tried in every free slot (a court free at one of the day's start times), with the whole referee run again each time. Its `not_placed` break says either that no free slot keeps every rule, or the first slot that does: then the solver missed it. The break carries `freeSlot` (day, time, court, venue, or nothing) and `freeSlotsTried`. Each game is tried on its own, so two unplaced games can name the same free slot. Rules only the solver knows (today: U18 finals on the last two main-venue courts, decision pending in #51) are not part of this check. At most 40 unplaced games are tried; the rest are listed.
+- Every unplaced game is tried in every free slot (a court free at one of the day's start times), with the whole referee run again each time. Its `not_placed` break says either that no free slot keeps every rule, or the first slot that does: then the solver missed it. The break carries `freeSlot` (day, time, court, venue, or nothing) and `freeSlotsTried`. Each game is tried on its own, so two unplaced games can name the same free slot. Rules only the solver knows (today: U18 finals on the last two main-venue courts, which becomes a preference in #51 part 2) are not part of this check. At most 40 unplaced games are tried; the rest are listed.
 - The referee also checks the playoff order: a Final, 3rd place or placement game starts only after the semi-finals that decide its teams have finished.
+- Since story 3.8 (#51) it also checks that a bracket's semi-finals are on the same day, that a training game for a group place ("3rd Group A") starts only after that group's last game, and that every team plays 4 to 5 games, training games included, whatever place it finishes in (`minGamesPerTeam` and `maxGamesPerTeam` in the setup; 4 and 5 when not set).
 
 The page does not show these yet; that part of story 3.6 waits for an approved sketch.
 
@@ -30,7 +32,7 @@ A pull request that changes the engine (`scheduler.py`, `referee.py`), the solve
 
 | Job | What it does |
 | --- | --- |
-| **Bug drill** (`tools/bug_drill.py`) | Plants 54 known bugs, one at a time, in a scratch copy, and checks the tests catch each. A `MISSED` bug means the tests have a gap. A `STALE` bug means the code it changes was rewritten: update its entry |
+| **Bug drill** (`tools/bug_drill.py`) | Plants 67 known bugs, one at a time, in a scratch copy, and checks the tests catch each. A `MISSED` bug means the tests have a gap. A `STALE` bug means the code it changes was rewritten: update its entry |
 | **Real setups** | Solves June 2026, the page's sample and the 57-team awkward setup with seeds 1, 2 and 3, up to 10 minutes per solver phase. The referee checks every schedule |
 | **Random setups** | Ten random tournaments, checked by the referee. The summary names the seed; rerun one with `python tools/nightly.py random --seed <seed> --only <n>` |
 | **Quality scores** (`tools/quality_scores.py --nightly`) | The three quick setups plus the 57-team awkward setup and the page's sample, solved repeatably; no score may get worse. June 2026 is left to the real-setup job: with one worker it finds no schedule in a usable budget |
@@ -39,7 +41,7 @@ A pull request that changes the engine (`scheduler.py`, `referee.py`), the solve
 
 The night fails when a schedule breaks a hard rule, the solver leaves a game unplaced although a free slot keeps every rule, the solver crashes, a small setup gets no schedule, or a quality score gets worse. Then an issue labelled `nightly-failure` is opened, or the open one gets a comment, with a link to the run. Failing setups can be downloaded from the run page.
 
-Known bracket problems (story 3.8, #51) are excused, but only for the playoff games of a division whose bracket the referee already reports as broken. When 3.8 is fixed, remove that excuse in `tools/nightly.py` (`EXCUSED`) and the `KNOWN` lines in the tests.
+Known bracket problems (story 3.8, #51) are excused, but only for the playoff games of a division whose bracket the referee already reports as broken. "Every team plays 4 to 5 games" is excused only for a division whose group layout has no working bracket yet: three groups (9 teams), five groups, a group of two, 3 teams or fewer, that is, any layout not in `tests/fixtures/brackets.json`. Generate will stop for those layouts with a clear message (#51, part 2); then remove these excuses in `tools/nightly.py` and the `KNOWN` lines in the tests.
 
 Big setups that find no schedule in time are reported, not failed: the summary shows whether they fit in the time the organiser has.
 

@@ -6,8 +6,20 @@ division still emitted 4th-place games. These tests pin the correct bracket per
 layout so a recurrence fails loudly.
 """
 
+import importlib.util
+import pathlib
+
+import pytest
+
+import referee
+import scheduler
 from scheduler import _build_po_structure
-from helpers import make_division
+from helpers import make_config, make_division
+
+_ROOT = pathlib.Path(__file__).resolve().parents[2]
+_spec = importlib.util.spec_from_file_location('bracket_contract', _ROOT / 'tools' / 'bracket_contract.py')
+bracket_contract = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(bracket_contract)
 
 
 def build(div):
@@ -115,13 +127,100 @@ def test_two_groups_of_4_has_5th_and_7th():
     assert seventh[0]["t2"] == "4th Group B"
 
 
-def test_u18_girls_two_group_uses_crossover_semis():
-    """Name-driven branch: U18 GIRLS pair their SFs 1A-2B / 1B-2A."""
-    games = build(make_division("U18 GIRLS", [4, 4]))
+@pytest.mark.parametrize("name", ["U18 GIRLS", "U14 BOYS", "U12 MIXED", "TEST 8"])
+@pytest.mark.parametrize("sizes", [[3, 3], [4, 3], [4, 4]])
+def test_every_two_group_division_uses_crossover_semis(name, sizes):
+    """Story 3.8 (#51): the two group winners meet only in the Final, whatever
+    the division is called. Before, only U18 GIRLS had this and every other
+    division paired 1st A v 1st B in both semi-finals' places."""
+    games = build(make_division(name, sizes))
     sf1 = next(g for g in games if g["lbl"] == "SF 1")
     sf2 = next(g for g in games if g["lbl"] == "SF 2")
     assert (sf1["t1"], sf1["t2"]) == ("1st Group A", "2nd Group B")
     assert (sf2["t1"], sf2["t2"]) == ("1st Group B", "2nd Group A")
+
+
+@pytest.mark.parametrize("sizes", [[4, 3], [3, 4], [4, 4, 4, 3], [3, 4, 4, 4]])
+def test_no_placement_game_against_a_team_that_does_not_exist(sizes):
+    """[4,3] used to get '7th Place: 4th Group A v 4th Group B' with no 4th in
+    Group B; [4,4,4,3] a '15th/16th' against a 4th of Group D."""
+    games = build(make_division("TEST", sizes))
+    for g in games:
+        for side in ("t1", "t2"):
+            m = scheduler._GROUP_POS_RE.match(g.get(side) or "")
+            if m:
+                assert int(m.group(1)) <= sizes[ord(m.group(2)) - 65], (g["lbl"], g[side])
+
+
+@pytest.mark.parametrize("sizes", bracket_contract.LAYOUTS, ids=lambda s: "+".join(map(str, s)))
+def test_every_team_plays_4_to_5_games_with_the_training_games(sizes):
+    """Owner rule (4 December 2026): every team plays 4 to 5 games; training
+    games fill the gap, only where needed."""
+    div = make_division("TEST", sizes)
+    po = build(div)
+    games = scheduler._games_per_place(div, po)
+    for r in scheduler._bracket_shortfall([div], po, 4):
+        m = scheduler._GROUP_POS_RE.match(r["t1"])
+        games[(m.group(2), int(m.group(1)))] += 1
+    assert set(games) == {(chr(65 + gi), p) for gi, n in enumerate(sizes) for p in range(1, n + 1)}
+    assert all(4 <= n <= 5 for n in games.values()), games
+
+
+def test_no_training_games_where_every_team_already_has_4():
+    for sizes in ([4, 4], [5, 5], [3, 3, 3, 3], [4, 4, 3, 3], [4, 4, 4, 4]):
+        div = make_division("TEST", sizes)
+        assert scheduler._bracket_shortfall([div], build(div), 4) == [], sizes
+
+
+def test_training_games_name_the_place_that_falls_short():
+    div = make_division("TEST", [4, 3])
+    need = scheduler._bracket_shortfall([div], build(div), 4)
+    # 4th of A: 3 group games and no playoff game; 3rd of B: 2 group games
+    # and the 5th Place game.
+    assert [(r["t1"], r["t2"], r["day"]) for r in need] == [("4th Group A", "TBD", "last"),
+                                                           ("3rd Group B", "TBD", "last")]
+
+
+def test_a_division_without_playoffs_gets_no_training_games_here():
+    """Three groups have no bracket yet (Generate will stop for them, #51
+    part 2); the referee reports the short teams instead of a silent guess."""
+    div = make_division("TEST", [3, 3, 3])
+    assert build(div) == []
+    assert scheduler._bracket_shortfall([div], [], 4) == []
+
+
+def _ctx(sizes, setup=None, **extra):
+    return scheduler._build_context(make_config([make_division("U14 BOYS", sizes)], setup=setup, **extra))
+
+
+def test_the_context_adds_the_training_games_the_bracket_needs():
+    req = [(r["t1"], r["t2"]) for r in _ctx([4, 3])["required_training_games"]]
+    assert req == [("4th Group A", "TBD"), ("3rd Group B", "TBD")]
+
+
+def test_the_page_request_for_the_13_team_case_is_not_doubled():
+    page = [{"divName": "U14 BOYS", "t1": "4th Group A", "t2": "TBD", "preferredVenue": "Blanes", "day": "last"}]
+    req = _ctx([4, 3, 3, 3], requiredTrainingGames=page)["required_training_games"]
+    assert [(r["t1"], r["preferredVenue"]) for r in req] == [("4th Group A", "Blanes")]
+
+
+@pytest.mark.parametrize("value, expected", [(0, 0), ("0", 0), (None, 2), ("", 2), (3, 0), (5, 5)])
+def test_the_minimum_games_setting(value, expected):
+    """0 switches the training games for the minimum off; empty means 4.
+    With 5, groups of 4+3 need: 4th A two, 3rd B two, 3rd A one."""
+    setup = {} if value is None else {"minGamesPerTeam": value}
+    assert len(_ctx([4, 3], setup=setup)["required_training_games"]) == expected
+
+
+def test_the_engine_and_the_referee_agree_on_4_to_5_games():
+    assert scheduler.MIN_GAMES_PER_TEAM == referee.MIN_GAMES_PER_TEAM == 4
+    assert referee.MAX_GAMES_PER_TEAM == 5
+
+
+def test_the_bracket_file_the_page_is_checked_against_is_up_to_date():
+    """tests/fixtures/brackets.json is the server's bracket for every supported
+    layout; tests/unit-tests.js checks the page's getBracketGames against it."""
+    assert bracket_contract.main([]) == 0, "run: python tools/bracket_contract.py --update"
 
 
 def test_multiple_divisions_are_all_emitted():

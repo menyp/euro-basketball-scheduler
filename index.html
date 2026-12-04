@@ -854,6 +854,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     buildSnapshot: function() { return buildSnapshot(); },
     xlsxDayHeader: function() { return _XLSX_DAY_HEADER.slice(); },
     buildSolverConfig: function() { return _buildSolverConfig(); },
+    getBracketGames: function(div) { return getBracketGames(div); },
     xlsxDaySheets: function() {
       var n = 0;
       return _xlsxBuildAllDaySheets({ next: function() { return ++n; } });
@@ -4152,10 +4153,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       matchups.push({ t1: '1st Group B', t2: '2nd Group A', lbl: 'SF 2',      bracket: 'Championship' });
       matchups.push({ t1: '',            t2: '',            lbl: '3rd Place',  bracket: 'Championship' });
       matchups.push({ t1: '',            t2: '',            lbl: 'FINAL',      bracket: 'Championship' });
+      // 5th and 7th Place: left out below when a group lacks that place.
       matchups.push({ t1: '3rd Group A', t2: '3rd Group B', lbl: '5th Place', bracket: '5th Place' });
-      if (maxGrpSize >= 4) { // 7th Place only when groups have 4+ teams (7-8 team divisions)
-        matchups.push({ t1: '4th Group A', t2: '4th Group B', lbl: '7th Place', bracket: '7th Place' });
-      }
+      matchups.push({ t1: '4th Group A', t2: '4th Group B', lbl: '7th Place', bracket: '7th Place' });
     } else if (G === 4 && maxGrpSize <= 3) {
       // 12-team (4 groups of 3): tiered Championship / Silver / Bronze brackets.
       _pushTieredFourGroupOf3(matchups);
@@ -4194,10 +4194,11 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       matchups.push({ t1: '1st Group C', t2: '1st Group D', lbl: 'SF 2',      bracket: 'Championship (1st\u20134th)' });
       matchups.push({ t1: '',            t2: '',            lbl: '3rd Place',  bracket: 'Championship (1st\u20134th)' });
       matchups.push({ t1: '',            t2: '',            lbl: 'FINAL',      bracket: 'Championship (1st\u20134th)' });
+      // Bracket names as the server's _build_po_structure has them.
       var cons = [
-        { b: '5th\u20138th Place',   p: '2nd', labels: ['5th/6th', '7th/8th'] },
-        { b: '9th\u201312th Place',  p: '3rd', labels: ['9th/10th', '11th/12th'] },
-        { b: '13th\u201316th Place', p: '4th', labels: ['13th/14th', '15th/16th'] }
+        { b: 'Silver (5th\u20138th)',  p: '2nd', labels: ['5th/6th', '7th/8th'] },
+        { b: 'Bronze (9th\u201312th)', p: '3rd', labels: ['9th/10th', '11th/12th'] },
+        { b: '13th\u201316th Place',   p: '4th', labels: ['13th/14th', '15th/16th'] }
       ];
       cons.forEach(function(c) {
         matchups.push({ t1: c.p + ' Group A', t2: c.p + ' Group B', lbl: c.labels[0], bracket: c.b });
@@ -4211,7 +4212,22 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       matchups.push({ t1: '', t2: '', lbl: '3rd Place', bracket: 'Championship' });
       matchups.push({ t1: '', t2: '', lbl: 'FINAL',     bracket: 'Championship' });
     }
-    return matchups;
+    // Leave out placement games against a team that does not exist, as the
+    // server does (story 3.8, #51): e.g. 7th Place "4th Group A v 4th Group B"
+    // when Group B has 3 teams. Semi-finals stay. tests/fixtures/brackets.json
+    // holds the server's bracket for every supported layout; unit-tests.js
+    // checks this function against it.
+    return matchups.filter(function(m) {
+      return /^SF \d+$/.test(m.lbl) || (_groupPlaceExists(groups, m.t1) && _groupPlaceExists(groups, m.t2));
+    });
+  }
+
+  // False when a side such as "4th Group B" names a place its group does not have.
+  function _groupPlaceExists(groups, side) {
+    var m = /^(\d+)(?:st|nd|rd|th) Group ([A-Z])$/.exec(side || '');
+    if (!m) return true;
+    var g = groups[m[2].charCodeAt(0) - 65];
+    return !!g && parseInt(m[1], 10) <= g.length;
   }
 
   // Per-group standings: { [divName]: { [groupLabel]: { teams:{}, order:[] } } }

@@ -478,7 +478,7 @@
   {
    "day": 1,
    "time": "17:30",
-   "court": "Court 4",
+   "court": "Court 3",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -489,7 +489,7 @@
   {
    "day": 1,
    "time": "17:30",
-   "court": "Court 5",
+   "court": "Court 4",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -499,8 +499,8 @@
   },
   {
    "day": 1,
-   "time": "17:30",
-   "court": "Court 2",
+   "time": "19:00",
+   "court": "Court 1",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -510,8 +510,8 @@
   },
   {
    "day": 1,
-   "time": "19:00",
-   "court": "Court 1",
+   "time": "17:30",
+   "court": "Court 5",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -533,7 +533,7 @@
   {
    "day": 1,
    "time": "17:30",
-   "court": "Court 3",
+   "court": "Court 2",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -544,12 +544,12 @@
   {
    "day": 2,
    "time": "09:00",
-   "court": "Court 2",
+   "court": "Court 4",
    "loc": "Blanes",
    "divName": "U12 MIXED",
    "group": "U12 MIXED — Playoffs",
    "t1": "1st Group A",
-   "t2": "1st Group B",
+   "t2": "2nd Group B",
    "lbl": "SF 1"
   },
   {
@@ -560,13 +560,13 @@
    "divName": "U12 MIXED",
    "group": "U12 MIXED — Playoffs",
    "t1": "1st Group B",
-   "t2": "1st Group A",
+   "t2": "2nd Group A",
    "lbl": "SF 2"
   },
   {
    "day": 2,
    "time": "16:00",
-   "court": "Court 2",
+   "court": "Court 1",
    "loc": "Blanes",
    "divName": "U12 MIXED",
    "group": "U12 MIXED — Playoffs",
@@ -598,19 +598,8 @@
   },
   {
    "day": 2,
-   "time": "10:30",
-   "court": "Court 1",
-   "loc": "Blanes",
-   "divName": "U12 MIXED",
-   "group": "U12 MIXED — Playoffs",
-   "t1": "4th Group A",
-   "t2": "4th Group B",
-   "lbl": "7th Place"
-  },
-  {
-   "day": 2,
    "time": "16:00",
-   "court": "Court 1",
+   "court": "Court 2",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -631,8 +620,8 @@
   },
   {
    "day": 2,
-   "time": "10:30",
-   "court": "Court 3",
+   "time": "09:00",
+   "court": "Court 2",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -643,7 +632,7 @@
   {
    "day": 2,
    "time": "09:00",
-   "court": "Court 4",
+   "court": "Court 1",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -653,8 +642,8 @@
   },
   {
    "day": 2,
-   "time": "09:00",
-   "court": "Court 3",
+   "time": "10:30",
+   "court": "Court 1",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -665,7 +654,7 @@
   {
    "day": 2,
    "time": "09:00",
-   "court": "Court 1",
+   "court": "Court 3",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -986,7 +975,7 @@
   {
    "day": 1,
    "time": "17:30",
-   "court": "Court 4",
+   "court": "Court 3",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -997,7 +986,7 @@
   {
    "day": 1,
    "time": "17:30",
-   "court": "Court 5",
+   "court": "Court 4",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -1007,8 +996,8 @@
   },
   {
    "day": 1,
-   "time": "17:30",
-   "court": "Court 2",
+   "time": "19:00",
+   "court": "Court 1",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -1018,8 +1007,8 @@
   },
   {
    "day": 1,
-   "time": "19:00",
-   "court": "Court 1",
+   "time": "17:30",
+   "court": "Court 5",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -1041,7 +1030,7 @@
   {
    "day": 1,
    "time": "17:30",
-   "court": "Court 3",
+   "court": "Court 2",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -1052,12 +1041,12 @@
   {
    "day": 2,
    "time": "09:00",
-   "court": "Court 2",
+   "court": "Court 4",
    "loc": "Blanes",
    "divName": "U12 MIXED",
    "group": "U12 MIXED — Playoffs",
    "t1": "1st Group A",
-   "t2": "1st Group B",
+   "t2": "2nd Group B",
    "lbl": "SF 1"
   },
   {
@@ -1068,13 +1057,13 @@
    "divName": "U12 MIXED",
    "group": "U12 MIXED — Playoffs",
    "t1": "1st Group B",
-   "t2": "1st Group A",
+   "t2": "2nd Group A",
    "lbl": "SF 2"
   },
   {
    "day": 2,
    "time": "16:00",
-   "court": "Court 2",
+   "court": "Court 1",
    "loc": "Blanes",
    "divName": "U12 MIXED",
    "group": "U12 MIXED — Playoffs",
@@ -1106,19 +1095,8 @@
   },
   {
    "day": 2,
-   "time": "10:30",
-   "court": "Court 1",
-   "loc": "Blanes",
-   "divName": "U12 MIXED",
-   "group": "U12 MIXED — Playoffs",
-   "t1": "4th Group A",
-   "t2": "4th Group B",
-   "lbl": "7th Place"
-  },
-  {
-   "day": 2,
    "time": "16:00",
-   "court": "Court 1",
+   "court": "Court 2",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -1139,8 +1117,8 @@
   },
   {
    "day": 2,
-   "time": "10:30",
-   "court": "Court 3",
+   "time": "09:00",
+   "court": "Court 2",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -1151,7 +1129,7 @@
   {
    "day": 2,
    "time": "09:00",
-   "court": "Court 4",
+   "court": "Court 1",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -1161,8 +1139,8 @@
   },
   {
    "day": 2,
-   "time": "09:00",
-   "court": "Court 3",
+   "time": "10:30",
+   "court": "Court 1",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",
@@ -1173,7 +1151,7 @@
   {
    "day": 2,
    "time": "09:00",
-   "court": "Court 1",
+   "court": "Court 3",
    "loc": "Blanes",
    "divName": "U16 BOYS",
    "group": "U16 BOYS — Playoffs",

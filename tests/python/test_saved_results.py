@@ -18,11 +18,14 @@ _spec = importlib.util.spec_from_file_location('save_solver_result', ROOT / 'too
 ssr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ssr)
 
-# Rule breaks the referee finds in each saved result. All are known bracket
-# problems (story 3.8, #51): places that do not exist, one group place in both
-# semi-finals, and a 9-team division without playoffs.
+# Rule breaks the referee finds in each saved result. All come from the two
+# group layouts that have no working bracket yet (story 3.8, #51; Generate
+# will stop for them in part 2): U14 GIRLS, 9 teams in 3 groups, has no
+# playoffs, so its teams play 2 or 3 games; U16 BOYS, 11 teams as 3+3+3+2,
+# has a semi-final for a 3rd of Group D that does not exist, and Group D's two
+# teams fall short of 4 games. The 7-team U12 MIXED (4+3) is clean since #51.
 KNOWN_BREAKS = {
-    'awkward-a': {'bracket_shape': 5, 'team_double_booked': 1, 'max_per_day': 1},
+    'awkward-a': {'bracket_shape': 2, 'games_per_team': 11},
 }
 
 
@@ -40,6 +43,15 @@ def test_saved_result_has_only_the_known_breaks(name):
     report = referee.check(ssr.load(name), ssr.load_result(name)['sched'], [])
     found = {rule: n for rule, n in report['counts'].items() if n}
     assert found == KNOWN_BREAKS[name], referee.summary(report)
+
+
+def test_the_places_left_short_get_a_training_game():
+    """#51: in U12 MIXED (groups of 3 and 4) the 3rd of Group A and the 4th of
+    Group B would play 3 games; the engine adds a training game for each, so
+    every team of the division plays 4 or 5 (the referee checks it above)."""
+    tg = ssr.load_result('awkward-a')['sched']['trainingGames']
+    places = sorted(t['t1'] for t in tg if t['divName'] == 'U12 MIXED' and ' Group ' in t['t1'])
+    assert places == ['3rd Group A', '4th Group B']
 
 
 def test_every_saved_result_has_a_validate_request():

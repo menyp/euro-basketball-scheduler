@@ -1,0 +1,933 @@
+{
+ "_about": "Made by tools/bracket_contract.py from scheduler.py; do not edit by hand. The page test (tests/unit-tests.js) checks getBracketGames against \"bracket\".",
+ "layouts": [
+  {
+   "groups": [
+    4
+   ],
+   "bracket": [
+    {
+     "lbl": "FINAL",
+     "bracket": "Championship",
+     "t1": "1st Group A",
+     "t2": "2nd Group A"
+    }
+   ],
+   "training": [
+    "3rd Group A",
+    "4th Group A"
+   ],
+   "games_per_team": "4 to 4"
+  },
+  {
+   "groups": [
+    5
+   ],
+   "bracket": [
+    {
+     "lbl": "FINAL",
+     "bracket": "Championship",
+     "t1": "1st Group A",
+     "t2": "2nd Group A"
+    }
+   ],
+   "training": [],
+   "games_per_team": "4 to 5"
+  },
+  {
+   "groups": [
+    3,
+    3
+   ],
+   "bracket": [
+    {
+     "lbl": "SF 1",
+     "bracket": "Championship",
+     "t1": "1st Group A",
+     "t2": "2nd Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Championship",
+     "t1": "1st Group B",
+     "t2": "2nd Group A"
+    },
+    {
+     "lbl": "3rd Place",
+     "bracket": "Championship",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "FINAL",
+     "bracket": "Championship",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "5th Place",
+     "bracket": "5th Place",
+     "t1": "3rd Group A",
+     "t2": "3rd Group B"
+    }
+   ],
+   "training": [
+    "3rd Group A",
+    "3rd Group B"
+   ],
+   "games_per_team": "4 to 4"
+  },
+  {
+   "groups": [
+    4,
+    3
+   ],
+   "bracket": [
+    {
+     "lbl": "SF 1",
+     "bracket": "Championship",
+     "t1": "1st Group A",
+     "t2": "2nd Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Championship",
+     "t1": "1st Group B",
+     "t2": "2nd Group A"
+    },
+    {
+     "lbl": "3rd Place",
+     "bracket": "Championship",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "FINAL",
+     "bracket": "Championship",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "5th Place",
+     "bracket": "5th Place",
+     "t1": "3rd Group A",
+     "t2": "3rd Group B"
+    }
+   ],
+   "training": [
+    "4th Group A",
+    "3rd Group B"
+   ],
+   "games_per_team": "4 to 5"
+  },
+  {
+   "groups": [
+    3,
+    4
+   ],
+   "bracket": [
+    {
+     "lbl": "SF 1",
+     "bracket": "Championship",
+     "t1": "1st Group A",
+     "t2": "2nd Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Championship",
+     "t1": "1st Group B",
+     "t2": "2nd Group A"
+    },
+    {
+     "lbl": "3rd Place",
+     "bracket": "Championship",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "FINAL",
+     "bracket": "Championship",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "5th Place",
+     "bracket": "5th Place",
+     "t1": "3rd Group A",
+     "t2": "3rd Group B"
+    }
+   ],
+   "training": [
+    "3rd Group A",
+    "4th Group B"
+   ],
+   "games_per_team": "4 to 5"
+  },
+  {
+   "groups": [
+    4,
+    4
+   ],
+   "bracket": [
+    {
+     "lbl": "SF 1",
+     "bracket": "Championship",
+     "t1": "1st Group A",
+     "t2": "2nd Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Championship",
+     "t1": "1st Group B",
+     "t2": "2nd Group A"
+    },
+    {
+     "lbl": "3rd Place",
+     "bracket": "Championship",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "FINAL",
+     "bracket": "Championship",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "5th Place",
+     "bracket": "5th Place",
+     "t1": "3rd Group A",
+     "t2": "3rd Group B"
+    },
+    {
+     "lbl": "7th Place",
+     "bracket": "7th Place",
+     "t1": "4th Group A",
+     "t2": "4th Group B"
+    }
+   ],
+   "training": [],
+   "games_per_team": "4 to 5"
+  },
+  {
+   "groups": [
+    5,
+    4
+   ],
+   "bracket": [
+    {
+     "lbl": "FINAL",
+     "bracket": "Championship",
+     "t1": "1st Group A",
+     "t2": "1st Group B"
+    },
+    {
+     "lbl": "Semi Final",
+     "bracket": "Championship",
+     "t1": "2nd Group A",
+     "t2": "2nd Group B"
+    }
+   ],
+   "training": [
+    "3rd Group B",
+    "4th Group B"
+   ],
+   "games_per_team": "4 to 5"
+  },
+  {
+   "groups": [
+    4,
+    5
+   ],
+   "bracket": [
+    {
+     "lbl": "FINAL",
+     "bracket": "Championship",
+     "t1": "1st Group A",
+     "t2": "1st Group B"
+    },
+    {
+     "lbl": "Semi Final",
+     "bracket": "Championship",
+     "t1": "2nd Group A",
+     "t2": "2nd Group B"
+    }
+   ],
+   "training": [
+    "3rd Group A",
+    "4th Group A"
+   ],
+   "games_per_team": "4 to 5"
+  },
+  {
+   "groups": [
+    5,
+    5
+   ],
+   "bracket": [
+    {
+     "lbl": "FINAL",
+     "bracket": "Championship",
+     "t1": "1st Group A",
+     "t2": "1st Group B"
+    },
+    {
+     "lbl": "Semi Final",
+     "bracket": "Championship",
+     "t1": "2nd Group A",
+     "t2": "2nd Group B"
+    }
+   ],
+   "training": [],
+   "games_per_team": "4 to 5"
+  },
+  {
+   "groups": [
+    3,
+    3,
+    3,
+    3
+   ],
+   "bracket": [
+    {
+     "lbl": "SF 1",
+     "bracket": "Championship (1st–4th)",
+     "t1": "1st Group A",
+     "t2": "1st Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Championship (1st–4th)",
+     "t1": "1st Group C",
+     "t2": "1st Group D"
+    },
+    {
+     "lbl": "3rd Place",
+     "bracket": "Championship (1st–4th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "FINAL",
+     "bracket": "Championship (1st–4th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "SF 1",
+     "bracket": "Silver (5th–8th)",
+     "t1": "2nd Group A",
+     "t2": "2nd Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Silver (5th–8th)",
+     "t1": "2nd Group C",
+     "t2": "2nd Group D"
+    },
+    {
+     "lbl": "5th/6th",
+     "bracket": "Silver (5th–8th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "7th/8th",
+     "bracket": "Silver (5th–8th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "SF 1",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "3rd Group A",
+     "t2": "3rd Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "3rd Group C",
+     "t2": "3rd Group D"
+    },
+    {
+     "lbl": "9th/10th",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "11th/12th",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "",
+     "t2": ""
+    }
+   ],
+   "training": [],
+   "games_per_team": "4 to 4"
+  },
+  {
+   "groups": [
+    4,
+    3,
+    3,
+    3
+   ],
+   "bracket": [
+    {
+     "lbl": "SF 1",
+     "bracket": "Championship (1st–4th)",
+     "t1": "1st Group A",
+     "t2": "1st Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Championship (1st–4th)",
+     "t1": "1st Group C",
+     "t2": "1st Group D"
+    },
+    {
+     "lbl": "3rd Place",
+     "bracket": "Championship (1st–4th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "FINAL",
+     "bracket": "Championship (1st–4th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "SF 1",
+     "bracket": "Silver (5th–8th)",
+     "t1": "2nd Group A",
+     "t2": "2nd Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Silver (5th–8th)",
+     "t1": "2nd Group C",
+     "t2": "2nd Group D"
+    },
+    {
+     "lbl": "5th/6th",
+     "bracket": "Silver (5th–8th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "7th/8th",
+     "bracket": "Silver (5th–8th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "SF 1",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "3rd Group A",
+     "t2": "3rd Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "3rd Group C",
+     "t2": "3rd Group D"
+    },
+    {
+     "lbl": "9th/10th",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "11th/12th",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "",
+     "t2": ""
+    }
+   ],
+   "training": [
+    "4th Group A"
+   ],
+   "games_per_team": "4 to 5"
+  },
+  {
+   "groups": [
+    3,
+    3,
+    3,
+    4
+   ],
+   "bracket": [
+    {
+     "lbl": "SF 1",
+     "bracket": "Championship (1st–4th)",
+     "t1": "1st Group A",
+     "t2": "1st Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Championship (1st–4th)",
+     "t1": "1st Group C",
+     "t2": "1st Group D"
+    },
+    {
+     "lbl": "3rd Place",
+     "bracket": "Championship (1st–4th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "FINAL",
+     "bracket": "Championship (1st–4th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "SF 1",
+     "bracket": "Silver (5th–8th)",
+     "t1": "2nd Group A",
+     "t2": "2nd Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Silver (5th–8th)",
+     "t1": "2nd Group C",
+     "t2": "2nd Group D"
+    },
+    {
+     "lbl": "5th/6th",
+     "bracket": "Silver (5th–8th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "7th/8th",
+     "bracket": "Silver (5th–8th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "SF 1",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "3rd Group A",
+     "t2": "3rd Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "3rd Group C",
+     "t2": "3rd Group D"
+    },
+    {
+     "lbl": "9th/10th",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "11th/12th",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "",
+     "t2": ""
+    }
+   ],
+   "training": [
+    "4th Group D"
+   ],
+   "games_per_team": "4 to 5"
+  },
+  {
+   "groups": [
+    4,
+    4,
+    3,
+    3
+   ],
+   "bracket": [
+    {
+     "lbl": "SF 1",
+     "bracket": "Championship (1st–4th)",
+     "t1": "1st Group A",
+     "t2": "1st Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Championship (1st–4th)",
+     "t1": "1st Group C",
+     "t2": "1st Group D"
+    },
+    {
+     "lbl": "3rd Place",
+     "bracket": "Championship (1st–4th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "FINAL",
+     "bracket": "Championship (1st–4th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "SF 1",
+     "bracket": "Silver (5th–8th)",
+     "t1": "2nd Group A",
+     "t2": "2nd Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Silver (5th–8th)",
+     "t1": "2nd Group C",
+     "t2": "2nd Group D"
+    },
+    {
+     "lbl": "5th/6th",
+     "bracket": "Silver (5th–8th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "7th/8th",
+     "bracket": "Silver (5th–8th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "SF 1",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "3rd Group A",
+     "t2": "3rd Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "3rd Group C",
+     "t2": "3rd Group D"
+    },
+    {
+     "lbl": "9th/10th",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "11th/12th",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "13th Place",
+     "bracket": "13th Place",
+     "t1": "4th Group A",
+     "t2": "4th Group B"
+    }
+   ],
+   "training": [],
+   "games_per_team": "4 to 5"
+  },
+  {
+   "groups": [
+    3,
+    3,
+    4,
+    4
+   ],
+   "bracket": [
+    {
+     "lbl": "SF 1",
+     "bracket": "Championship (1st–4th)",
+     "t1": "1st Group A",
+     "t2": "1st Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Championship (1st–4th)",
+     "t1": "1st Group C",
+     "t2": "1st Group D"
+    },
+    {
+     "lbl": "3rd Place",
+     "bracket": "Championship (1st–4th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "FINAL",
+     "bracket": "Championship (1st–4th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "SF 1",
+     "bracket": "Silver (5th–8th)",
+     "t1": "2nd Group A",
+     "t2": "2nd Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Silver (5th–8th)",
+     "t1": "2nd Group C",
+     "t2": "2nd Group D"
+    },
+    {
+     "lbl": "5th/6th",
+     "bracket": "Silver (5th–8th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "7th/8th",
+     "bracket": "Silver (5th–8th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "SF 1",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "3rd Group A",
+     "t2": "3rd Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "3rd Group C",
+     "t2": "3rd Group D"
+    },
+    {
+     "lbl": "9th/10th",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "11th/12th",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "13th Place",
+     "bracket": "13th Place",
+     "t1": "4th Group C",
+     "t2": "4th Group D"
+    }
+   ],
+   "training": [],
+   "games_per_team": "4 to 5"
+  },
+  {
+   "groups": [
+    4,
+    4,
+    4,
+    3
+   ],
+   "bracket": [
+    {
+     "lbl": "SF 1",
+     "bracket": "Championship (1st–4th)",
+     "t1": "1st Group A",
+     "t2": "1st Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Championship (1st–4th)",
+     "t1": "1st Group C",
+     "t2": "1st Group D"
+    },
+    {
+     "lbl": "3rd Place",
+     "bracket": "Championship (1st–4th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "FINAL",
+     "bracket": "Championship (1st–4th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "5th/6th",
+     "bracket": "Silver (5th–8th)",
+     "t1": "2nd Group A",
+     "t2": "2nd Group B"
+    },
+    {
+     "lbl": "7th/8th",
+     "bracket": "Silver (5th–8th)",
+     "t1": "2nd Group C",
+     "t2": "2nd Group D"
+    },
+    {
+     "lbl": "9th/10th",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "3rd Group A",
+     "t2": "3rd Group B"
+    },
+    {
+     "lbl": "11th/12th",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "3rd Group C",
+     "t2": "3rd Group D"
+    },
+    {
+     "lbl": "13th/14th",
+     "bracket": "13th–16th Place",
+     "t1": "4th Group A",
+     "t2": "4th Group B"
+    }
+   ],
+   "training": [
+    "4th Group C",
+    "2nd Group D",
+    "3rd Group D"
+   ],
+   "games_per_team": "4 to 5"
+  },
+  {
+   "groups": [
+    3,
+    4,
+    4,
+    4
+   ],
+   "bracket": [
+    {
+     "lbl": "SF 1",
+     "bracket": "Championship (1st–4th)",
+     "t1": "1st Group A",
+     "t2": "1st Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Championship (1st–4th)",
+     "t1": "1st Group C",
+     "t2": "1st Group D"
+    },
+    {
+     "lbl": "3rd Place",
+     "bracket": "Championship (1st–4th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "FINAL",
+     "bracket": "Championship (1st–4th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "5th/6th",
+     "bracket": "Silver (5th–8th)",
+     "t1": "2nd Group A",
+     "t2": "2nd Group B"
+    },
+    {
+     "lbl": "7th/8th",
+     "bracket": "Silver (5th–8th)",
+     "t1": "2nd Group C",
+     "t2": "2nd Group D"
+    },
+    {
+     "lbl": "9th/10th",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "3rd Group A",
+     "t2": "3rd Group B"
+    },
+    {
+     "lbl": "11th/12th",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "3rd Group C",
+     "t2": "3rd Group D"
+    },
+    {
+     "lbl": "15th/16th",
+     "bracket": "13th–16th Place",
+     "t1": "4th Group C",
+     "t2": "4th Group D"
+    }
+   ],
+   "training": [
+    "2nd Group A",
+    "3rd Group A",
+    "4th Group B"
+   ],
+   "games_per_team": "4 to 5"
+  },
+  {
+   "groups": [
+    4,
+    4,
+    4,
+    4
+   ],
+   "bracket": [
+    {
+     "lbl": "SF 1",
+     "bracket": "Championship (1st–4th)",
+     "t1": "1st Group A",
+     "t2": "1st Group B"
+    },
+    {
+     "lbl": "SF 2",
+     "bracket": "Championship (1st–4th)",
+     "t1": "1st Group C",
+     "t2": "1st Group D"
+    },
+    {
+     "lbl": "3rd Place",
+     "bracket": "Championship (1st–4th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "FINAL",
+     "bracket": "Championship (1st–4th)",
+     "t1": "",
+     "t2": ""
+    },
+    {
+     "lbl": "5th/6th",
+     "bracket": "Silver (5th–8th)",
+     "t1": "2nd Group A",
+     "t2": "2nd Group B"
+    },
+    {
+     "lbl": "7th/8th",
+     "bracket": "Silver (5th–8th)",
+     "t1": "2nd Group C",
+     "t2": "2nd Group D"
+    },
+    {
+     "lbl": "9th/10th",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "3rd Group A",
+     "t2": "3rd Group B"
+    },
+    {
+     "lbl": "11th/12th",
+     "bracket": "Bronze (9th–12th)",
+     "t1": "3rd Group C",
+     "t2": "3rd Group D"
+    },
+    {
+     "lbl": "13th/14th",
+     "bracket": "13th–16th Place",
+     "t1": "4th Group A",
+     "t2": "4th Group B"
+    },
+    {
+     "lbl": "15th/16th",
+     "bracket": "13th–16th Place",
+     "t1": "4th Group C",
+     "t2": "4th Group D"
+    }
+   ],
+   "training": [],
+   "games_per_team": "4 to 5"
+  }
+ ]
+}

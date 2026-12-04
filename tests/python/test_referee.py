@@ -21,12 +21,15 @@ COURTS = [{'court': 'Blanes Court 1', 'loc': 'Blanes'}, {'court': 'Blanes Court 
 
 
 def config(**setup):
+    # The hand-made schedule is tiny (2 or 3 games a team), so the 4-game minimum
+    # is switched off here; the games_per_team tests switch it back on.
     return {
         'divisions': [{'name': DIV, 'teams': [A1, A2, A3], 'manualGroups': [[A1, A2, A3]]}],
         'sites': [{'name': 'Blanes', 'numCourts': 2}, {'name': 'Pineda', 'numCourts': 1}],
         'setupFields': dict({'nDays': 2, 'maxGPD': 2, 'lS': '13:30', 'lE': '14:30', 'mainVenue': 'Blanes',
                              'ruleRest': True, 'ruleVenueRest': True, 'venueRestMandatory': True,
-                             'dayHours': [{'start': '09:00', 'end': '19:00'}, {'start': '09:00', 'end': '17:30'}]},
+                             'dayHours': [{'start': '09:00', 'end': '19:00'}, {'start': '09:00', 'end': '17:30'}],
+                             'minGamesPerTeam': 0},
                             **setup),
     }
 
@@ -269,7 +272,8 @@ def bracket_config():
         'divisions': [{'name': DIV, 'teams': FOUR, 'manualGroups': [FOUR[:2], FOUR[2:]]}],
         'sites': [{'name': 'Blanes', 'numCourts': 2}, {'name': 'Pineda', 'numCourts': 1}],
         'setupFields': {'nDays': 2, 'maxGPD': 2, 'lS': '13:30', 'lE': '14:30', 'mainVenue': 'Blanes',
-                        'dayHours': [{'start': '09:00', 'end': '19:00'}, {'start': '09:00', 'end': '19:00'}]},
+                        'dayHours': [{'start': '09:00', 'end': '19:00'}, {'start': '09:00', 'end': '19:00'}],
+                        'minGamesPerTeam': 0},
     }
 
 
@@ -335,6 +339,64 @@ def test_scores_entered_named_teams_are_checked_directly():
     report = referee.check(bracket_config(), bracket_schedule(day2))
     assert rules(report) == {'rest_same_venue'}
     assert 'whoever reaches both' not in report['breaks'][0]['message']
+
+
+# ── story 3.8: semi-finals on one day, 4 to 5 games per team ───────────────────
+
+def test_semi_finals_on_different_days_are_caught():
+    s = bracket_schedule(SF[1:] + [game('', '', '12:00', lbl='FINAL'),
+                                   game('', '', '12:00', court='Blanes Court 2', lbl='3rd Place')])
+    s['gameDays'][0]['divs'][0]['groups'][DIV + ' Group A']['games'].append(dict(SF[0], time='16:00'))
+    assert 'semis_same_day' in rules(referee.check(bracket_config(), s))
+
+
+def test_semi_finals_on_the_same_day_pass():
+    day2 = SF + [game('', '', '12:00', lbl='FINAL'), game('', '', '12:00', court='Blanes Court 2', lbl='3rd Place')]
+    assert 'semis_same_day' not in rules(referee.check(bracket_config(), bracket_schedule(day2)))
+
+
+def test_a_team_with_too_few_games_is_caught_by_its_place():
+    # 3 teams, one group: 2 group games each, the Final for 1st and 2nd. With a
+    # minimum of 3, whoever finishes 3rd is one game short.
+    report = referee.check(config(minGamesPerTeam=3), schedule())
+    assert rules(report) == {'games_per_team'}
+    msg = report['breaks'][0]['message']
+    assert 'finishing 3rd' in msg and 'would play 2 games' in msg and 'fewer than 3' in msg
+    assert sorted(report['breaks'][0]['teams']) == [A1, A2, A3]
+
+
+def test_a_training_game_for_the_short_place_fills_the_gap():
+    training = [{'day': 1, 'divName': DIV, 't1': '3rd Group A', 't2': 'TBD', 'time': '12:00',
+                 'court': 'Blanes Court 2', 'loc': 'Blanes'}]
+    report = referee.check(config(minGamesPerTeam=3), schedule(training=training))
+    assert report['ok'], referee.summary(report)
+
+
+def test_a_team_with_too_many_games_is_caught():
+    report = referee.check(config(maxGamesPerTeam=2), schedule())
+    assert rules(report) == {'games_per_team'}
+    assert {b['message'].split(': ')[1].split(' would')[0] for b in report['breaks']} == {'3 teams (%s)' % ', '.join([A1, A2, A3])}
+    assert all('more than 2' in b['message'] for b in report['breaks'])
+
+
+def test_the_default_is_4_to_5_games():
+    setup = referee.Setup({'setupFields': {}})
+    assert (setup.min_games, setup.max_games) == (4, 5)
+
+
+def test_a_training_game_for_a_place_before_its_group_has_finished_is_caught():
+    training = [{'day': 0, 'divName': DIV, 't1': '3rd Group A', 't2': 'TBD', 'time': '10:30',
+                 'court': 'Blanes Court 2', 'loc': 'Blanes'}]
+    assert 'groups_before_playoffs' in rules(referee.check(config(), schedule(training=training)))
+
+
+def test_an_unplaced_final_is_still_found_a_free_slot_when_teams_are_short():
+    # The free-slot test compares breaks before and after; the games_per_team
+    # count changes when the Final is added, which must not count as a new break.
+    report = referee.check(config(minGamesPerTeam=4), schedule(day2=[]),
+                           unscheduled=[{'divName': DIV, 'lbl': 'FINAL', 't1': '1st Group A', 't2': '2nd Group A'}])
+    not_placed = [b for b in report['breaks'] if b['rule'] == 'not_placed']
+    assert not_placed and not_placed[0]['freeSlot'] is not None
 
 
 def test_summary_lists_every_rule():

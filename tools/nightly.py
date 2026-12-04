@@ -11,7 +11,9 @@ Every schedule the solver returns is checked by the referee. The night fails whe
     - a setup in MUST_SOLVE gets no schedule in its time.
 Known bracket problems (story 3.8, #51) are excused only for the playoff games
 of a division whose bracket the referee already reports as broken; everything
-else in that division must still be clean. Games the solver honestly lists as
+else in that division must still be clean. "Every team plays 4 to 5 games" is
+excused only for a division whose group layout has no working bracket yet
+(not in tests/fixtures/brackets.json). Games the solver honestly lists as
 unplaced (no free slot keeps every rule) are reported, not failed; an unplaced
 game that would fit in a free slot fails the night. For the big real setups,
 "no schedule in time" is reported too: it shows whether they fit in the time
@@ -89,12 +91,31 @@ def judge(config, result):
     if broken:
         report = referee.check(config, _without_playoffs(sched, set(broken)),
                                [u for u in unplaced if u.get('divName') not in broken])
-    unexpected = [b for b in report['breaks']
-                  if b['rule'] not in EXCUSED or (b['rule'] == 'not_placed' and b.get('freeSlot'))]
+    known = set(broken) | unsupported_divisions(config)
+    unexpected = [b for b in report['breaks'] if not _excused(b, known)]
     return {'schedule': True, 'status': result.get('status'), 'error': '',
             'unexpected': ['[%s] %s' % (b['rule'], b['message']) for b in unexpected],
-            'known': len(broken), 'unplaced': len(unplaced),
+            'known': len(known), 'unplaced': len(unplaced),
             'placed': full['stats']['games']}
+
+
+def _excused(brk, known_divs):
+    if brk['rule'] == 'games_per_team':
+        return brk.get('div') in known_divs
+    if brk['rule'] == 'not_placed':
+        return not brk.get('freeSlot')
+    return brk['rule'] in EXCUSED
+
+
+def unsupported_divisions(config):
+    """Divisions whose group layout has no working bracket yet (3 groups, 5
+    groups, a group of 2...). Their teams cannot all reach 4 games, so the
+    games-per-team rule is excused for them; Generate will stop for them
+    (#51, part 2). The supported layouts are the ones in brackets.json."""
+    with open(FIXTURES / 'brackets.json', encoding='utf-8') as f:
+        supported = [lay['groups'] for lay in json.load(f)['layouts']]
+    return {d['name'] for d in config.get('divisions') or []
+            if [len(g) for g in d.get('manualGroups') or []] not in supported}
 
 
 # ── Random setups ────────────────────────────────────────────────────────────
