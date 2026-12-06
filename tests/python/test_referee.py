@@ -379,6 +379,16 @@ def test_a_team_with_too_many_games_is_caught():
     assert all('more than 2' in b['message'] for b in report['breaks'])
 
 
+def test_a_games_per_team_break_names_the_place_for_the_page():
+    # Story 3.8c (#108): the page's note on the Schedule tab reads these fields.
+    under = referee.check(config(minGamesPerTeam=3), schedule())['breaks'][0]
+    assert {k: under[k] for k in ('div', 'group', 'place', 'kind', 'games', 'limit')} == \
+        {'div': DIV, 'group': 'A', 'place': 3, 'kind': 'under', 'games': 2, 'limit': 3}
+    over = referee.check(config(maxGamesPerTeam=2), schedule())['breaks']
+    assert sorted((b['place'], b['kind'], b['games'], b['limit']) for b in over) == \
+        [(1, 'over', 3, 2), (2, 'over', 3, 2)]
+
+
 def test_the_default_is_4_to_5_games():
     setup = referee.Setup({'setupFields': {}})
     assert (setup.min_games, setup.max_games) == (4, 5)

@@ -33,8 +33,8 @@ SLOT_MINUTES = 90           # every game occupies one 90-minute slot
 REST_SAME_VENUE = 180       # minutes, start to start
 REST_VENUE_CHANGE = 270     # minutes, start to start
 MAX_UNPLACED_TRIED = 40     # unplaced games tried in the free slots; beyond that, listed only
-MIN_GAMES_PER_TEAM = 4      # owner rule, December 2026: every team plays 4 to 5 games
-MAX_GAMES_PER_TEAM = 5
+MIN_GAMES_PER_TEAM = 4      # owner rule, December 2026: every team plays 4 to 5 games; Setup's
+MAX_GAMES_PER_TEAM = 5      # "At least" and "At most" since story 3.8c (#108)
 
 RULES = [
     ('all_group_games', 'Every group game is placed exactly once'),
@@ -57,7 +57,8 @@ RULES = [
     ('groups_before_playoffs', 'All group games before the playoffs (per division)'),
     ('playoff_order', 'Final and placement games after the semi-finals that decide them'),
     ('semis_same_day', "A bracket's semi-finals are on the same day"),
-    ('games_per_team', 'Every team plays 4 to 5 games, training games included (minGamesPerTeam, maxGamesPerTeam)'),
+    ('games_per_team', 'Every team plays the games per team set in Setup, training games included '
+                       '(At least / At most, 4 to 5 unless changed: minGamesPerTeam, maxGamesPerTeam)'),
     ('finals_venue', 'Final, 3rd place and semi-finals at the main venue (Mandatory)'),
 ]
 RULE_TITLES = dict(RULES)
@@ -876,6 +877,10 @@ def _check_games_per_team(setup, games, tokens, breaks):
         # string, so the report stays the same after a trip through JSON.
         breaks[-1].update({'div': div, 'key': 'games_per_team|%s|%s|%d|%s|%s'
                                               % (div, letter, place, kind, ','.join(teams))})
+        # The same facts as fields, for the page's note on the Schedule tab
+        # (story 3.8c, #108): which place, too few or too many, how many games.
+        breaks[-1].update({'group': letter, 'place': place, 'kind': kind, 'games': n,
+                           'limit': setup.min_games if kind == 'under' else setup.max_games})
 
 
 def _check_playoff_order(games, tokens, breaks):

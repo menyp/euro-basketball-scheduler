@@ -399,6 +399,19 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       <div id="dayHoursContainer"></div>
       <label style="margin-top:18px">Max games per team per day</label>
       <input type="number" id="maxGPD" value="2" min="1" max="10">
+      <!-- Games per team (story 3.8c, #108): the whole tournament, training games included -->
+      <label style="margin-top:18px">Games per team (whole tournament)</label>
+      <div id="gamesPerTeamRow" style="display:flex;gap:22px;align-items:center;flex-wrap:wrap">
+        <span style="display:flex;align-items:center;gap:8px;font-size:13px;color:#e2e8f0">At least
+          <input type="number" id="minGamesPerTeam" value="4" min="0" max="10" step="1" style="width:80px"></span>
+        <span style="display:flex;align-items:center;gap:8px;font-size:13px;color:#e2e8f0">At most
+          <input type="number" id="maxGamesPerTeam" value="5" min="1" max="10" step="1" style="width:80px"></span>
+      </div>
+      <p class="help" style="margin-top:6px">
+        A team below “at least” gets training games to reach it.
+        Training games never take a team above “at most”.
+        0 in “at least” = no minimum.
+      </p>
       <label style="margin-top:18px">Finals Target Time Slot</label>
       <select id="finalTimes" style="width:160px"></select>
       <p class="help" style="margin-top:4px">Finals will be placed as close to this slot as possible. Older brackets (U18) get the slot first when capacity is tight; younger brackets overflow one slot earlier.</p>
@@ -837,6 +850,17 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   var SHOW_COURT_COUNT = 2;
   var DEFAULT_SHOW_COURT_DIVS = ['U18 BOYS', 'U18 GIRLS'];
   var showCourts = { on: true, divs: DEFAULT_SHOW_COURT_DIVS.slice() };
+  // Games per team over the whole tournament, training games included (story
+  // 3.8c, #108; owner rule of 4 December 2026: 4 to 5). Setup's "At least"
+  // (0 = no minimum) and "At most". scheduler.py and referee.py have the same
+  // defaults; a page test compares them. GAMES_PER_TEAM_LIMIT only catches typos.
+  var DEFAULT_MIN_GAMES_PER_TEAM = 4;
+  var DEFAULT_MAX_GAMES_PER_TEAM = 5;
+  var GAMES_PER_TEAM_LIMIT = 10;
+  // The server's rule check of the last solver schedule, games per team only
+  // ({ breaks: [...], more: n }), for the note on the Schedule tab. Null when
+  // the schedule did not come from the solver.
+  var gamesPerTeamCheck = null;
   var sites = [
     { name: 'Blanes',        numCourts: 5 },
     { name: 'Santa Susanna', numCourts: 2 },
@@ -890,6 +914,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     showCourtList: function() { return showCourtList(); },
     getShowCourts: function() { return { on: showCourts.on, divs: showCourts.divs.slice() }; },
     findShowCourtMisses: function() { return findShowCourtMisses(); },
+    gamesPerTeamDefaults: function() { return { min: DEFAULT_MIN_GAMES_PER_TEAM, max: DEFAULT_MAX_GAMES_PER_TEAM }; },
+    readGamesPerTeam: function() { return readGamesPerTeam(); },
+    getGamesPerTeamCheck: function() { return gamesPerTeamCheck; },
     importSolverResult: function(data) { return _importSolverResult(data); },
     xlsxDaySheets: function() {
       var n = 0;
@@ -2039,6 +2066,48 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         + (problems.length === 1 ? ' is' : 's are') + ' not supported',
       message: '<ul style="margin:4px 0 12px 18px;padding:0;font-size:13px;line-height:1.5">' + items + '</ul>'
         + '<div style="color:#ffd494">Change the teams or the groups, then Generate again.</div>',
+      okLabel: 'OK',
+      hideCancel: true
+    });
+    return false;
+  }
+
+  // Games per team (story 3.8c, #108): Setup's "At least" and "At most".
+  // Returns { min, max, problems }: problems lists, in plain words, what is
+  // wrong (not a whole number, out of range, "at least" above "at most").
+  function readGamesPerTeam() {
+    function read(id, lo, name, dflt) {
+      var el = document.getElementById(id);
+      if (!el) return { value: dflt };
+      var raw = String(el.value == null ? '' : el.value).trim();
+      var n = /^\d+$/.test(raw) ? parseInt(raw, 10) : NaN;
+      if (isNaN(n) || n < lo || n > GAMES_PER_TEAM_LIMIT) {
+        return { value: isNaN(n) ? undefined : n,
+                 problem: '“' + name + '” must be a whole number from ' + lo + ' to ' + GAMES_PER_TEAM_LIMIT
+                   + (raw ? ' (it says “' + raw + '”).' : ' (the box is empty).') };
+      }
+      return { value: n };
+    }
+    var a = read('minGamesPerTeam', 0, 'At least', DEFAULT_MIN_GAMES_PER_TEAM);
+    var b = read('maxGamesPerTeam', 1, 'At most', DEFAULT_MAX_GAMES_PER_TEAM);
+    var problems = [a.problem, b.problem].filter(Boolean);
+    if (!problems.length && a.value > b.value) {
+      problems.push('“At least” (' + a.value + ') is bigger than “At most” (' + b.value
+        + '), so no team could meet both.');
+    }
+    return { min: a.value, max: b.value, problems: problems };
+  }
+
+  // Generate stops (one message, OK only, nothing changed) when the games
+  // per team in Setup can't be used. Returns false when it stopped.
+  function validateGamesPerTeam() {
+    var g = readGamesPerTeam();
+    if (!g.problems.length) return true;
+    appConfirm({
+      title: '⛔ Can’t generate yet: check “Games per team”',
+      message: '<ul style="margin:4px 0 12px 18px;padding:0;font-size:13px;line-height:1.5">'
+        + g.problems.map(function(p) { return '<li style="margin-bottom:6px">' + escHtml(p) + '</li>'; }).join('')
+        + '</ul><div style="color:#ffd494">Fix it under Setup → Games per team, then Generate again.</div>',
       okLabel: 'OK',
       hideCancel: true
     });
@@ -4551,6 +4620,15 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + ' (a preference: the Final time comes first, and a Final is never left out for it).';
   }
 
+  // One line for the rules summaries: Setup's games per team (#108).
+  function _gamesPerTeamSummary() {
+    var g = readGamesPerTeam();
+    if (g.problems.length) return 'not set correctly, so Generate stops: ' + g.problems.join(' ');
+    return (g.min ? 'at least ' + g.min : 'no minimum') + ', at most ' + g.max
+      + ', training games included. A team below the minimum gets training games; training games never take a '
+      + 'team above the maximum. A group place outside the range is named on the Schedule tab.';
+  }
+
   function getAlgorithmSummary() {
     var lS       = document.getElementById('lS').value   || '13:30';
     var lE       = document.getElementById('lE').value   || '14:30';
@@ -4593,6 +4671,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       'Tournament days: ' + nDays,
       'Round-robin days: ' + rrDays,
       'Max games / team / day: ' + maxGPD,
+      'Games / team (tournament): ' + (function() { var g = readGamesPerTeam(); return g.problems.length ? 'not set' : g.min + '–' + g.max; })(),
       'Max group size: 5',
       'Courts: ' + crts.length,
       'Main venue: ' + mv
@@ -4689,6 +4768,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<div class="algo-section"><h4>Step 3 — Spreading Games &amp; Daily Limits</h4>'
       + '<p>Round-robin games fill the first <strong>' + rrDays + ' day(s)</strong>. The last tournament day is reserved for playoffs.</p>'
       + '<p><strong>Rule 5 — Max games per team per day:</strong> at most <strong>' + maxGPD + '</strong>. Configurable in Setup under <em>Max games per team per day</em>.</p>'
+      + '<p><strong>Rule 5b — Games per team (whole tournament):</strong> ' + esc(_gamesPerTeamSummary()) + ' Configurable in Setup under <em>Games per team</em>.</p>'
       + '<p><strong>Rule 10 — Court capacity:</strong> at most one game per court per time slot.</p>'
       + '<p><strong>Rule 10b — Main-venue guarantee:</strong> every team plays at least <strong>one round-robin game</strong> at <strong>' + mv + '</strong>. The engine guarantees this even when the team\'s division is otherwise scheduled at external courts.</p>'
       + '<p><strong>Rule 10c — PO-day safety:</strong> on a day where a division has playoff games (semi-finals or finals), each team in that division plays at most <strong>' + Math.max(0, maxGPD - 1) + '</strong> round-robin games on that day. This caps an advancing team\'s total games per day at maxGPD (RR + playoff).</p>'
@@ -4831,6 +4911,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<li>\u2705 <strong>Rule 3 \u2014 RR before playoffs (per division).</strong> A division\'s round-robin completes before any of its playoff games begin.</li>'
       + '<li>\u2705 <strong>Rule 4 \u2014 Semi-final timing.</strong> The Final and 3rd Place games begin at least 180 min after their semi-finals.</li>'
       + '<li>\u2705 <strong>Rule 5 \u2014 Max games per team per day:</strong> at most <strong>' + maxGPD + '</strong>.</li>'
+      + '<li>✅ <strong>Rule 5b — Games per team (whole tournament):</strong> ' + esc(_gamesPerTeamSummary()) + '</li>'
       + (ruleRest ? '<li>\u2705 <strong>Rule 6 \u2014 Team rest:</strong> minimum 90-minute gap between a team\'s games on the same day.</li>' : '<li>\u26A0\uFE0F <strong>Rule 6 — Team rest</strong> is currently <strong>OFF</strong> (back-to-back games allowed).</li>')
       + (ruleVR   ? '<li>\u2705 <strong>Rule 7 \u2014 Venue-change rest:</strong> 180 min actual rest (3-slot gap) when a team switches venues on the same day' + (vrMandatory ? ' (hard).' : ' (best-effort).') + '</li>' : '<li>\u26A0\uFE0F <strong>Rule 7 — Venue-change rest</strong> is currently <strong>OFF</strong>.</li>')
       + '<li>\u2705 <strong>Rule 8 \u2014 Venue blackouts.</strong> Configured blackout windows are honoured; the engine will never place a game in a blacked-out slot.</li>'
@@ -5362,12 +5443,15 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // /api/validate share this exact shape — divisions, sites, setupFields, and
   // the four rule arrays — read live from the current UI state.
   function _buildSolverConfig() {
+    var gpt = readGamesPerTeam();
     return {
       divisions: divisions.map(function(d) { return { name: d.name, color: d.color, teams: d.teams, manualGroups: d.manualGroups }; }),
       sites: sites.slice(),
       setupFields: {
         nDays: document.getElementById('nDays').value,
         maxGPD: document.getElementById('maxGPD').value,
+        minGamesPerTeam: gpt.min,
+        maxGamesPerTeam: gpt.max,
         lS: document.getElementById('lS').value || '13:30',
         lE: document.getElementById('lE').value || '14:30',
         mainVenue: (document.getElementById('mainVenue').value || '').trim() || 'Blanes',
@@ -5664,11 +5748,22 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     }
   }
 
+  // The games-per-team part of the server's rule check (story 3.8c, #108), or
+  // null when there is no check (it could not run, or an older file).
+  function _gamesPerTeamFromCheck(check) {
+    if (!check || !Array.isArray(check.breaks)) return null;
+    var breaks = check.breaks.filter(function(b) { return b && b.rule === 'games_per_team'; });
+    var rule = (check.rules || []).filter(function(r) { return r && r.id === 'games_per_team'; })[0];
+    var total = rule && typeof rule.breaks === 'number' ? rule.breaks : breaks.length;
+    return { breaks: breaks, more: Math.max(0, total - breaks.length) };
+  }
+
   function _importSolverResult(data) {
     // Load solver output into the app state
     sched = data.sched;
     window.sched = sched;
     unscheduledGames = data.unscheduledGames || [];
+    gamesPerTeamCheck = _gamesPerTeamFromCheck(data.check);
     // Expose result for smoke tests
     var totalGames = 0;
     if (sched.gameDays) sched.gameDays.forEach(function(day) {
@@ -5700,6 +5795,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     if (!crts.length) { showToast('No venues set', 'Add at least 1 venue before generating.', 'warn'); return; }
     // Guard: block generation if any division has duplicate team names
     if (!validateNoDuplicates()) return;
+    // Guard: block generation if Setup's games per team can't be used. #108
+    if (!validateGamesPerTeam()) return;
     // Ensure groups are mixed before generation (runs applyNationalMixing if groups haven't
     // been set yet — e.g. when user skips the Groups tab and clicks Generate directly)
     ensureManualGroups();
@@ -5727,6 +5824,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var dayHours = getDayHours();
     scheduleWarnings = [];
     unscheduledGames = [];
+    gamesPerTeamCheck = null;   // no server rule check for this schedule (#108)
     var rules   = getRuleToggles();
     // isMainVenue: returns true if the court's location matches the configured main venue.
     // Used throughout the engine wherever venue-type decisions are needed.
@@ -8529,6 +8627,59 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<thead>' + hdr1 + hdr2 + '</thead><tbody>' + rows + '</tbody></table></div>';
   }
 
+  // The yellow note on the Schedule tab for the group places that play fewer
+  // games than "At least" or more than "At most" (story 3.8c, #108). It shows
+  // the server's rule check of the generated schedule (referee.py), so the rule
+  // is written in one place only. Returns '' when there is nothing to show.
+  function gamesPerTeamNoteHtml() {
+    var c = gamesPerTeamCheck;
+    if (!c || !c.breaks || (!c.breaks.length && !c.more)) return '';
+    function ordinal(n) {
+      var s = (n % 100 >= 11 && n % 100 <= 13) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
+      return n + s;
+    }
+    var members = {};
+    divisions.forEach(function(d) {
+      (d.manualGroups || []).forEach(function(g, gi) { members[d.name + '|' + String.fromCharCode(65 + gi)] = g || []; });
+    });
+    // Training games the engine could not place, by division and side ("3rd Group A").
+    var unplaced = {};
+    ((sched && sched.noBlankDayWarnings) || []).forEach(function(w) { unplaced[(w.divName || '') + '|' + (w.team || '')] = true; });
+    function line(b) {
+      if (b.place == null || !b.group) return '<div style="margin-bottom:4px">' + escHtml(b.message || '') + '</div>';
+      var who = '';
+      var mine = members[b.div + '|' + b.group];
+      if (mine && b.teams && b.teams.length && b.teams.length < mine.length) {
+        who = ', if ' + (b.teams.length === 1 ? b.teams[0]
+          : b.teams.slice(0, -1).join(', ') + ' or ' + b.teams[b.teams.length - 1]) + ' finishes there';
+      }
+      var why = b.kind === 'under'
+        ? (unplaced[b.div + '|' + ordinal(b.place) + ' Group ' + b.group]
+            ? 'No free time was left for a training game.' : 'The schedule has no training game for it.')
+          + ' You can add one by hand in Edit Mode.'
+        : 'To allow it, raise “At most” under Setup → Games per team.';
+      return '<div style="margin-bottom:4px">'
+        + escHtml(b.div + ', ' + ordinal(b.place) + ' of Group ' + b.group + ': ' + b.games + ' games' + who + '.')
+        + '<br><span style="color:var(--g)">' + escHtml(why) + '</span></div>';
+    }
+    function section(kind, words) {
+      var list = c.breaks.filter(function(b) { return b.kind === kind; });
+      if (!list.length) return '';
+      var n = list.length;
+      return '<div style="font-family:Montserrat,sans-serif;font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#ffd494;margin:2px 0 6px">'
+        + '⚠️ ' + n + ' team' + (n === 1 ? ' has ' : 's have ') + words + ' ' + list[0].limit + ' games</div>'
+        + list.map(line).join('');
+    }
+    var other = c.breaks.filter(function(b) { return b.kind !== 'under' && b.kind !== 'over'; });
+    return '<div class="games-per-team-note" style="background:rgba(255,200,0,.10);border:1px solid rgba(255,200,0,.45);'
+      + 'border-radius:8px;padding:12px 16px;margin-bottom:14px;font-size:12px;line-height:1.6">'
+      + section('under', 'fewer than') + section('over', 'more than')
+      + other.map(line).join('')
+      + (c.more ? '<div>… and ' + c.more + ' more.</div>' : '')
+      + '<div style="color:var(--g);margin-top:6px">Games per team are set under Setup → Games per team (whole tournament).</div>'
+      + '</div>';
+  }
+
   function renderSched() {
     // Resolve any unresolved "Nth Group X" placeholders (asymmetric-group
     // training games) so the schedule view shows the actual last-place team
@@ -8602,6 +8753,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         + '</div>';
     }
 
+    // \u2500\u2500 Games per team (#108): a group place outside "At least" / "At most" \u2500\u2500
+    h += gamesPerTeamNoteHtml();
+
     // ── Daily Game Distribution warnings ──────────────────
     // High Priority mode may produce a schedule where some teams have a blank
     // day. The solver pairs same-division blanks into TRAINING games on free
@@ -8618,7 +8772,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         // apart from an ordinary blank-day fill.
         var _trainingReason = function (tg) {
           if (/^\d+\w*\s+Group\s+[A-Z]$/.test(tg.t1 || '')) {
-            return '4-game minimum — 4th seed of a group of 4 (no playoff slot)';
+            return 'games-per-team minimum (Setup → At least) — this place has too few games without it';
           }
           if (tg.t2 === 'TBD') return 'fills a blank day — pick the opponent';
           return 'fills a blank day';
@@ -8646,10 +8800,12 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
 
       if (nbdWarn.length > 0) {
         var byTeam = {};
+        var atMost = {};   // teams kept blank because they already play "At most" games (#108)
         nbdWarn.forEach(function (w) {
           var key = (w.divName || '') + ' / ' + (w.team || '');
           if (!byTeam[key]) byTeam[key] = [];
           byTeam[key].push((w.day || 0) + 1);
+          if (w.reason === 'maxGamesPerTeam') atMost[key] = true;
         });
         var nbdRows = Object.keys(byTeam).sort().map(function (k) {
           var days = byTeam[k].sort(function(a,b){return a-b;}).map(function(d){return 'Day ' + d;}).join(', ');
@@ -8658,7 +8814,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           var team = parts.slice(1).join(' / ');
           return '<li style="margin-bottom:4px"><strong>' + escHtml(team) + '</strong>'
             + ' <span style="opacity:.65;font-size:11px">(' + escHtml(divName) + ')</span>'
-            + ' &mdash; <span style="color:#fc8181">no game on ' + escHtml(days) + '</span></li>';
+            + ' &mdash; <span style="color:#fc8181">no game on ' + escHtml(days) + '</span>'
+            + (atMost[k] ? '<div style="opacity:.75;font-size:11px">already plays the most games allowed '
+                + '(Setup → Games per team → At most), so no training game was added</div>' : '')
+            + '</li>';
         }).join('');
         sections += '<div>'
           + '<div style="font-family:Montserrat,sans-serif;font-weight:800;font-size:10px;'
@@ -8667,7 +8826,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           + ' &mdash; needs manual handling</div>'
           + '<p style="font-size:12px;line-height:1.5;margin:0 0 8px 0;color:#fecaca">'
           + 'These teams have no game on the listed day(s) and could not be paired into a training '
-          + 'game (no same-division partner on that day, or no free court/time slot). '
+          + 'game (no same-division partner on that day, no free court/time slot, or the team '
+          + 'already plays the most games allowed). '
           + '<strong>Please resolve manually</strong> before publishing the schedule.</p>'
           + '<ul style="margin:0;padding-left:20px;font-size:13px;line-height:1.6;'
           + 'font-family:Montserrat,sans-serif;color:#e2e8f0">' + nbdRows + '</ul>'
@@ -10569,12 +10729,16 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       teamPax: teamPax,
       shuttleConfig: shuttleConfig,
       unscheduledGames: unscheduledGames,
+      // The server's rule check, games per team only (#108), for the note.
+      gamesPerTeamCheck: gamesPerTeamCheck,
       sites: sites,
       setupFields: {
         tName:                 getFieldVal('tName'),
         sDate:                 getFieldVal('sDate'),
         nDays:                 getFieldVal('nDays'),
         maxGPD:                getFieldVal('maxGPD'),
+        minGamesPerTeam:       getFieldVal('minGamesPerTeam'),
+        maxGamesPerTeam:       getFieldVal('maxGamesPerTeam'),
         lS:                    getFieldVal('lS'),
         lE:                    getFieldVal('lE'),
         finalTimes:            getFieldVal('finalTimes'),
@@ -10871,6 +11035,14 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         setField('tName',   sf.tName);
         setField('sDate',   sf.sDate);
         setField('maxGPD',  sf.maxGPD);
+        // Games per team (#108). A file saved before this setting existed
+        // gets 4 and 5, the owner rule the engine applied then.
+        setField('minGamesPerTeam', sf.minGamesPerTeam != null && sf.minGamesPerTeam !== ''
+          ? sf.minGamesPerTeam : String(DEFAULT_MIN_GAMES_PER_TEAM));
+        setField('maxGamesPerTeam', sf.maxGamesPerTeam != null && sf.maxGamesPerTeam !== ''
+          ? sf.maxGamesPerTeam : String(DEFAULT_MAX_GAMES_PER_TEAM));
+        gamesPerTeamCheck = (data.gamesPerTeamCheck && Array.isArray(data.gamesPerTeamCheck.breaks))
+          ? data.gamesPerTeamCheck : null;
         setField('lS',      sf.lS);
         setField('lE',      sf.lE);
         // finalTimes is set AFTER the day-hours block below so the dropdown
@@ -11256,6 +11428,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     sched            = {};
     scheduleWarnings = [];
     unscheduledGames = [];
+    gamesPerTeamCheck = null;
     _agPending       = null;
     _agSelected      = null;
     var so = document.getElementById('schedOut');
@@ -11271,6 +11444,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     sched            = {};
     scheduleWarnings = [];
     unscheduledGames = [];
+    gamesPerTeamCheck = null;
     venueRules       = [];
     venueBlackouts   = [];
     _agPending       = null;
@@ -11284,6 +11458,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     setField('tName',      'Euro Youth Basketball Cup 2026');
     setField('sDate',      '2026-06-19');
     setField('maxGPD',     '2');
+    setField('minGamesPerTeam', String(DEFAULT_MIN_GAMES_PER_TEAM));
+    setField('maxGamesPerTeam', String(DEFAULT_MAX_GAMES_PER_TEAM));
+    showCourts = { on: true, divs: DEFAULT_SHOW_COURT_DIVS.slice() };
+    renderShowCourtsRow();
     setField('lS',         '13:30');
     setField('lE',         '14:30');
     // finalTimes is applied AFTER renderDayHours() below so the dropdown options exist.
