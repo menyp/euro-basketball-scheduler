@@ -83,6 +83,7 @@ Code that walks games must handle both `d.groups[gk].games` and `d.games`, and m
 - Rest between a team's games: 180 minutes start to start at the same venue, 270 across venues (switchable).
 - Lunch window: no games. Venue hours and blocks; late team arrivals; division and team venue rules (Mandatory or High-Priority).
 - Group games come before playoffs. Finals, 3rd place and semi-finals follow the venue rules for those rounds.
+- Show courts (Setup → Show courts, #107): the Finals of the ticked divisions (U18 BOYS and U18 GIRLS by default) prefer the main venue's last 2 courts. It is a preference: the Final time comes first, a Final is never left out for it, and the page warns when a ticked Final misses a show court. The fallback scheduler ignores it.
 - Brackets (`_build_po_structure`, and the page's `getBracketGames` for the fallback; `tests/fixtures/brackets.json` keeps the two equal): two groups play cross-over semi-finals; a bracket's semi-finals are on the same day; a placement game against a place a group does not have is left out.
 - Every team plays 4 to 5 games (`minGamesPerTeam`, `maxGamesPerTeam`; owner rule of 4 December 2026). The engine adds a training game for each place the bracket leaves short (`_bracket_shortfall`), after that group's last game. Layouts with no working bracket yet (3 groups, 5 groups, a group of 2) are not covered; Generate will stop for them (#51 part 2).
 - Every team should play at least one group game at the main venue. This is best effort, not guaranteed.
