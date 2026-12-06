@@ -209,7 +209,8 @@ BUGS = [
      [('                po_model.add(on1 <= on2 + 1 - placed_vars[p2])\n'
        '                po_model.add(on2 <= on1 + 1 - placed_vars[p1])\n', '')], ['fingerprint']),
     ('B5', 'No training games for the teams the bracket leaves short', 'scheduler.py',
-     [('    for r in _bracket_shortfall(divisions, po_games, min_games):', '    for r in []:')], ['python']),
+     [('    for r in _bracket_shortfall(divisions, po_games, min(min_games, max_games)):', '    for r in []:')],
+     ['python']),
     ('B6', 'A training game for a group place may start before the group has finished', 'scheduler.py',
      [('                if s_min <= group_done_after:\n                    return True\n', '')], ['python']),
     ('B7', 'Two training games for the same place do not see each other', 'scheduler.py',
