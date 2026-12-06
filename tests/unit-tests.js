@@ -964,6 +964,91 @@ async function runBracketContractTests() {
   dom.window.close();
 }
 
+// Story 3.8a (#106): Generate stops for a division the scheduler has no logic
+// for, with a plain-words reason, and changes nothing.
+async function runSupportedSplitTests() {
+  section('SPLITS — Generate stops for divisions the scheduler cannot take (#106)');
+  const file = path.resolve(__dirname, 'fixtures', 'brackets.json');
+  const engine = JSON.parse(fs.readFileSync(file, 'utf8')).layouts.map(function(l) { return l.groups.join('+'); }).sort();
+  const { window, document, dom } = await bootApp();
+  const fn = window._testExports;
+  const page = fn.supportedGroupSplits().map(function(s) { return s.join('+'); }).sort();
+  check('The page accepts exactly the splits the engine has a playoff plan for',
+    JSON.stringify(page) === JSON.stringify(engine), page.length + ' splits');
+
+  function div(sizes) {
+    const groups = sizes.map(function(n, gi) {
+      const g = [];
+      for (let i = 0; i < n; i++) g.push('T' + String.fromCharCode(65 + gi) + (i + 1));
+      return g;
+    });
+    return { name: 'U14 BOYS', teams: [].concat.apply([], groups), manualGroups: groups };
+  }
+  const ok = engine.filter(function(k) { return fn.divisionSupportProblem(div(k.split('+').map(Number))) !== null; });
+  check('Every supported split passes', ok.length === 0, ok.join(', '));
+  [
+    [[3, 3, 3], 'U14 BOYS: 9 teams in 3 groups (3 + 3 + 3)', 'The scheduler has no playoff plan for this split.'],
+    [[3, 3, 3, 2], 'U14 BOYS: 11 teams in 4 groups (3 + 3 + 3 + 2)', 'The scheduler has no playoff plan for this split.'],
+    [[3, 4, 3, 3], 'U14 BOYS: 13 teams in 4 groups (3 + 4 + 3 + 3)', 'The scheduler has no playoff plan for this split.'],
+    [[5, 4, 0], 'U14 BOYS: 9 teams in 3 groups (5 + 4 + 0)', 'Group C has no teams.'],
+    [[3], 'U14 BOYS: 3 teams', 'Too few teams: each team would play only 2 games.'],
+    [[2], 'U14 BOYS: 2 teams', 'Too few teams: each team would play only 1 game.'],
+    [[1], 'U14 BOYS: 1 team', 'Too few teams: no games can be played.'],
+    [[4, 4, 4, 4, 2], 'U14 BOYS: 18 teams', 'The most a division can have is 16 teams.']
+  ].forEach(function(c) {
+    const got = fn.divisionSupportProblem(div(c[0]));
+    check('Groups ' + c[0].join('+') + ' are stopped with a plain reason',
+      got && got.head === c[1] && got.reason === c[2], got ? got.head + ' / ' + got.reason : 'not stopped');
+  });
+
+  // On the page: a 9-team and a 3-team division among a good 8-team one.
+  function teams(prefix, n) {
+    const t = [];
+    for (let i = 1; i <= n; i++) t.push(prefix + ' ' + i);
+    return t.join(', ');
+  }
+  async function pasteAndParse(lines) {
+    document.getElementById('pasteBox').value = lines.join('\n');
+    document.getElementById('parseBtn').click();
+    await tick();
+  }
+  await pasteAndParse(['U14 BOYS: ' + teams('Boys', 9), 'U12 MIXED: ' + teams('Mixed', 3), 'U16 GIRLS: ' + teams('Girls', 8)]);
+  window._setSched({});
+  document.getElementById('tab-groups').click();
+  await tick();
+  const notes = Array.from(document.querySelectorAll('#groupsOut .div-blocked')).map(function(el) { return el.textContent; });
+  check('The Groups tab marks the two divisions, with text only', notes.length === 2 &&
+    document.querySelectorAll('#groupsOut .div-blocked button').length === 0, notes.join(' | '));
+  document.getElementById('genBtn').click();
+  await tick();
+  const modal = document.getElementById('appConfirmModal');
+  const title = document.getElementById('appConfirmTitle').textContent;
+  const body = document.getElementById('appConfirmBody').textContent;
+  check('Generate shows one message for both divisions', modal.classList.contains('active') &&
+    /2 divisions are not supported/.test(title) && body.indexOf('U14 BOYS: 9 teams in 3 groups (3 + 3 + 3)') >= 0 &&
+    body.indexOf('U12 MIXED: 3 teams') >= 0 && body.indexOf('U16 GIRLS') < 0 &&
+    body.indexOf('Change the teams or the groups, then Generate again.') >= 0, title);
+  check('The message only has OK', document.getElementById('appConfirmCancel').style.display === 'none');
+  document.getElementById('appConfirmOk').click();
+  await tick(200);
+  check('No schedule is made, and nothing else changes', !fn.getSched().gameDays && !modal.classList.contains('active') &&
+    fn.findUnsupportedDivisions().length === 2);
+  check('The next dialog has its Cancel button back', document.getElementById('appConfirmCancel').style.display === '');
+
+  // The organiser fixes it: the 9-team and 3-team divisions are gone.
+  await pasteAndParse(['U16 GIRLS: ' + teams('Girls', 8)]);
+  document.getElementById('genBtn').click();
+  await tick(200);
+  for (let i = 0; i < 5 && modal.classList.contains('active'); i++) {   // shuttle-data reminders
+    check('No stop message once every division is supported',
+      !/not supported/.test(document.getElementById('appConfirmTitle').textContent));
+    document.getElementById('appConfirmOk').click();
+    await tick(200);
+  }
+  check('Generate runs once every division is supported', !!fn.getSched().gameDays);
+  dom.window.close();
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 (async function main() {
   console.log('=======================================================');
@@ -976,6 +1061,7 @@ async function runBracketContractTests() {
   try { await runSnapshotTests(); } catch (e) { console.error('Snapshot tests crashed:', e.message, e.stack); failed++; }
   try { await runExcelTests(); } catch (e) { console.error('Excel tests crashed:', e.message, e.stack); failed++; }
   try { await runBracketContractTests(); } catch (e) { console.error('Bracket tests crashed:', e.message, e.stack); failed++; }
+  try { await runSupportedSplitTests(); } catch (e) { console.error('Split tests crashed:', e.message, e.stack); failed++; }
 
   console.log('\n═══════════════════════════════════════════════════════');
   console.log(' Results: ' + passed + ' passed, ' + failed + ' failed');

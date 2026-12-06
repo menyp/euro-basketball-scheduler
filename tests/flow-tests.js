@@ -19,6 +19,11 @@
  * Nothing is fetched from the internet: the Excel library is the same
  * version the page loads from its CDN, installed from npm.
  *
+ * Page 0 checks, with the server there, that Generate stops for a setup the
+ * scheduler has no logic for (awkward-a: 9 teams in 3 groups, 11 in 4) and
+ * sends nothing (story 3.8a, #106). Pages 1 and 2 use sample-default, the
+ * page's own sample, because awkward-a can no longer be generated.
+ *
  * Known engine/page bugs that later stories fix are checked with known():
  * they print KNOWN and do not fail. When one is fixed, the check fails with
  * "FIXED?" so the test gets tightened in the same pull request.
@@ -30,7 +35,8 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 
 const ROOT = path.resolve(__dirname, '..');
 const FIXTURES = path.join(__dirname, 'fixtures');
-const SETUP = 'awkward-a';
+const SETUP = 'sample-default';
+const BLOCKED_SETUP = 'awkward-a';   // Generate must stop for it (#106)
 const UPDATE = process.argv.includes('--update');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 let XLSX_PKG, XLSX_SRC;
@@ -46,6 +52,7 @@ function readJson(file) { return JSON.parse(fs.readFileSync(file, 'utf8')); }
 const config = readJson(path.join(FIXTURES, SETUP + '.config.json'));
 delete config._about;
 const savedResult = readJson(path.join(FIXTURES, 'results', SETUP + '.result.json'));
+const blockedConfig = readJson(path.join(FIXTURES, BLOCKED_SETUP + '.config.json'));
 const VALIDATE_REQUEST = path.join(FIXTURES, 'results', SETUP + '.validate-request.json');
 
 // ── Reporting ────────────────────────────────────────────────────────────────
@@ -202,6 +209,41 @@ function gameOfInput(p, el) {
   return gk && d.groups && d.groups[gk] ? d.groups[gk].games[+el.dataset.gi] : (d.games || [])[+el.dataset.gi];
 }
 
+// ── Page 0 ───────────────────────────────────────────────────────────────────
+async function pageZero() {
+  section('FLOW 0 — Generate stops for divisions the scheduler has no logic for (#106)');
+  const p = await openPage();
+  p.doc.getElementById('pasteBox').value = blockedConfig.divisions.map((d) => d.name + ': ' + d.teams.join(', ')).join('\n');
+  p.doc.getElementById('parseBtn').click();
+  await tick(100);
+  p.doc.getElementById('tab-groups').click();
+  await tick(100);
+  const notes = Array.from(p.doc.querySelectorAll('#groupsOut .div-blocked')).map((el) => el.textContent);
+  check('The Groups tab marks the two divisions it cannot schedule', notes.length === 2 &&
+    notes.every((t) => /Generate is blocked for this division/.test(t) && /no playoff plan for this split/.test(t)),
+    notes.length + ' notes');
+  await until(() => p.requests.some((r) => r.url === '/api/health'), 2000);
+  await tick(50);
+  p.doc.getElementById('genBtn').click();
+  await tick(50);
+  const modal = p.doc.getElementById('appConfirmModal');
+  const title = p.doc.getElementById('appConfirmTitle').textContent;
+  const body = p.doc.getElementById('appConfirmBody').textContent;
+  check('Generate shows one message naming both divisions', modal.classList.contains('active') &&
+    /2 divisions are not supported/.test(title) &&
+    /U14 GIRLS: 9 teams in 3 groups \(3 \+ 3 \+ 3\)/.test(body) &&
+    /U16 BOYS: 11 teams in 4 groups \(3 \+ 3 \+ 3 \+ 2\)/.test(body) && !/U12 MIXED/.test(body),
+    title);
+  check('The message only has OK', p.doc.getElementById('appConfirmCancel').style.display === 'none');
+  p.doc.getElementById('appConfirmOk').click();
+  await tick(100);
+  check('OK closes it and nothing is sent to the server',
+    !modal.classList.contains('active') && !p.requests.some((r) => r.url === '/api/generate'));
+  check('No schedule is made', !p.win._testExports.getSched().gameDays);
+  check('No script errors on page 0', p.pageErrors.length === 0, p.pageErrors.join(' | '));
+  p.win.close();
+}
+
 // ── Page 1 ───────────────────────────────────────────────────────────────────
 async function pageOne() {
   section('FLOW 1 — Generate: the page receives a real solver result');
@@ -211,6 +253,9 @@ async function pageOne() {
   p.doc.getElementById('pasteBox').value = config.divisions.map((d) => d.name + ': ' + d.teams.join(', ')).join('\n');
   p.doc.getElementById('parseBtn').click();
   await tick(100);
+  // The saved setup's groups, as if arranged by hand on the Groups tab
+  // (the page's Auto mixes this sample's teams differently).
+  config.divisions.forEach((d) => p.win._setManualGroups(d.name, d.manualGroups));
   p.doc.getElementById('tab-groups').click();
   await tick(100);
   p.doc.getElementById('genBtn').click();
@@ -305,7 +350,7 @@ async function pageOne() {
   })));
   check('Every group place in the playoffs gets the right team', resolved > 0 && wrongSeeds.length === 0,
     resolved + ' slots seeded' + (wrongSeeds.length ? '; wrong: ' + wrongSeeds.join('; ') : ''));
-  known('Playoff slots for a group place that does not exist stay unfilled', ghost.length > 0, 'story 3.8, #51', ghost.join('; '));
+  check('No playoff slot waits for a group place that does not exist (#51)', ghost.length === 0, ghost.join('; '));
   const tgWrong = [];
   (savedResult.sched.trainingGames || []).forEach((tg0, i) => ['t1', 't2'].forEach((side) => {
     const want = seeded(tg0.divName, tg0[side]);
@@ -341,22 +386,29 @@ async function pageOne() {
   p.doc.getElementById('editModeBtn').click();
   await tick(20);
   const before = gamesOf(p.win._testExports.getSched()).map((x) => ({ ref: x.g, key: slotKey(x) }));
-  const card = Array.from(p.doc.querySelectorAll('#schedOut .gc')).find((gc) => {
+  // In a full schedule a game may have no free slot without a warning, so
+  // try day-1 group games until one has.
+  const groupCards = Array.from(p.doc.querySelectorAll('#schedOut .gc')).filter((gc) => {
     const ref = gc.querySelector('[data-day][data-gi]');
     return ref && ref.dataset.day === '0' && !gameOfInput(p, ref).lbl;
   });
-  const moving = gameOfInput(p, card.querySelector('[data-day][data-gi]'));
-  const from = { time: moving.time, court: moving.court };
-  card.click();
-  check('Clicking a game in Edit Mode opens the move window',
-    p.doc.getElementById('moveGameModal').classList.contains('active'));
-  let target = null;
-  for (const slot of Array.from(p.doc.querySelectorAll('#mgSlotGrid .mg-slot.mg-free'))) {
-    if (slot.classList.contains('mg-current')) continue;
-    slot.click();
-    if (!p.doc.getElementById('mgMove').disabled) { target = slot.dataset; break; }
+  let moving = null, from = null, target = null, opened = false, tried = 0;
+  for (const card of groupCards) {
+    const g = gameOfInput(p, card.querySelector('[data-day][data-gi]'));
+    card.click();
+    tried++;
+    opened = opened || p.doc.getElementById('moveGameModal').classList.contains('active');
+    for (const slot of Array.from(p.doc.querySelectorAll('#mgSlotGrid .mg-slot.mg-free'))) {
+      if (slot.classList.contains('mg-current')) continue;
+      slot.click();
+      if (!p.doc.getElementById('mgMove').disabled) { target = slot.dataset; break; }
+    }
+    if (target) { moving = g; from = { time: g.time, court: g.court }; break; }
+    p.doc.getElementById('mgClose').click();
   }
-  check('A free slot without warnings is offered', !!target, target ? 'Day ' + (+target.day + 1) + ' ' + target.time + ' ' + target.court : '');
+  check('Clicking a game in Edit Mode opens the move window', opened);
+  check('A free slot without warnings is offered', !!target,
+    (target ? 'Day ' + (+target.day + 1) + ' ' + target.time + ' ' + target.court + ', ' : '') + tried + ' game(s) tried');
   if (target) {
     p.doc.getElementById('mgMove').click();
     await tick(20);
@@ -440,6 +492,7 @@ async function pageTwo(savedText, beforeSave) {
 
 (async function main() {
   console.log('Whole-flow page tests on the saved solver result for ' + SETUP);
+  await pageZero();
   const { savedText, beforeSave } = await pageOne();
   await pageTwo(savedText, beforeSave);
   console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + knownCount + ' known issues');

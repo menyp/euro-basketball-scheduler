@@ -1,10 +1,12 @@
 """Save a solver result for a test setup, exactly as /api/generate returns it.
 
-The page tests (tests/flow-tests.js) and the server tests load these saved
-results, so they test real solver output without solving.
+The page tests (tests/flow-tests.js, on sample-default) and the server tests
+(on awkward-a) load these saved results, so they test real solver output
+without solving.
 
 Usage (from the repo root):
     python tools/save_solver_result.py awkward-a
+    python tools/save_solver_result.py sample-default
     python tools/save_solver_result.py --from-recording awkward-a
 
 Writes, in tests/fixtures/results/:
@@ -32,7 +34,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'tests' / 'fixtures'
 RESULTS = FIXTURES / 'results'
 SETTINGS = {'randomSeed': 7, 'numWorkers': 1, 'deterministicTime': 5}
-SAVED = ('awkward-a',)
+# A bigger work budget where 5 finds no schedule with one worker: the same
+# budget tools/quality_scores.py gives the setup.
+BUDGET = {'sample-default': 60}
+SAVED = ('awkward-a', 'sample-default')
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -109,6 +114,11 @@ def replay(scheduler, records):
         scheduler._solve_phase1, scheduler._solve_phase2, cp_model.CpSolver.solve = real
 
 
+def settings(name):
+    """The solver settings a setup is saved with."""
+    return dict(SETTINGS, deterministicTime=BUDGET.get(name, SETTINGS['deterministicTime']))
+
+
 def _generate(config):
     """What /api/generate returns for this config."""
     from app import app
@@ -127,7 +137,7 @@ def _write(path, body):
 def save_from_recording(name):
     import scheduler
     with replay(scheduler, load_phases(name)) as unused:
-        result = _generate(dict(load(name), solverSettings=SETTINGS, solverTimeLimit=600))
+        result = _generate(dict(load(name), solverSettings=settings(name), solverTimeLimit=600))
     if unused:
         raise SystemExit('%s: the recorded run was not used up; save it again by solving' % name)
     return [_write(RESULTS / (name + '.result.json'), result)]
@@ -150,7 +160,7 @@ def save(name):
 
     scheduler._solve_phase1, scheduler._solve_phase2 = rec1, rec2
     try:
-        result = _generate(dict(load(name), solverSettings=SETTINGS, solverTimeLimit=600))
+        result = _generate(dict(load(name), solverSettings=settings(name), solverTimeLimit=600))
     finally:
         scheduler._solve_phase1, scheduler._solve_phase2 = real1, real2
     if 'error' in result:
