@@ -28,7 +28,13 @@ import re
 
 MAX_ITERATIONS = 4
 UNPLACED_WEIGHT = 1_000_000  # dominates any soft-preference penalty
-MIN_GAMES_PER_TEAM = 4       # owner rule, December 2026: every team plays 4 to 5 games (the referee agrees)
+# Games per team over the whole tournament, training games included (owner
+# rule, 4 December 2026: 4 to 5). Setup sends `minGamesPerTeam` ("At least",
+# 0 = no minimum) and `maxGamesPerTeam` ("At most") since story 3.8c (#108); a
+# config without them gets these. The referee and the page have the same
+# defaults (a test compares them).
+MIN_GAMES_PER_TEAM = 4
+MAX_GAMES_PER_TEAM = 5
 
 # Show courts (story #107): the Finals of the ticked divisions try to use the
 # main venue's last SHOW_COURT_COUNT courts. Setup sends `showCourts` (on/off)
@@ -318,6 +324,33 @@ def _most_games(entries):
     return named + max(max(by_place.values(), default=0), 1 if open_game else 0)
 
 
+def _tournament_games(sched, ctx):
+    """(div, team) -> the most games the team can play in the whole
+    tournament, whatever place it finishes in its group: its group games and
+    the playoff games of that place (ctx['place_games'], from the bracket),
+    plus the training games already in the schedule, for the team itself or
+    for a group place it may finish in. The steps after the solve add to it
+    as they place training games, so none takes a team above "At most"
+    (maxGamesPerTeam, story 3.8c, #108)."""
+    named, per_place = Counter(), Counter()
+    for tg in sched.get('trainingGames') or []:
+        div = tg.get('divName', '')
+        for side in (tg.get('t1'), tg.get('t2')):
+            m = _GROUP_POS_RE.match(side or '')
+            if m:
+                per_place[(div, m.group(2), int(m.group(1)))] += 1
+            elif side and side != 'TBD':
+                named[(div, side)] += 1
+    place_games = ctx.get('place_games') or {}
+    out = Counter()
+    for (div, letter), members in (ctx.get('groups') or {}).items():
+        most = max((n + per_place[(dv, lt, place)] for (dv, lt, place), n in place_games.items()
+                    if dv == div and lt == letter), default=len(members) - 1)
+        for team in members:
+            out[(div, team)] = named[(div, team)] + most
+    return out
+
+
 def _place_training_games(assembled, blank_pairs, ctx):
     """Pair blank teams within the same division on the same day into
     training games and place each pair in a free (court, time) slot.
@@ -331,6 +364,9 @@ def _place_training_games(assembled, blank_pairs, ctx):
     arrival, the games-per-day limit, and rest from every game either team
     plays or may play that day (a playoff game of its group, a training game
     already in the schedule, such as one the page asked for).
+    Games-per-team policy (story 3.8c, #108): a team that already plays "At
+    most" games in the tournament (maxGamesPerTeam) gets no training game and
+    keeps its blank day, marked reason 'maxGamesPerTeam' for the organiser.
     """
     if not blank_pairs:
         return [], []
@@ -347,6 +383,9 @@ def _place_training_games(assembled, blank_pairs, ctx):
     occupied = _occupied_cells(sched)
     # What each team plays, or may play, on each day.
     load = _team_day_load(sched, ctx)
+    # The most games each team can play in the tournament, and the limit.
+    totals = _tournament_games(sched, ctx)
+    max_games = ctx.get('max_games', MAX_GAMES_PER_TEAM)
 
     # Bucket blank teams by (divName, day).
     buckets = {}
@@ -355,10 +394,16 @@ def _place_training_games(assembled, blank_pairs, ctx):
 
     training_games = []
     remaining = []
+    full = []        # already at "At most": they keep the blank day
 
     # Iterate buckets in deterministic order for reproducibility.
     for (div_name, day) in sorted(buckets.keys()):
-        teams_sorted = sorted(buckets[(div_name, day)])
+        teams_sorted = []
+        for t in sorted(buckets[(div_name, day)]):
+            if totals[(div_name, t)] >= max_games:
+                full.append({'divName': div_name, 'team': t, 'day': day, 'reason': 'maxGamesPerTeam'})
+            else:
+                teams_sorted.append(t)
         # Pre-compute the effective allowed-court set for each team in this
         # bucket so we can intersect at placement time. Honors:
         # - div_allowed_courts (division mandatory venues)
@@ -411,6 +456,8 @@ def _place_training_games(assembled, blank_pairs, ctx):
                     })
                     for tl in loads:
                         tl.append({'time': t_str, 'loc': c['venue'], 'named': True})
+                    totals[(div_name, t1)] += 1
+                    totals[(div_name, t2)] += 1
                     placed = True
                     break
                 if placed:
@@ -430,9 +477,9 @@ def _place_training_games(assembled, blank_pairs, ctx):
     # that maximizes the number of viable same-division opponents the admin
     # can pick later. The picker UI lets them choose; we just put the slot in
     # the spot that gives them the most (and best) options.
-    extra, still_unhandled = _place_tbd_for_unpaired(remaining, sched, occupied, ctx, load)
+    extra, still_unhandled = _place_tbd_for_unpaired(remaining, sched, occupied, ctx, load, totals)
     training_games.extend(extra)
-    return training_games, still_unhandled
+    return training_games, full + still_unhandled
 
 
 def _gather_team_day_games(sched, training_games=None):
@@ -526,19 +573,20 @@ def _count_viable_opponents(div, exclude_team, day, slot_min, court_idx, ctx,
     return count, total_gap
 
 
-def _place_tbd_for_unpaired(remaining, sched, occupied, ctx, load=None):
+def _place_tbd_for_unpaired(remaining, sched, occupied, ctx, load=None, totals=None):
     """For each unpaired blank-day team, place a single training game on their
     blank day at the slot that maximizes viable same-division opponents.
 
     The slot keeps the team's own rules: division venues, team and zone venue
     blocks, late arrival, the games-per-day limit, and rest from every game it
     plays or may play that day (`load`, from _team_day_load). The opponent's
-    rules are checked when the organiser picks one.
+    rules are checked when the organiser picks one. A team already at "At
+    most" games in the tournament (`totals`, from _tournament_games) gets none.
 
-    `occupied` and `load` are mutated as each TBD game is placed so subsequent
-    placements see the slot as taken. Returns (placed_games, still_unhandled).
-    If a team has no legal free slot on its day at all, it falls through to
-    still_unhandled (the warning path).
+    `occupied`, `load` and `totals` are mutated as each TBD game is placed so
+    subsequent placements see the slot as taken. Returns (placed_games,
+    still_unhandled). If a team has no legal free slot on its day at all, or
+    is at "At most", it falls through to still_unhandled (the warning path).
     """
     if not remaining:
         return [], []
@@ -551,6 +599,9 @@ def _place_tbd_for_unpaired(remaining, sched, occupied, ctx, load=None):
     team_arrival_min = ctx.get('team_arrival_min', {})
     if load is None:
         load = _team_day_load(sched, ctx)
+    if totals is None:
+        totals = _tournament_games(sched, ctx)
+    max_games = ctx.get('max_games', MAX_GAMES_PER_TEAM)
     placed = []
     still = []
 
@@ -562,6 +613,9 @@ def _place_tbd_for_unpaired(remaining, sched, occupied, ctx, load=None):
         team = entry['team']
         day = entry['day']
         div = entry['divName']
+        if totals[(div, team)] >= max_games:
+            still.append(dict(entry, reason='maxGamesPerTeam'))
+            continue
         # Same-division roster (skip self).
         division_teams = []
         for d_obj in ctx.get('divisions', []):
@@ -614,6 +668,7 @@ def _place_tbd_for_unpaired(remaining, sched, occupied, ctx, load=None):
         # Make the new training game visible to subsequent viability checks.
         team_day_games[(div, team, day)].append({'time': t_str, 'court': c_name, 'loc': c_venue})
         own.append({'time': t_str, 'loc': c_venue, 'named': True})
+        totals[(div, team)] += 1
 
     return placed, still
 
@@ -1906,15 +1961,32 @@ def _build_context(config):
             'day':             r.get('day', 'last'),
         })
 
-    # Every team plays at least `min_games` (owner rule, story 3.8): the places
-    # the bracket leaves short get a training game. The page already asks for
-    # some of these (the 13-team case), so only the missing ones are added.
+    # Games per team over the whole tournament (story 3.8c, #108): Setup's
+    # "At least" (0 = no minimum) and "At most".
     raw_min = sf.get('minGamesPerTeam')
     min_games = MIN_GAMES_PER_TEAM if raw_min is None or raw_min == '' else int(raw_min)
+    raw_max = sf.get('maxGamesPerTeam')
+    max_games = MAX_GAMES_PER_TEAM if raw_max is None or raw_max == '' else int(raw_max)
+    # (division, group letter, place) -> the games a team finishing in that
+    # place plays from the bracket: its group games and its playoff games.
+    place_games = {(d['name'], letter, place): n for d in divisions
+                   for (letter, place), n in _games_per_place(d, po_games).items()}
+
+    # A training game never takes a team above "At most": a request for a
+    # group place that already plays that many games is left out.
+    def _place_full(r):
+        m = _GROUP_POS_RE.match(r['t1'])
+        return bool(m) and place_games.get((r['divName'], m.group(2), int(m.group(1))), 0) >= max_games
+    required_training_games = [r for r in required_training_games if not _place_full(r)]
+
+    # Every team plays at least `min_games` (owner rule, story 3.8): the places
+    # the bracket leaves short get a training game, never more than "At most"
+    # allows. The page already asks for some of these (the 13-team case), so
+    # only the missing ones are added.
     asked = defaultdict(int)
     for r in required_training_games:
         asked[(r['divName'], r['t1'])] += 1
-    for r in _bracket_shortfall(divisions, po_games, min_games):
+    for r in _bracket_shortfall(divisions, po_games, min(min_games, max_games)):
         key = (r['divName'], r['t1'])
         if asked[key]:
             asked[key] -= 1
@@ -1928,6 +2000,7 @@ def _build_context(config):
         'show_courts': show_courts, 'show_court_divs': show_court_divs,
         'day_slots': day_slots, 'n_days': n_days,
         'max_gpd': max_gpd,
+        'min_games': min_games, 'max_games': max_games, 'place_games': place_games,
         'rule_rest': rule_rest, 'rule_venue_rest': rule_venue_rest,
         'rule_no_blank_day': rule_no_blank_day,
         'solver_settings': _parse_solver_settings(config.get('solverSettings')),

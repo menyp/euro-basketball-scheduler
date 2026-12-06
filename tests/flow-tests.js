@@ -272,6 +272,9 @@ async function pageOne() {
   check('No show-court warning: the U18 Finals are on the show courts (#107)',
     !p.doc.querySelector('.show-court-note') &&
     !Array.from(p.doc.querySelectorAll('#toast-stack .toast')).some((t) => /Show courts/.test(t.textContent)));
+  const gpt = p.win._testExports.getGamesPerTeamCheck();
+  check('The server\'s rule check is kept, and every team plays 4 to 5 games: no note (#108)',
+    !!gpt && gpt.breaks.length === 0 && gpt.more === 0 && !p.doc.querySelector('.games-per-team-note'));
   const sched = p.win._testExports.getSched();
   check('The page holds the solver result unchanged', canon(plain(sched)) === canon(savedResult.sched));
   const cards = p.doc.querySelectorAll('#schedOut .gc').length;

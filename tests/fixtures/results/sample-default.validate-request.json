@@ -307,6 +307,8 @@
   "setupFields": {
    "nDays": "3",
    "maxGPD": "2",
+   "minGamesPerTeam": 4,
+   "maxGamesPerTeam": 5,
    "lS": "13:30",
    "lE": "14:30",
    "mainVenue": "Blanes",

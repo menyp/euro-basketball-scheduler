@@ -30,165 +30,220 @@
     "court": null,
     "day": null,
     "div": "U14 GIRLS",
+    "games": 3,
+    "group": "A",
     "key": "games_per_team|U14 GIRLS|A|1|under|U14 GIRLS T06,U14 GIRLS T07",
+    "kind": "under",
+    "limit": 4,
     "message": "U14 GIRLS, Group A: 2 teams (U14 GIRLS T06, U14 GIRLS T07) would play 3 games finishing 1st, fewer than 4",
+    "place": 1,
     "rule": "games_per_team",
     "teams": [
      "U14 GIRLS T06",
      "U14 GIRLS T07"
     ],
     "time": null,
-    "title": "Every team plays 4 to 5 games, training games included (minGamesPerTeam, maxGamesPerTeam)",
+    "title": "Every team plays the games per team set in Setup, training games included (At least / At most, 4 to 5 unless changed: minGamesPerTeam, maxGamesPerTeam)",
     "venue": null
    },
    {
     "court": null,
     "day": null,
     "div": "U14 GIRLS",
+    "games": 3,
+    "group": "A",
     "key": "games_per_team|U14 GIRLS|A|2|under|U14 GIRLS T06,U14 GIRLS T07",
+    "kind": "under",
+    "limit": 4,
     "message": "U14 GIRLS, Group A: 2 teams (U14 GIRLS T06, U14 GIRLS T07) would play 3 games finishing 2nd, fewer than 4",
+    "place": 2,
     "rule": "games_per_team",
     "teams": [
      "U14 GIRLS T06",
      "U14 GIRLS T07"
     ],
     "time": null,
-    "title": "Every team plays 4 to 5 games, training games included (minGamesPerTeam, maxGamesPerTeam)",
+    "title": "Every team plays the games per team set in Setup, training games included (At least / At most, 4 to 5 unless changed: minGamesPerTeam, maxGamesPerTeam)",
     "venue": null
    },
    {
     "court": null,
     "day": null,
     "div": "U14 GIRLS",
+    "games": 3,
+    "group": "A",
     "key": "games_per_team|U14 GIRLS|A|3|under|U14 GIRLS T06,U14 GIRLS T07",
+    "kind": "under",
+    "limit": 4,
     "message": "U14 GIRLS, Group A: 2 teams (U14 GIRLS T06, U14 GIRLS T07) would play 3 games finishing 3rd, fewer than 4",
+    "place": 3,
     "rule": "games_per_team",
     "teams": [
      "U14 GIRLS T06",
      "U14 GIRLS T07"
     ],
     "time": null,
-    "title": "Every team plays 4 to 5 games, training games included (minGamesPerTeam, maxGamesPerTeam)",
+    "title": "Every team plays the games per team set in Setup, training games included (At least / At most, 4 to 5 unless changed: minGamesPerTeam, maxGamesPerTeam)",
     "venue": null
    },
    {
     "court": null,
     "day": null,
     "div": "U14 GIRLS",
+    "games": 3,
+    "group": "B",
     "key": "games_per_team|U14 GIRLS|B|1|under|U14 GIRLS T02,U14 GIRLS T08",
+    "kind": "under",
+    "limit": 4,
     "message": "U14 GIRLS, Group B: 2 teams (U14 GIRLS T02, U14 GIRLS T08) would play 3 games finishing 1st, fewer than 4",
+    "place": 1,
     "rule": "games_per_team",
     "teams": [
      "U14 GIRLS T02",
      "U14 GIRLS T08"
     ],
     "time": null,
-    "title": "Every team plays 4 to 5 games, training games included (minGamesPerTeam, maxGamesPerTeam)",
+    "title": "Every team plays the games per team set in Setup, training games included (At least / At most, 4 to 5 unless changed: minGamesPerTeam, maxGamesPerTeam)",
     "venue": null
    },
    {
     "court": null,
     "day": null,
     "div": "U14 GIRLS",
+    "games": 3,
+    "group": "B",
     "key": "games_per_team|U14 GIRLS|B|2|under|U14 GIRLS T02,U14 GIRLS T08",
+    "kind": "under",
+    "limit": 4,
     "message": "U14 GIRLS, Group B: 2 teams (U14 GIRLS T02, U14 GIRLS T08) would play 3 games finishing 2nd, fewer than 4",
+    "place": 2,
     "rule": "games_per_team",
     "teams": [
      "U14 GIRLS T02",
      "U14 GIRLS T08"
     ],
     "time": null,
-    "title": "Every team plays 4 to 5 games, training games included (minGamesPerTeam, maxGamesPerTeam)",
+    "title": "Every team plays the games per team set in Setup, training games included (At least / At most, 4 to 5 unless changed: minGamesPerTeam, maxGamesPerTeam)",
     "venue": null
    },
    {
     "court": null,
     "day": null,
     "div": "U14 GIRLS",
+    "games": 3,
+    "group": "B",
     "key": "games_per_team|U14 GIRLS|B|3|under|U14 GIRLS T02,U14 GIRLS T08",
+    "kind": "under",
+    "limit": 4,
     "message": "U14 GIRLS, Group B: 2 teams (U14 GIRLS T02, U14 GIRLS T08) would play 3 games finishing 3rd, fewer than 4",
+    "place": 3,
     "rule": "games_per_team",
     "teams": [
      "U14 GIRLS T02",
      "U14 GIRLS T08"
     ],
     "time": null,
-    "title": "Every team plays 4 to 5 games, training games included (minGamesPerTeam, maxGamesPerTeam)",
+    "title": "Every team plays the games per team set in Setup, training games included (At least / At most, 4 to 5 unless changed: minGamesPerTeam, maxGamesPerTeam)",
     "venue": null
    },
    {
     "court": null,
     "day": null,
     "div": "U14 GIRLS",
+    "games": 3,
+    "group": "C",
     "key": "games_per_team|U14 GIRLS|C|1|under|U14 GIRLS T03,U14 GIRLS T09",
+    "kind": "under",
+    "limit": 4,
     "message": "U14 GIRLS, Group C: 2 teams (U14 GIRLS T03, U14 GIRLS T09) would play 3 games finishing 1st, fewer than 4",
+    "place": 1,
     "rule": "games_per_team",
     "teams": [
      "U14 GIRLS T03",
      "U14 GIRLS T09"
     ],
     "time": null,
-    "title": "Every team plays 4 to 5 games, training games included (minGamesPerTeam, maxGamesPerTeam)",
+    "title": "Every team plays the games per team set in Setup, training games included (At least / At most, 4 to 5 unless changed: minGamesPerTeam, maxGamesPerTeam)",
     "venue": null
    },
    {
     "court": null,
     "day": null,
     "div": "U14 GIRLS",
+    "games": 3,
+    "group": "C",
     "key": "games_per_team|U14 GIRLS|C|2|under|U14 GIRLS T03,U14 GIRLS T09",
+    "kind": "under",
+    "limit": 4,
     "message": "U14 GIRLS, Group C: 2 teams (U14 GIRLS T03, U14 GIRLS T09) would play 3 games finishing 2nd, fewer than 4",
+    "place": 2,
     "rule": "games_per_team",
     "teams": [
      "U14 GIRLS T03",
      "U14 GIRLS T09"
     ],
     "time": null,
-    "title": "Every team plays 4 to 5 games, training games included (minGamesPerTeam, maxGamesPerTeam)",
+    "title": "Every team plays the games per team set in Setup, training games included (At least / At most, 4 to 5 unless changed: minGamesPerTeam, maxGamesPerTeam)",
     "venue": null
    },
    {
     "court": null,
     "day": null,
     "div": "U14 GIRLS",
+    "games": 3,
+    "group": "C",
     "key": "games_per_team|U14 GIRLS|C|3|under|U14 GIRLS T03,U14 GIRLS T09",
+    "kind": "under",
+    "limit": 4,
     "message": "U14 GIRLS, Group C: 2 teams (U14 GIRLS T03, U14 GIRLS T09) would play 3 games finishing 3rd, fewer than 4",
+    "place": 3,
     "rule": "games_per_team",
     "teams": [
      "U14 GIRLS T03",
      "U14 GIRLS T09"
     ],
     "time": null,
-    "title": "Every team plays 4 to 5 games, training games included (minGamesPerTeam, maxGamesPerTeam)",
+    "title": "Every team plays the games per team set in Setup, training games included (At least / At most, 4 to 5 unless changed: minGamesPerTeam, maxGamesPerTeam)",
     "venue": null
    },
    {
     "court": null,
     "day": null,
     "div": "U16 BOYS",
+    "games": 3,
+    "group": "D",
     "key": "games_per_team|U16 BOYS|D|1|under|U16 BOYS T04,U16 BOYS T05",
+    "kind": "under",
+    "limit": 4,
     "message": "U16 BOYS, Group D: 2 teams (U16 BOYS T04, U16 BOYS T05) would play 3 games finishing 1st, fewer than 4",
+    "place": 1,
     "rule": "games_per_team",
     "teams": [
      "U16 BOYS T04",
      "U16 BOYS T05"
     ],
     "time": null,
-    "title": "Every team plays 4 to 5 games, training games included (minGamesPerTeam, maxGamesPerTeam)",
+    "title": "Every team plays the games per team set in Setup, training games included (At least / At most, 4 to 5 unless changed: minGamesPerTeam, maxGamesPerTeam)",
     "venue": null
    },
    {
     "court": null,
     "day": null,
     "div": "U16 BOYS",
+    "games": 3,
+    "group": "D",
     "key": "games_per_team|U16 BOYS|D|2|under|U16 BOYS T04,U16 BOYS T05",
+    "kind": "under",
+    "limit": 4,
     "message": "U16 BOYS, Group D: 2 teams (U16 BOYS T04, U16 BOYS T05) would play 3 games finishing 2nd, fewer than 4",
+    "place": 2,
     "rule": "games_per_team",
     "teams": [
      "U16 BOYS T04",
      "U16 BOYS T05"
     ],
     "time": null,
-    "title": "Every team plays 4 to 5 games, training games included (minGamesPerTeam, maxGamesPerTeam)",
+    "title": "Every team plays the games per team set in Setup, training games included (At least / At most, 4 to 5 unless changed: minGamesPerTeam, maxGamesPerTeam)",
     "venue": null
    }
   ],
@@ -299,7 +354,7 @@
    {
     "breaks": 11,
     "id": "games_per_team",
-    "title": "Every team plays 4 to 5 games, training games included (minGamesPerTeam, maxGamesPerTeam)"
+    "title": "Every team plays the games per team set in Setup, training games included (At least / At most, 4 to 5 unless changed: minGamesPerTeam, maxGamesPerTeam)"
    },
    {
     "breaks": 0,

@@ -1195,6 +1195,175 @@ async function runShowCourtTests() {
   p2.dom.window.close();
 }
 
+// ── Games per team (#108) ─────────────────────────────────────────────────────
+async function runGamesPerTeamTests() {
+  section('GAMES PER TEAM — "At least" and "At most" in Setup (#108)');
+  const fixtures = path.resolve(__dirname, 'fixtures');
+  const { window, document, dom } = await bootApp();
+  const fn = window._testExports;
+  const minBox = () => document.getElementById('minGamesPerTeam');
+  const maxBox = () => document.getElementById('maxGamesPerTeam');
+  const sent = () => fn.buildSolverConfig().setupFields;
+  const setBoxes = (a, b) => { minBox().value = a; maxBox().value = b; };
+  const note = () => document.querySelector('.games-per-team-note');
+  const modal = document.getElementById('appConfirmModal');
+
+  // The page, the solver and the referee start from the same numbers.
+  const src = (f) => fs.readFileSync(path.resolve(__dirname, '..', f), 'utf8');
+  const num = (text, name) => +((text.match(new RegExp('^' + name + ' = (\\d+)', 'm')) || [])[1]);
+  const py = src('scheduler.py'), ref = src('referee.py'), dflt = fn.gamesPerTeamDefaults();
+  check('The page, the solver and the referee have the same defaults: 4 and 5',
+    dflt.min === 4 && dflt.max === 5 && num(py, 'MIN_GAMES_PER_TEAM') === 4 && num(py, 'MAX_GAMES_PER_TEAM') === 5 &&
+    num(ref, 'MIN_GAMES_PER_TEAM') === 4 && num(ref, 'MAX_GAMES_PER_TEAM') === 5);
+  const gpd = document.getElementById('maxGPD');
+  const after = (a, b) => !!(a.compareDocumentPosition(b) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+  check('Setup shows "At least" 4 and "At most" 5, under "Max games per team per day"',
+    minBox().value === '4' && maxBox().value === '5' && after(gpd, minBox()) && after(minBox(), maxBox()) &&
+    after(maxBox(), document.getElementById('finalTimes')));
+  const help = document.getElementById('gamesPerTeamRow').nextElementSibling.textContent.replace(/\s+/g, ' ');
+  check('The help text says what both boxes do, and what 0 means',
+    /A team below “at least” gets training games to reach it/.test(help) &&
+    /Training games never take a team above “at most”/.test(help) && /0 in “at least” = no minimum/.test(help), help);
+  check('The solver is sent 4 and 5, as numbers', sent().minGamesPerTeam === 4 && sent().maxGamesPerTeam === 5);
+  setBoxes('3', '6');
+  check('Changed numbers are what the solver is sent', sent().minGamesPerTeam === 3 && sent().maxGamesPerTeam === 6);
+  setBoxes('0', '5');
+  check('0 in "At least" is allowed and sent: no minimum',
+    fn.readGamesPerTeam().problems.length === 0 && sent().minGamesPerTeam === 0);
+
+  // What could the organiser get wrong? Each one is named in plain words.
+  [
+    ['6', '5', /^“At least” \(6\) is bigger than “At most” \(5\), so no team could meet both\.$/],
+    ['', '5', /^“At least” must be a whole number from 0 to 10 \(the box is empty\)\.$/],
+    ['4', '', /^“At most” must be a whole number from 1 to 10 \(the box is empty\)\.$/],
+    ['4', '0', /^“At most” must be a whole number from 1 to 10 \(it says “0”\)\.$/],
+    ['4.5', '5', /^“At least” must be a whole number from 0 to 10 \(it says “4\.5”\)\.$/],
+    ['-1', '5', /^“At least” must be a whole number from 0 to 10 \(it says “-1”\)\.$/],
+    ['4', '11', /^“At most” must be a whole number from 1 to 10 \(it says “11”\)\.$/]
+  ].forEach(function(c) {
+    setBoxes(c[0], c[1]);
+    const p = fn.readGamesPerTeam().problems;
+    check('At least "' + c[0] + '", at most "' + c[1] + '" is named in plain words', p.length === 1 && c[2].test(p[0]), p.join(' | '));
+  });
+
+  // Generate stops: one message, OK only, nothing changed.
+  setBoxes('6', '5');
+  const before = fn.getSched();
+  document.getElementById('genBtn').click();
+  await tick();
+  const title = document.getElementById('appConfirmTitle').textContent;
+  const body = document.getElementById('appConfirmBody').textContent;
+  check('Generate stops with one message when "At least" is bigger than "At most"', modal.classList.contains('active') &&
+    /Can’t generate yet: check “Games per team”/.test(title) && /“At least” \(6\) is bigger than “At most” \(5\)/.test(body) &&
+    /Fix it under Setup → Games per team, then Generate again\./.test(body), title + ' / ' + body.slice(0, 120));
+  check('The message only has OK', document.getElementById('appConfirmCancel').style.display === 'none');
+  document.getElementById('appConfirmOk').click();
+  await tick(200);
+  check('Nothing changes: the same schedule, the same numbers',
+    fn.getSched() === before && minBox().value === '6' && maxBox().value === '5' && !modal.classList.contains('active'));
+  setBoxes('4', '5');
+  document.getElementById('genBtn').click();
+  await tick(200);
+  for (let i = 0; i < 5 && modal.classList.contains('active'); i++) {   // shuttle-data reminders
+    check('No stop message once the numbers are right', !/Games per team/.test(document.getElementById('appConfirmTitle').textContent));
+    document.getElementById('appConfirmOk').click();
+    await tick(200);
+  }
+  check('Generate runs once the numbers are right', fn.getSched() !== before && !!fn.getSched().gameDays);
+
+  // The rules summary lists the setting (nothing sent to the solver is hidden).
+  document.getElementById('algoBtn').click();
+  const algo = document.getElementById('algoModalBody').textContent;
+  check('The rules summary lists "Rule 5b — Games per team"', (algo.match(/Rule 5b — Games per team \(whole tournament\)/g) || []).length === 2 &&
+    /at least 4, at most 5, training games included/.test(algo) && /Games \/ team \(tournament\): 4–5/.test(algo));
+  document.getElementById('algoModal').classList.remove('active');
+
+  // ── The note on the Schedule tab: the server's rule check ──
+  const setup = JSON.parse(fs.readFileSync(path.join(fixtures, 'sample-default.config.json'), 'utf8'));
+  const saved = JSON.parse(fs.readFileSync(path.join(fixtures, 'results', 'sample-default.result.json'), 'utf8'));
+  fn.importSolverResult(JSON.parse(JSON.stringify(saved)));
+  await tick();
+  check('The sample from the solver: no break, so no note',
+    !note() && !!fn.getGamesPerTeamCheck() && fn.getGamesPerTeamCheck().breaks.length === 0);
+
+  const groups = {};
+  fn.buildSolverConfig().divisions.forEach((d) => { groups[d.name] = d.manualGroups; });
+  const brk = (div, letter, place, kind, games, limit, teams) => ({
+    rule: 'games_per_team', div: div, group: letter, place: place, kind: kind, games: games, limit: limit, teams: teams,
+    message: div + ', Group ' + letter + ': ...', title: 'Every team plays the games per team set in Setup'
+  });
+  const shortA = groups['U14 GIRLS'][0], longB = groups['U16 BOYS'][1];
+  const withBreaks = JSON.parse(JSON.stringify(saved));
+  withBreaks.sched.noBlankDayWarnings = [{ divName: 'U14 GIRLS', team: '3rd Group A', day: 2 }];
+  withBreaks.check = {
+    ok: false,
+    rules: [{ id: 'games_per_team', breaks: 3 }],
+    breaks: [brk('U14 GIRLS', 'A', 3, 'under', 3, 4, shortA.slice()),
+             brk('U16 BOYS', 'B', 1, 'over', 6, 5, longB.slice(0, 2))],
+    moreBreaks: 0
+  };
+  fn.importSolverResult(withBreaks);
+  await tick();
+  const text = note() ? note().textContent.replace(/\s+/g, ' ') : '';
+  check('A place with too few games is named, with why (as the approved sketch)',
+    /1 team has fewer than 4 games/.test(text) && /U14 GIRLS, 3rd of Group A: 3 games\./.test(text) &&
+    /No free time was left for a training game\./.test(text), text.slice(0, 200));
+  check('A place with too many games is named, with who could finish there and what to change',
+    /1 team has more than 5 games/.test(text) &&
+    text.indexOf('U16 BOYS, 1st of Group B: 6 games, if ' + longB[0] + ' or ' + longB[1] + ' finishes there.') >= 0 &&
+    /To allow it, raise “At most” under Setup → Games per team\./.test(text), text.slice(0, 400));
+  check('Breaks the page was not sent are counted', /… and 1 more\./.test(text));
+  const blankLine = (t) => document.getElementById('schedOut').textContent.replace(/\s+/g, ' ').indexOf(t) >= 0;
+
+  // A team kept blank because it already plays "At most" games says so.
+  const atMost = JSON.parse(JSON.stringify(saved));
+  atMost.sched.noBlankDayWarnings = [{ divName: 'U16 BOYS', team: longB[0], day: 1, reason: 'maxGamesPerTeam' }];
+  fn.importSolverResult(atMost);
+  await tick();
+  check('A blank day kept because of "At most" says why',
+    blankLine('already plays the most games allowed (Setup → Games per team → At most), so no training game was added'));
+
+  // Saved in the JSON export and restored by the import.
+  fn.importSolverResult(withBreaks);
+  await tick();
+  setBoxes('3', '6');
+  const snap = JSON.parse(JSON.stringify(fn.buildSnapshot()));
+  check('Save JSON keeps both numbers and the rule check', snap.setupFields.minGamesPerTeam === '3' &&
+    snap.setupFields.maxGamesPerTeam === '6' && snap.gamesPerTeamCheck && snap.gamesPerTeamCheck.breaks.length === 2);
+  async function loadJson(obj) {
+    const was = fn.getSched();
+    const input = document.getElementById('jsonImportInput');
+    const file = new window.File([JSON.stringify(obj)], 'saved.json', { type: 'application/json' });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new window.Event('change', { bubbles: true }));
+    for (let i = 0; i < 30 && fn.getSched() === was; i++) await tick(100);
+    await tick(100);
+  }
+  const file = Object.assign({}, snap, { divisions: setup.divisions, sites: setup.sites });
+  setBoxes('4', '5');
+  window._setSched({});
+  await loadJson(file);
+  check('Load JSON restores both numbers and the note', minBox().value === '3' && maxBox().value === '6' &&
+    !!note() && /U14 GIRLS, 3rd of Group A: 3 games\./.test(note().textContent), minBox().value + '/' + maxBox().value);
+  const old = JSON.parse(JSON.stringify(file));
+  delete old.setupFields.minGamesPerTeam;
+  delete old.setupFields.maxGamesPerTeam;
+  delete old.gamesPerTeamCheck;
+  await loadJson(old);
+  check('A file saved before this setting existed gets 4 and 5, and no note',
+    minBox().value === '4' && maxBox().value === '5' && !note() && fn.getGamesPerTeamCheck() === null,
+    minBox().value + '/' + maxBox().value);
+
+  // A schedule from the fallback scheduler has no server rule check: no note.
+  fn.importSolverResult(withBreaks);
+  await tick();
+  document.getElementById('genBtn').click();
+  await tick(200);
+  for (let i = 0; i < 5 && modal.classList.contains('active'); i++) { document.getElementById('appConfirmOk').click(); await tick(200); }
+  check('The fallback scheduler leaves no stale note', !note() && fn.getGamesPerTeamCheck() === null);
+  dom.window.close();
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 (async function main() {
   console.log('=======================================================');
@@ -1209,6 +1378,7 @@ async function runShowCourtTests() {
   try { await runBracketContractTests(); } catch (e) { console.error('Bracket tests crashed:', e.message, e.stack); failed++; }
   try { await runSupportedSplitTests(); } catch (e) { console.error('Split tests crashed:', e.message, e.stack); failed++; }
   try { await runShowCourtTests(); } catch (e) { console.error('Show court tests crashed:', e.message, e.stack); failed++; }
+  try { await runGamesPerTeamTests(); } catch (e) { console.error('Games per team tests crashed:', e.message, e.stack); failed++; }
 
   console.log('\n═══════════════════════════════════════════════════════');
   console.log(' Results: ' + passed + ' passed, ' + failed + ' failed');

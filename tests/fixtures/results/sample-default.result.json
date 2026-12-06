@@ -108,7 +108,7 @@
    {
     "breaks": 0,
     "id": "games_per_team",
-    "title": "Every team plays 4 to 5 games, training games included (minGamesPerTeam, maxGamesPerTeam)"
+    "title": "Every team plays the games per team set in Setup, training games included (At least / At most, 4 to 5 unless changed: minGamesPerTeam, maxGamesPerTeam)"
    },
    {
     "breaks": 0,
@@ -4271,6 +4271,8 @@
   "mainVenueSF": false,
   "mainVenueSFMode": "mandatory",
   "maxGPD": "2",
+  "maxGamesPerTeam": 5,
+  "minGamesPerTeam": 4,
   "nDays": "3",
   "ruleNoBlankDay": true,
   "ruleRest": true,
