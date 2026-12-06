@@ -36,6 +36,7 @@ SUITES = {
     'page-flow': ['node', 'tests/flow-tests.js'],
     'page-unit': ['node', 'tests/unit-tests.js'],
     'page-smoke': ['node', 'tests/smoke-test.js'],
+    'show-courts': PYTEST + ['-m', 'slow or not slow', 'tests/python/test_show_courts.py'],
 }
 
 FAIL_JS = " throw new Error('planted bug');"
@@ -239,6 +240,32 @@ BUGS = [
     ('G4', 'The Groups tab no longer marks a division Generate will stop for', 'index.html',
      [('      var _support = hasOversized ? null : divisionSupportProblem(d);', '      var _support = null;')],
      ['page-unit', 'page-flow']),
+
+    # ── Show courts (#107) ──
+    ('SC1', 'The solver no longer prefers the show courts for the ticked Finals', 'scheduler.py',
+     [("        pen = SHOW_COURT_WEIGHT * _age_weight(po_games[p]['divName'])",
+       "        pen = 0 * _age_weight(po_games[p]['divName'])")], ['show-courts']),
+    ('SC2', 'Show courts are a hard rule again, so a Final can be left out', 'scheduler.py',
+     [('                        obj_terms.append(pen * y[p, d, s, c])',
+       '                        po_model.add(y[p, d, s, c] == 0)')], ['show-courts']),
+    ('SC3', 'Show courts share the court ordering with the venue\'s other courts', 'scheduler.py',
+     [('    if show_court_finals:\n        po_court_groups = []', '    if False:\n        po_court_groups = []')],
+     ['show-courts']),
+    ('SC4', 'The show-court weight is big enough to move a Final away from its time', 'scheduler.py',
+     [('SHOW_COURT_WEIGHT = 4\n', 'SHOW_COURT_WEIGHT = 50\n')], ['python']),
+    ('SC5', 'The page sends ticked divisions that are not in the team list', 'index.html',
+     [('        showCourtDivs: showCourtDivsInUse(),', '        showCourtDivs: showCourts.divs.slice(),')],
+     ['page-unit']),
+    ('SC6', 'Load JSON forgets which divisions were ticked', 'index.html',
+     [('divs: Array.isArray(sf.showCourtDivs) ? sf.showCourtDivs.slice() : DEFAULT_SHOW_COURT_DIVS.slice()',
+       'divs: DEFAULT_SHOW_COURT_DIVS.slice()')], ['page-unit']),
+    ('SC7', 'The warning misses Finals kept in the Playoffs group (as the solver stores them)', 'index.html',
+     [("        _dayDivGames(dv).forEach(function (g) {\n          if (g.lbl !== 'FINAL'",
+       "        (dv.games || []).forEach(function (g) {\n          if (g.lbl !== 'FINAL'")], ['page-unit']),
+    ('SC8', 'No warning right after Generate', 'index.html',
+     [("      'success');\n    warnShowCourtMisses();", "      'success');")], ['page-unit']),
+    ('SC9', 'The Schedule tab no longer shows the show-court note', 'index.html',
+     [('    if (_scMisses.length) {', '    if (false) {')], ['page-unit']),
 ]
 
 

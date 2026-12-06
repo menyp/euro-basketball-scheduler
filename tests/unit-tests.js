@@ -1049,6 +1049,152 @@ async function runSupportedSplitTests() {
   dom.window.close();
 }
 
+// ── Show courts (#107) ────────────────────────────────────────────────────────
+async function runShowCourtTests() {
+  section('SHOW COURTS — the Finals of the ticked divisions try to use the main venue\'s last courts (#107)');
+  const fixtures = path.resolve(__dirname, 'fixtures');
+  const { window, document, dom } = await bootApp();
+  const fn = window._testExports;
+  const body = () => document.getElementById('showCourtsBody');
+  const toggle = () => document.getElementById('showCourtsOn');
+  const boxes = () => Array.from(body().querySelectorAll('input.sc-div'));
+  const ticked = () => boxes().filter((cb) => cb.checked).map((cb) => cb.getAttribute('data-div'));
+  const sent = () => fn.buildSolverConfig().setupFields;
+  const box = (name) => boxes().find((cb) => cb.getAttribute('data-div') === name);
+
+  // The page and the solver must agree (scheduler.py has the same numbers).
+  const py = fs.readFileSync(path.resolve(__dirname, '..', 'scheduler.py'), 'utf8');
+  const pyCount = (py.match(/^SHOW_COURT_COUNT = (\d+)/m) || [])[1];
+  const pyDivs = ((py.match(/^DEFAULT_SHOW_COURT_DIVS = \(([^)]*)\)/m) || [])[1] || '').match(/'[^']+'/g) || [];
+  check('The page and the solver use the same number of show courts', +pyCount === fn.showCourtCount(),
+    'solver ' + pyCount + ', page ' + fn.showCourtCount());
+  check('The page and the solver tick the same divisions by default',
+    JSON.stringify(pyDivs.map((s) => s.slice(1, -1))) === JSON.stringify(fn.getShowCourts().divs), pyDivs.join(', '));
+
+  // The sample setup: Blanes has 5 courts, so the show courts are Court 4 and Court 5.
+  check('The row starts on, with U18 BOYS and U18 GIRLS ticked',
+    toggle().checked && JSON.stringify(ticked()) === '["U18 BOYS","U18 GIRLS"]', ticked().join(', '));
+  check('The row names the real courts', /Court 4 and Court 5 \(the last 2 courts of Blanes\)/.test(body().textContent),
+    body().textContent.slice(0, 120));
+  check('Every division of the team list can be ticked', boxes().length === 7, boxes().length + ' boxes');
+  check('The solver is sent the switch and the ticked divisions',
+    sent().showCourts === true && JSON.stringify(sent().showCourtDivs) === '["U18 BOYS","U18 GIRLS"]');
+
+  box('U18 GIRLS').click();
+  box('U16 BOYS').click();
+  await tick();
+  check('Ticking and unticking changes what the solver is sent',
+    JSON.stringify(sent().showCourtDivs) === '["U18 BOYS","U16 BOYS"]', JSON.stringify(sent().showCourtDivs));
+
+  toggle().click();
+  await tick();
+  check('Switched off: the solver is told, and the tick boxes are greyed out',
+    sent().showCourts === false && sent().showCourtDivs.length === 0 && boxes().every((cb) => cb.disabled));
+  toggle().click();
+  await tick();
+  check('Switched on again: the same ticks come back', sent().showCourts === true &&
+    JSON.stringify(sent().showCourtDivs) === '["U18 BOYS","U16 BOYS"]' && boxes().every((cb) => !cb.disabled));
+
+  // The court names follow the venues.
+  const blanesCourts = document.querySelector('#siteList input.snum[data-si="0"]');
+  blanesCourts.value = '6';
+  blanesCourts.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await tick();
+  check('More courts at the main venue: the row names the new last 2', /Court 5 and Court 6/.test(body().textContent));
+  blanesCourts.value = '5';
+  blanesCourts.dispatchEvent(new window.Event('input', { bubbles: true }));
+  const mainSel = document.getElementById('mainVenue');
+  mainSel.value = 'Pineda';
+  mainSel.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await tick();
+  check('A main venue with 1 court: the row says it does nothing',
+    /Pineda has fewer than 2 courts, so there are no show courts/.test(body().textContent) && fn.showCourtList().length === 0,
+    body().textContent.slice(0, 100));
+  mainSel.value = 'Blanes';
+  mainSel.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await tick();
+
+  // A division named a little differently is not ticked, and is not sent.
+  document.getElementById('pasteBox').value = 'U18 Boys: A 1, A 2, A 3, A 4, A 5, A 6, A 7, A 8\nU16 GIRLS: B 1, B 2, B 3, B 4';
+  document.getElementById('parseBtn').click();
+  await tick();
+  check('"U18 Boys" is not "U18 BOYS": it shows unticked and nothing is sent for it',
+    ticked().length === 0 && boxes().length === 2 && sent().showCourtDivs.length === 0, ticked().join(', '));
+  dom.window.close();
+
+  // ── After Generate and on the Schedule tab ──
+  const p2 = await bootApp();
+  const w2 = p2.window, d2 = p2.document, fn2 = w2._testExports;
+  const setup = JSON.parse(fs.readFileSync(path.join(fixtures, 'sample-default.config.json'), 'utf8'));
+  const saved = JSON.parse(fs.readFileSync(path.join(fixtures, 'results', 'sample-default.result.json'), 'utf8'));
+  // Move one Final: the solver's playoff games sit in a "<division> — Playoffs" group.
+  function schedWith(moves) {
+    const s = JSON.parse(JSON.stringify(saved.sched));
+    s.gameDays.forEach((de) => de.divs.forEach((dv) => Object.keys(dv.groups || {}).forEach((gk) => {
+      dv.groups[gk].games.forEach((g) => {
+        if (g.lbl === 'FINAL' && moves[dv.name]) { g.court = moves[dv.name]; }
+      });
+    })));
+    return s;
+  }
+  w2._setSched(schedWith({}));
+  check('The saved sample has its U18 Finals on the show courts: no warning', fn2.findShowCourtMisses().length === 0);
+  // U18 GIRLS to Court 1 and U16 GIRLS to Court 5: both show courts are in use at 17:30.
+  const swapped = schedWith({ 'U18 GIRLS': 'Court 1', 'U16 GIRLS': 'Court 5' });
+  w2._setSched(swapped);
+  const miss = fn2.findShowCourtMisses();
+  check('A ticked Final off the show courts is found, with the reason',
+    miss.length === 1 && miss[0].divName === 'U18 GIRLS' && miss[0].court === 'Court 1' && miss[0].allTaken === true,
+    JSON.stringify(miss));
+  w2._setSched(schedWith({ 'U18 GIRLS': 'Court 7' }));
+  const free = fn2.findShowCourtMisses();
+  check('When a show court was free, the reason says so', free.length === 1 && free[0].allTaken === false);
+
+  // Right after Generate: a warning that stays until closed. (bootApp already
+  // generated offline; the fallback scheduler knows no show courts, so the
+  // page warned then too. The newest warning is this Generate's.)
+  fn2.importSolverResult({ sched: swapped, unscheduledGames: [] });
+  await tick();
+  const toast = Array.from(d2.querySelectorAll('#toast-stack .toast')).filter((t) => /Show courts/.test(t.textContent)).pop();
+  check('Generate shows a warning naming the Final', !!toast &&
+    /1 Final is not on a show court/.test(toast.textContent) && /U18 GIRLS Final is on Court 1/.test(toast.textContent) &&
+    /both were in use at that time/.test(toast.textContent), toast ? toast.textContent.slice(0, 140) : 'no warning');
+  const note = d2.querySelector('#schedOut .show-court-note, .show-court-note');
+  check('The Schedule tab shows the yellow note too', !!note && /U18 GIRLS Final is on Court 1/.test(note.textContent),
+    note ? note.textContent.slice(0, 120) : 'no note');
+
+  // Saved in the JSON export and restored by the import.
+  async function loadJson(obj) {
+    const input = d2.getElementById('jsonImportInput');
+    const file = new w2.File([JSON.stringify(obj)], 'saved.json', { type: 'application/json' });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new w2.Event('change', { bubbles: true }));
+    for (let i = 0; i < 30 && fn2.getSched() === before; i++) await tick(100);
+    await tick(100);
+  }
+  let before;
+  w2._setShowCourts(false, ['U16 BOYS']);
+  const snap = fn2.buildSnapshot();
+  check('Save JSON keeps the setting', snap.setupFields.showCourts === false &&
+    JSON.stringify(snap.setupFields.showCourtDivs) === '["U16 BOYS"]');
+  const file = Object.assign({}, JSON.parse(JSON.stringify(snap)), { divisions: setup.divisions, sites: setup.sites, sched: swapped });
+  w2._setShowCourts(true, ['U18 BOYS']);
+  before = fn2.getSched();
+  await loadJson(file);
+  check('Load JSON restores it', JSON.stringify(fn2.getShowCourts()) === '{"on":false,"divs":["U16 BOYS"]}' &&
+    !d2.getElementById('showCourtsOn').checked, JSON.stringify(fn2.getShowCourts()));
+  const old = JSON.parse(JSON.stringify(file));
+  delete old.setupFields.showCourts;
+  delete old.setupFields.showCourtDivs;
+  before = fn2.getSched();
+  await loadJson(old);
+  check('A file saved before this setting existed gets the old U18 rule',
+    JSON.stringify(fn2.getShowCourts()) === '{"on":true,"divs":["U18 BOYS","U18 GIRLS"]}', JSON.stringify(fn2.getShowCourts()));
+  const note2 = d2.querySelector('.show-court-note');
+  check('A loaded schedule with a Final off the show courts shows the note', !!note2 && /U18 GIRLS Final/.test(note2.textContent));
+  p2.dom.window.close();
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 (async function main() {
   console.log('=======================================================');
@@ -1062,6 +1208,7 @@ async function runSupportedSplitTests() {
   try { await runExcelTests(); } catch (e) { console.error('Excel tests crashed:', e.message, e.stack); failed++; }
   try { await runBracketContractTests(); } catch (e) { console.error('Bracket tests crashed:', e.message, e.stack); failed++; }
   try { await runSupportedSplitTests(); } catch (e) { console.error('Split tests crashed:', e.message, e.stack); failed++; }
+  try { await runShowCourtTests(); } catch (e) { console.error('Show court tests crashed:', e.message, e.stack); failed++; }
 
   console.log('\n═══════════════════════════════════════════════════════');
   console.log(' Results: ' + passed + ' passed, ' + failed + ' failed');

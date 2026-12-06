@@ -30,6 +30,22 @@ MAX_ITERATIONS = 4
 UNPLACED_WEIGHT = 1_000_000  # dominates any soft-preference penalty
 MIN_GAMES_PER_TEAM = 4       # owner rule, December 2026: every team plays 4 to 5 games (the referee agrees)
 
+# Show courts (story #107): the Finals of the ticked divisions try to use the
+# main venue's last SHOW_COURT_COUNT courts. Setup sends `showCourts` (on/off)
+# and `showCourtDivs` (the ticked divisions); a config without them gets the
+# defaults below, which match the old fixed U18 rule. The page has the same
+# count (SHOW_COURT_COUNT in index.html; a page test compares the two).
+SHOW_COURT_COUNT = 2
+DEFAULT_SHOW_COURT_DIVS = ('U18 BOYS', 'U18 GIRLS')
+# It is a preference, never a reason to leave a Final out. Owner decision of
+# 6 December 2026: when more ticked Finals want the Final time than there are
+# show courts, the time wins. So the penalty for a Final off the show courts
+# (this weight x the division's age weight, 1..4: at most 16) stays below the
+# cost of moving a Final one slot away from its target time (18 x age weight
+# per 90 minutes, minus 1 for the earlier slot: at least 17). Older divisions
+# pay more, so they get the show courts first.
+SHOW_COURT_WEIGHT = 4
+
 # Global court numbering used by the Basketball Complex signage:
 # Blanes 1-6, Palafolls 7-8, Tordera 9-10, Pineda 11. Applied per-venue
 # (case-insensitive). Unrecognised venues fall back to "<Venue> Court N".
@@ -1518,6 +1534,16 @@ def _build_context(config):
     main_venue_lower = main_venue.lower()
     blanes_courts = [i for i, c in enumerate(courts)
                      if c['venue'].lower().find(main_venue_lower) != -1]
+    # Show courts (#107): the main venue's last SHOW_COURT_COUNT courts, used
+    # as a preference for the Finals of the ticked divisions. None when the
+    # switch is off or the main venue has too few courts.
+    show_courts_on = bool(sf.get('showCourts', True))
+    show_court_divs = sf.get('showCourtDivs')
+    if show_court_divs is None:
+        show_court_divs = DEFAULT_SHOW_COURT_DIVS
+    show_courts = (blanes_courts[-SHOW_COURT_COUNT:]
+                   if show_courts_on and len(blanes_courts) >= SHOW_COURT_COUNT else [])
+    show_court_divs = set(show_court_divs) if show_courts else set()
     # Secondary venue courts (only used by the High-Priority tier).
     secondary_courts = []
     if secondary_venue and secondary_venue.lower() != main_venue_lower:
@@ -1899,6 +1925,7 @@ def _build_context(config):
         'config': config, 'divisions': divisions, 'sites_cfg': sites_cfg,
         'courts': courts, 'num_courts': num_courts,
         'blanes_courts': blanes_courts, 'main_venue': main_venue,
+        'show_courts': show_courts, 'show_court_divs': show_court_divs,
         'day_slots': day_slots, 'n_days': n_days,
         'max_gpd': max_gpd,
         'rule_rest': rule_rest, 'rule_venue_rest': rule_venue_rest,
@@ -2554,6 +2581,11 @@ def _solve_phase2(ctx, rr_result, rr_occupied, time_limit, po_excluded_cells=Non
     groups = ctx['groups']
     po_games = ctx['po_games']
     num_po = len(po_games)
+    # Show courts (#107): the ticked Finals in this phase prefer them.
+    show_court_set = set(ctx.get('show_courts') or [])
+    show_court_divs = ctx.get('show_court_divs') or set()
+    show_court_finals = [p for p, pg in enumerate(po_games)
+                         if show_court_set and pg.get('lbl') == 'FINAL' and pg['divName'] in show_court_divs]
 
     _progress(f"Phase 2: placing {num_po} PO games...")
     po_model = cp_model.CpModel()
@@ -2697,19 +2729,8 @@ def _solve_phase2(ctx, rr_result, rr_occupied, time_limit, po_excluded_cells=Non
                         if c not in blanes_courts:
                             po_model.add(y[p, d, s, c] == 0)
 
-    # Premium courts: the last 2 Blanes courts are reserved for U18 BOYS Final
-    # and U18 GIRLS Final (the "showcase" games). Forces those Finals to land
-    # on premium courts. Only applies when at least 2 Blanes courts exist.
-    PREMIUM_DIVS = {'U18 BOYS', 'U18 GIRLS'}
-    if len(blanes_courts) >= 2:
-        premium_court_set = set(blanes_courts[-2:])
-        for p, pg in enumerate(po_games):
-            if pg.get('type') == 'Final' and pg.get('divName') in PREMIUM_DIVS:
-                for d in range(n_days):
-                    for s in range(len(day_slots[d])):
-                        for c in range(num_courts):
-                            if c not in premium_court_set:
-                                po_model.add(y[p, d, s, c] == 0)
+    # Show courts (#107) are a preference in the objective below, not a
+    # constraint here: a Final is never left out because they are taken.
 
     # SF before Final/3rd with venue-aware gap (Rule 4 + 7).
     # Only enforced WHEN BOTH ARE PLACED: if SF is placed late, only Final cells
@@ -2758,7 +2779,17 @@ def _solve_phase2(ctx, rr_result, rr_occupied, time_limit, po_excluded_cells=Non
     if po_excluded_cells:
         for (_p, _d, _s, _c) in po_excluded_cells:
             _po_excluded_cell_set.add((_d, _s, _c))
-    for grp in ctx['venue_court_groups']:
+    # Show courts (#107) are not interchangeable with the venue's other courts
+    # when a ticked Final is in this phase: they get their own group, so the
+    # ordering never pushes a Final off them.
+    po_court_groups = ctx['venue_court_groups']
+    if show_court_finals:
+        po_court_groups = []
+        for grp in ctx['venue_court_groups']:
+            for part in ([c for c in grp if c not in show_court_set], [c for c in grp if c in show_court_set]):
+                if len(part) >= 2:
+                    po_court_groups.append(part)
+    for grp in po_court_groups:
         for d in range(n_days):
             for s in range(len(day_slots[d])):
                 symmetric = True
@@ -3027,6 +3058,17 @@ def _solve_phase2(ctx, rr_result, rr_occupied, time_limit, po_excluded_cells=Non
                         continue  # main venue → no penalty
                     pen = SECONDARY_PENALTY if c in secondary_courts_set else ELSEWHERE_PENALTY
                     obj_terms.append(pen * y[p, d, s, c])
+
+    # Show courts (#107): a ticked division's Final pays a small penalty on
+    # any other court. Small on purpose: it chooses the court, never the time
+    # (see SHOW_COURT_WEIGHT), and placing a game always wins.
+    for p in show_court_finals:
+        pen = SHOW_COURT_WEIGHT * _age_weight(po_games[p]['divName'])
+        for d in range(n_days):
+            for s in range(len(day_slots[d])):
+                for c in range(num_courts):
+                    if c not in show_court_set:
+                        obj_terms.append(pen * y[p, d, s, c])
 
     # Soft: 3rd Place before Final (convention — Final is the tournament
     # climax). Uses global-slot int vars channeled to y; penalty fires only

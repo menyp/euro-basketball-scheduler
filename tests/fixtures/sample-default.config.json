@@ -321,6 +321,11 @@
   "mainVenueFinalMode": "mandatory",
   "mainVenue3rdMode": "mandatory",
   "mainVenueSFMode": "mandatory",
+  "showCourts": true,
+  "showCourtDivs": [
+   "U18 BOYS",
+   "U18 GIRLS"
+  ],
   "dayHours": [
    {
     "start": "09:00",

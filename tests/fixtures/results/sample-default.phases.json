@@ -2069,7 +2069,7 @@
     [
      1,
      6,
-     4
+     3
     ]
    ],
    [
@@ -2084,7 +2084,7 @@
     2,
     [
      2,
-     3,
+     2,
      2
     ]
    ],
@@ -2092,52 +2092,20 @@
     3,
     [
      2,
-     4,
-     4
+     3,
+     0
     ]
    ],
    [
     4,
     [
-     2,
-     0,
-     6
+     1,
+     6,
+     4
     ]
    ],
    [
     5,
-    [
-     2,
-     0,
-     9
-    ]
-   ],
-   [
-    6,
-    [
-     2,
-     3,
-     7
-    ]
-   ],
-   [
-    7,
-    [
-     2,
-     4,
-     6
-    ]
-   ],
-   [
-    8,
-    [
-     1,
-     6,
-     1
-    ]
-   ],
-   [
-    9,
     [
      1,
      5,
@@ -2145,18 +2113,50 @@
     ]
    ],
    [
-    10,
+    6,
     [
      2,
      2,
+     9
+    ]
+   ],
+   [
+    7,
+    [
+     2,
+     3,
      5
+    ]
+   ],
+   [
+    8,
+    [
+     2,
+     0,
+     9
+    ]
+   ],
+   [
+    9,
+    [
+     2,
+     0,
+     5
+    ]
+   ],
+   [
+    10,
+    [
+     2,
+     3,
+     8
     ]
    ],
    [
     11,
     [
      2,
-     2,
+     4,
      7
     ]
    ],
@@ -2165,15 +2165,15 @@
     [
      2,
      0,
-     5
+     7
     ]
    ],
    [
     13,
     [
      2,
-     1,
-     1
+     0,
+     3
     ]
    ],
    [
@@ -2188,39 +2188,39 @@
     15,
     [
      2,
-     3,
-     3
+     5,
+     0
     ]
    ],
    [
     16,
     [
      2,
-     3,
-     8
+     4,
+     9
     ]
    ],
    [
     17,
     [
      2,
-     4,
-     5
+     3,
+     9
     ]
    ],
    [
     18,
     [
      2,
-     2,
-     9
+     3,
+     7
     ]
    ],
    [
     19,
     [
      2,
-     3,
+     4,
      5
     ]
    ],
@@ -2236,7 +2236,7 @@
     21,
     [
      2,
-     4,
+     1,
      7
     ]
    ],
@@ -2245,15 +2245,15 @@
     [
      2,
      1,
-     7
+     9
     ]
    ],
    [
     23,
     [
      2,
-     1,
-     6
+     0,
+     0
     ]
    ],
    [
@@ -2261,7 +2261,7 @@
     [
      2,
      4,
-     3
+     0
     ]
    ],
    [
@@ -2269,7 +2269,7 @@
     [
      2,
      5,
-     2
+     1
     ]
    ],
    [
@@ -2277,7 +2277,7 @@
     [
      2,
      2,
-     1
+     0
     ]
    ],
    [
@@ -2285,15 +2285,15 @@
     [
      2,
      0,
-     3
+     4
     ]
    ],
    [
     28,
     [
      2,
-     0,
-     0
+     2,
+     1
     ]
    ],
    [
@@ -2301,23 +2301,23 @@
     [
      2,
      2,
-     2
+     4
     ]
    ],
    [
     30,
     [
      2,
-     0,
-     4
+     2,
+     3
     ]
    ],
    [
     31,
     [
      2,
-     3,
-     0
+     1,
+     1
     ]
    ],
    [
@@ -2341,7 +2341,7 @@
     [
      2,
      4,
-     1
+     4
     ]
    ],
    [
@@ -2357,7 +2357,7 @@
     [
      1,
      5,
-     3
+     4
     ]
    ],
    [
@@ -2373,15 +2373,15 @@
     [
      2,
      1,
-     0
+     3
     ]
    ],
    [
     39,
     [
      2,
-     2,
-     4
+     1,
+     0
     ]
    ],
    [
@@ -2389,7 +2389,7 @@
     [
      1,
      5,
-     0
+     3
     ]
    ],
    [
@@ -2397,39 +2397,39 @@
     [
      1,
      6,
-     3
+     1
     ]
    ],
    [
     42,
     [
      2,
-     1,
-     4
+     3,
+     3
     ]
    ],
    [
     43,
     [
      2,
-     2,
-     0
+     3,
+     2
     ]
    ],
    [
     44,
     [
-     1,
-     6,
-     5
+     2,
+     0,
+     6
     ]
    ],
    [
     45,
     [
-     1,
-     6,
-     6
+     2,
+     0,
+     2
     ]
    ],
    [
@@ -2444,39 +2444,39 @@
     47,
     [
      2,
-     5,
-     1
+     4,
+     3
     ]
    ],
    [
     48,
     [
-     2,
-     0,
+     1,
+     6,
      7
     ]
    ],
    [
     49,
     [
-     2,
-     0,
-     8
+     1,
+     5,
+     0
     ]
    ],
    [
     50,
     [
      2,
-     3,
-     9
+     1,
+     6
     ]
    ],
    [
     51,
     [
      2,
-     3,
+     4,
      6
     ]
    ],
@@ -2484,8 +2484,8 @@
     52,
     [
      1,
-     5,
-     2
+     6,
+     9
     ]
    ],
    [
@@ -2493,23 +2493,23 @@
     [
      1,
      6,
-     7
+     6
     ]
    ],
    [
     54,
     [
      2,
-     1,
-     9
+     2,
+     6
     ]
    ],
    [
     55,
     [
      2,
-     1,
-     5
+     0,
+     8
     ]
    ],
    [
@@ -2517,7 +2517,7 @@
     [
      1,
      6,
-     9
+     8
     ]
    ],
    [
@@ -2525,7 +2525,7 @@
     [
      1,
      5,
-     6
+     8
     ]
    ],
    [
@@ -2533,7 +2533,7 @@
     [
      2,
      4,
-     0
+     1
     ]
    ],
    [
@@ -2541,15 +2541,15 @@
     [
      2,
      5,
-     0
+     2
     ]
    ],
    [
     60,
     [
      1,
-     5,
-     4
+     6,
+     5
     ]
    ],
    [
@@ -2557,7 +2557,7 @@
     [
      1,
      5,
-     8
+     6
     ]
    ],
    [
@@ -2565,23 +2565,23 @@
     [
      2,
      2,
-     8
+     5
     ]
    ],
    [
     63,
     [
      2,
-     0,
-     1
+     2,
+     7
     ]
    ],
    [
     64,
     [
      1,
-     6,
-     8
+     5,
+     2
     ]
    ],
    [
@@ -2597,23 +2597,23 @@
     [
      2,
      2,
-     6
+     8
     ]
    ],
    [
     67,
     [
      2,
-     4,
-     8
+     3,
+     6
     ]
    ],
    [
     68,
     [
      2,
-     2,
-     3
+     1,
+     5
     ]
    ],
    [
@@ -2621,7 +2621,7 @@
     [
      2,
      0,
-     2
+     1
     ]
    ],
    [
@@ -2645,7 +2645,7 @@
     [
      2,
      1,
-     3
+     4
     ]
    ],
    [
@@ -2661,8 +2661,8 @@
    {
     "bracket": "Championship (1st\u20134th)",
     "color": "#FF6B00",
-    "court": "Court 5",
-    "courtIdx": 4,
+    "court": "Court 4",
+    "courtIdx": 3,
     "day": 1,
     "divName": "U12 MIXED",
     "lbl": "SF 1",
@@ -2697,66 +2697,21 @@
     "divName": "U12 MIXED",
     "lbl": "3rd Place",
     "loc": "Blanes",
-    "minutes": 870,
-    "slotIdx": 3,
+    "minutes": 720,
+    "slotIdx": 2,
     "t1": "",
     "t2": "",
-    "time": "14:30"
+    "time": "12:00"
    },
    {
     "bracket": "Championship (1st\u20134th)",
     "color": "#FF6B00",
-    "court": "Court 5",
-    "courtIdx": 4,
+    "court": "Court 1",
+    "courtIdx": 0,
     "day": 2,
     "divName": "U12 MIXED",
     "lbl": "FINAL",
     "loc": "Blanes",
-    "minutes": 960,
-    "slotIdx": 4,
-    "t1": "",
-    "t2": "",
-    "time": "16:00"
-   },
-   {
-    "bracket": "Silver (5th\u20138th)",
-    "color": "#FF6B00",
-    "court": "Santa Susanna Court 2",
-    "courtIdx": 6,
-    "day": 2,
-    "divName": "U12 MIXED",
-    "lbl": "SF 1",
-    "loc": "Santa Susanna",
-    "minutes": 540,
-    "slotIdx": 0,
-    "t1": "2nd Group A",
-    "t2": "2nd Group B",
-    "time": "09:00"
-   },
-   {
-    "bracket": "Silver (5th\u20138th)",
-    "color": "#FF6B00",
-    "court": "Court 11",
-    "courtIdx": 9,
-    "day": 2,
-    "divName": "U12 MIXED",
-    "lbl": "SF 2",
-    "loc": "Pineda",
-    "minutes": 540,
-    "slotIdx": 0,
-    "t1": "2nd Group C",
-    "t2": "2nd Group D",
-    "time": "09:00"
-   },
-   {
-    "bracket": "Silver (5th\u20138th)",
-    "color": "#FF6B00",
-    "court": "Court 7",
-    "courtIdx": 7,
-    "day": 2,
-    "divName": "U12 MIXED",
-    "lbl": "5th/6th",
-    "loc": "Palafolls",
     "minutes": 870,
     "slotIdx": 3,
     "t1": "",
@@ -2766,35 +2721,20 @@
    {
     "bracket": "Silver (5th\u20138th)",
     "color": "#FF6B00",
-    "court": "Santa Susanna Court 2",
-    "courtIdx": 6,
-    "day": 2,
-    "divName": "U12 MIXED",
-    "lbl": "7th/8th",
-    "loc": "Santa Susanna",
-    "minutes": 960,
-    "slotIdx": 4,
-    "t1": "",
-    "t2": "",
-    "time": "16:00"
-   },
-   {
-    "bracket": "Bronze (9th\u201312th)",
-    "color": "#FF6B00",
-    "court": "Court 2",
-    "courtIdx": 1,
+    "court": "Court 5",
+    "courtIdx": 4,
     "day": 1,
     "divName": "U12 MIXED",
     "lbl": "SF 1",
     "loc": "Blanes",
     "minutes": 1140,
     "slotIdx": 6,
-    "t1": "3rd Group A",
-    "t2": "3rd Group B",
+    "t1": "2nd Group A",
+    "t2": "2nd Group B",
     "time": "19:00"
    },
    {
-    "bracket": "Bronze (9th\u201312th)",
+    "bracket": "Silver (5th\u20138th)",
     "color": "#FF6B00",
     "court": "Court 7",
     "courtIdx": 7,
@@ -2804,9 +2744,54 @@
     "loc": "Palafolls",
     "minutes": 1050,
     "slotIdx": 5,
-    "t1": "3rd Group C",
-    "t2": "3rd Group D",
+    "t1": "2nd Group C",
+    "t2": "2nd Group D",
     "time": "17:30"
+   },
+   {
+    "bracket": "Silver (5th\u20138th)",
+    "color": "#FF6B00",
+    "court": "Court 11",
+    "courtIdx": 9,
+    "day": 2,
+    "divName": "U12 MIXED",
+    "lbl": "5th/6th",
+    "loc": "Pineda",
+    "minutes": 720,
+    "slotIdx": 2,
+    "t1": "",
+    "t2": "",
+    "time": "12:00"
+   },
+   {
+    "bracket": "Silver (5th\u20138th)",
+    "color": "#FF6B00",
+    "court": "Santa Susanna Court 1",
+    "courtIdx": 5,
+    "day": 2,
+    "divName": "U12 MIXED",
+    "lbl": "7th/8th",
+    "loc": "Santa Susanna",
+    "minutes": 870,
+    "slotIdx": 3,
+    "t1": "",
+    "t2": "",
+    "time": "14:30"
+   },
+   {
+    "bracket": "Bronze (9th\u201312th)",
+    "color": "#FF6B00",
+    "court": "Court 11",
+    "courtIdx": 9,
+    "day": 2,
+    "divName": "U12 MIXED",
+    "lbl": "SF 1",
+    "loc": "Pineda",
+    "minutes": 540,
+    "slotIdx": 0,
+    "t1": "3rd Group A",
+    "t2": "3rd Group B",
+    "time": "09:00"
    },
    {
     "bracket": "Bronze (9th\u201312th)",
@@ -2815,13 +2800,28 @@
     "courtIdx": 5,
     "day": 2,
     "divName": "U12 MIXED",
-    "lbl": "9th/10th",
+    "lbl": "SF 2",
     "loc": "Santa Susanna",
-    "minutes": 720,
-    "slotIdx": 2,
+    "minutes": 540,
+    "slotIdx": 0,
+    "t1": "3rd Group C",
+    "t2": "3rd Group D",
+    "time": "09:00"
+   },
+   {
+    "bracket": "Bronze (9th\u201312th)",
+    "color": "#FF6B00",
+    "court": "Court 8",
+    "courtIdx": 8,
+    "day": 2,
+    "divName": "U12 MIXED",
+    "lbl": "9th/10th",
+    "loc": "Palafolls",
+    "minutes": 870,
+    "slotIdx": 3,
     "t1": "",
     "t2": "",
-    "time": "12:00"
+    "time": "14:30"
    },
    {
     "bracket": "Bronze (9th\u201312th)",
@@ -2832,21 +2832,21 @@
     "divName": "U12 MIXED",
     "lbl": "11th/12th",
     "loc": "Palafolls",
-    "minutes": 720,
-    "slotIdx": 2,
+    "minutes": 960,
+    "slotIdx": 4,
     "t1": "",
     "t2": "",
-    "time": "12:00"
+    "time": "16:00"
    },
    {
     "bracket": "Championship (1st\u20134th)",
     "color": "#3B82F6",
-    "court": "Santa Susanna Court 1",
-    "courtIdx": 5,
+    "court": "Court 7",
+    "courtIdx": 7,
     "day": 2,
     "divName": "U14 BOYS",
     "lbl": "SF 1",
-    "loc": "Santa Susanna",
+    "loc": "Palafolls",
     "minutes": 540,
     "slotIdx": 0,
     "t1": "1st Group A",
@@ -2856,17 +2856,17 @@
    {
     "bracket": "Championship (1st\u20134th)",
     "color": "#3B82F6",
-    "court": "Court 2",
-    "courtIdx": 1,
+    "court": "Court 4",
+    "courtIdx": 3,
     "day": 2,
     "divName": "U14 BOYS",
     "lbl": "SF 2",
     "loc": "Blanes",
-    "minutes": 630,
-    "slotIdx": 1,
+    "minutes": 540,
+    "slotIdx": 0,
     "t1": "1st Group C",
     "t2": "1st Group D",
-    "time": "10:30"
+    "time": "09:00"
    },
    {
     "bracket": "Championship (1st\u20134th)",
@@ -2886,62 +2886,62 @@
    {
     "bracket": "Championship (1st\u20134th)",
     "color": "#3B82F6",
-    "court": "Court 4",
-    "courtIdx": 3,
+    "court": "Court 1",
+    "courtIdx": 0,
     "day": 2,
     "divName": "U14 BOYS",
     "lbl": "FINAL",
     "loc": "Blanes",
-    "minutes": 870,
-    "slotIdx": 3,
+    "minutes": 1050,
+    "slotIdx": 5,
     "t1": "",
     "t2": "",
-    "time": "14:30"
+    "time": "17:30"
    },
    {
     "bracket": "Silver (5th\u20138th)",
-    "color": "#3B82F6",
-    "court": "Court 8",
-    "courtIdx": 8,
-    "day": 2,
-    "divName": "U14 BOYS",
-    "lbl": "5th/6th",
-    "loc": "Palafolls",
-    "minutes": 870,
-    "slotIdx": 3,
-    "t1": "2nd Group A",
-    "t2": "2nd Group B",
-    "time": "14:30"
-   },
-   {
-    "bracket": "Silver (5th\u20138th)",
-    "color": "#3B82F6",
-    "court": "Santa Susanna Court 1",
-    "courtIdx": 5,
-    "day": 2,
-    "divName": "U14 BOYS",
-    "lbl": "7th/8th",
-    "loc": "Santa Susanna",
-    "minutes": 960,
-    "slotIdx": 4,
-    "t1": "2nd Group C",
-    "t2": "2nd Group D",
-    "time": "16:00"
-   },
-   {
-    "bracket": "Bronze (9th\u201312th)",
     "color": "#3B82F6",
     "court": "Court 11",
     "courtIdx": 9,
     "day": 2,
     "divName": "U14 BOYS",
-    "lbl": "9th/10th",
+    "lbl": "5th/6th",
     "loc": "Pineda",
-    "minutes": 720,
-    "slotIdx": 2,
+    "minutes": 960,
+    "slotIdx": 4,
+    "t1": "2nd Group A",
+    "t2": "2nd Group B",
+    "time": "16:00"
+   },
+   {
+    "bracket": "Silver (5th\u20138th)",
+    "color": "#3B82F6",
+    "court": "Court 11",
+    "courtIdx": 9,
+    "day": 2,
+    "divName": "U14 BOYS",
+    "lbl": "7th/8th",
+    "loc": "Pineda",
+    "minutes": 870,
+    "slotIdx": 3,
+    "t1": "2nd Group C",
+    "t2": "2nd Group D",
+    "time": "14:30"
+   },
+   {
+    "bracket": "Bronze (9th\u201312th)",
+    "color": "#3B82F6",
+    "court": "Court 7",
+    "courtIdx": 7,
+    "day": 2,
+    "divName": "U14 BOYS",
+    "lbl": "9th/10th",
+    "loc": "Palafolls",
+    "minutes": 870,
+    "slotIdx": 3,
     "t1": "3rd Group A",
     "t2": "3rd Group B",
-    "time": "12:00"
+    "time": "14:30"
    },
    {
     "bracket": "Bronze (9th\u201312th)",
@@ -2952,11 +2952,11 @@
     "divName": "U14 BOYS",
     "lbl": "11th/12th",
     "loc": "Santa Susanna",
-    "minutes": 870,
-    "slotIdx": 3,
+    "minutes": 960,
+    "slotIdx": 4,
     "t1": "3rd Group C",
     "t2": "3rd Group D",
-    "time": "14:30"
+    "time": "16:00"
    },
    {
     "bracket": "13th\u201316th Place",
@@ -2982,21 +2982,21 @@
     "divName": "U14 BOYS",
     "lbl": "15th/16th",
     "loc": "Palafolls",
-    "minutes": 960,
-    "slotIdx": 4,
+    "minutes": 630,
+    "slotIdx": 1,
     "t1": "4th Group C",
     "t2": "4th Group D",
-    "time": "16:00"
+    "time": "10:30"
    },
    {
     "bracket": "Championship (1st\u20134th)",
     "color": "#10B981",
-    "court": "Court 7",
-    "courtIdx": 7,
+    "court": "Court 11",
+    "courtIdx": 9,
     "day": 2,
     "divName": "U16 BOYS",
     "lbl": "SF 1",
-    "loc": "Palafolls",
+    "loc": "Pineda",
     "minutes": 630,
     "slotIdx": 1,
     "t1": "1st Group A",
@@ -3006,23 +3006,23 @@
    {
     "bracket": "Championship (1st\u20134th)",
     "color": "#10B981",
-    "court": "Santa Susanna Court 2",
-    "courtIdx": 6,
+    "court": "Court 1",
+    "courtIdx": 0,
     "day": 2,
     "divName": "U16 BOYS",
     "lbl": "SF 2",
-    "loc": "Santa Susanna",
-    "minutes": 630,
-    "slotIdx": 1,
+    "loc": "Blanes",
+    "minutes": 540,
+    "slotIdx": 0,
     "t1": "1st Group C",
     "t2": "1st Group D",
-    "time": "10:30"
+    "time": "09:00"
    },
    {
     "bracket": "Championship (1st\u20134th)",
     "color": "#10B981",
-    "court": "Court 4",
-    "courtIdx": 3,
+    "court": "Court 1",
+    "courtIdx": 0,
     "day": 2,
     "divName": "U16 BOYS",
     "lbl": "3rd Place",
@@ -3036,8 +3036,8 @@
    {
     "bracket": "Championship (1st\u20134th)",
     "color": "#10B981",
-    "court": "Court 3",
-    "courtIdx": 2,
+    "court": "Court 2",
+    "courtIdx": 1,
     "day": 2,
     "divName": "U16 BOYS",
     "lbl": "FINAL",
@@ -3051,8 +3051,8 @@
    {
     "bracket": "Silver (5th\u20138th)",
     "color": "#10B981",
-    "court": "Court 2",
-    "courtIdx": 1,
+    "court": "Court 1",
+    "courtIdx": 0,
     "day": 2,
     "divName": "U16 BOYS",
     "lbl": "5th/6th",
@@ -3066,8 +3066,8 @@
    {
     "bracket": "Silver (5th\u20138th)",
     "color": "#10B981",
-    "court": "Court 4",
-    "courtIdx": 3,
+    "court": "Court 5",
+    "courtIdx": 4,
     "day": 2,
     "divName": "U16 BOYS",
     "lbl": "7th/8th",
@@ -3081,23 +3081,23 @@
    {
     "bracket": "Bronze (9th\u201312th)",
     "color": "#10B981",
-    "court": "Court 1",
-    "courtIdx": 0,
+    "court": "Court 2",
+    "courtIdx": 1,
     "day": 2,
     "divName": "U16 BOYS",
     "lbl": "9th/10th",
     "loc": "Blanes",
-    "minutes": 540,
-    "slotIdx": 0,
+    "minutes": 720,
+    "slotIdx": 2,
     "t1": "3rd Group A",
     "t2": "3rd Group B",
-    "time": "09:00"
+    "time": "12:00"
    },
    {
     "bracket": "Bronze (9th\u201312th)",
     "color": "#10B981",
-    "court": "Court 3",
-    "courtIdx": 2,
+    "court": "Court 5",
+    "courtIdx": 4,
     "day": 2,
     "divName": "U16 BOYS",
     "lbl": "11th/12th",
@@ -3111,32 +3111,32 @@
    {
     "bracket": "13th\u201316th Place",
     "color": "#10B981",
-    "court": "Court 5",
-    "courtIdx": 4,
+    "court": "Court 4",
+    "courtIdx": 3,
     "day": 2,
     "divName": "U16 BOYS",
     "lbl": "13th/14th",
     "loc": "Blanes",
-    "minutes": 540,
-    "slotIdx": 0,
+    "minutes": 720,
+    "slotIdx": 2,
     "t1": "4th Group A",
     "t2": "4th Group B",
-    "time": "09:00"
+    "time": "12:00"
    },
    {
     "bracket": "13th\u201316th Place",
     "color": "#10B981",
-    "court": "Court 1",
-    "courtIdx": 0,
+    "court": "Court 2",
+    "courtIdx": 1,
     "day": 2,
     "divName": "U16 BOYS",
     "lbl": "15th/16th",
     "loc": "Blanes",
-    "minutes": 870,
-    "slotIdx": 3,
+    "minutes": 630,
+    "slotIdx": 1,
     "t1": "4th Group C",
     "t2": "4th Group D",
-    "time": "14:30"
+    "time": "10:30"
    },
    {
     "bracket": "Championship (1st\u20134th)",
@@ -3171,8 +3171,8 @@
    {
     "bracket": "Championship (1st\u20134th)",
     "color": "#8B5CF6",
-    "court": "Court 2",
-    "courtIdx": 1,
+    "court": "Court 5",
+    "courtIdx": 4,
     "day": 2,
     "divName": "U18 BOYS",
     "lbl": "3rd Place",
@@ -3201,8 +3201,8 @@
    {
     "bracket": "Silver (5th\u20138th)",
     "color": "#8B5CF6",
-    "court": "Court 4",
-    "courtIdx": 3,
+    "court": "Court 5",
+    "courtIdx": 4,
     "day": 1,
     "divName": "U18 BOYS",
     "lbl": "SF 1",
@@ -3231,8 +3231,8 @@
    {
     "bracket": "Silver (5th\u20138th)",
     "color": "#8B5CF6",
-    "court": "Court 1",
-    "courtIdx": 0,
+    "court": "Court 4",
+    "courtIdx": 3,
     "day": 2,
     "divName": "U18 BOYS",
     "lbl": "5th/6th",
@@ -3246,32 +3246,17 @@
    {
     "bracket": "Silver (5th\u20138th)",
     "color": "#8B5CF6",
-    "court": "Court 5",
-    "courtIdx": 4,
+    "court": "Court 1",
+    "courtIdx": 0,
     "day": 2,
     "divName": "U18 BOYS",
     "lbl": "7th/8th",
     "loc": "Blanes",
-    "minutes": 720,
-    "slotIdx": 2,
+    "minutes": 630,
+    "slotIdx": 1,
     "t1": "",
     "t2": "",
-    "time": "12:00"
-   },
-   {
-    "bracket": "Bronze (9th\u201312th)",
-    "color": "#8B5CF6",
-    "court": "Court 1",
-    "courtIdx": 0,
-    "day": 1,
-    "divName": "U18 BOYS",
-    "lbl": "SF 1",
-    "loc": "Blanes",
-    "minutes": 1050,
-    "slotIdx": 5,
-    "t1": "3rd Group A",
-    "t2": "3rd Group B",
-    "time": "17:30"
+    "time": "10:30"
    },
    {
     "bracket": "Bronze (9th\u201312th)",
@@ -3280,6 +3265,21 @@
     "courtIdx": 3,
     "day": 1,
     "divName": "U18 BOYS",
+    "lbl": "SF 1",
+    "loc": "Blanes",
+    "minutes": 1050,
+    "slotIdx": 5,
+    "t1": "3rd Group A",
+    "t2": "3rd Group B",
+    "time": "17:30"
+   },
+   {
+    "bracket": "Bronze (9th\u201312th)",
+    "color": "#8B5CF6",
+    "court": "Court 2",
+    "courtIdx": 1,
+    "day": 1,
+    "divName": "U18 BOYS",
     "lbl": "SF 2",
     "loc": "Blanes",
     "minutes": 1140,
@@ -3291,177 +3291,177 @@
    {
     "bracket": "Bronze (9th\u201312th)",
     "color": "#8B5CF6",
-    "court": "Court 5",
-    "courtIdx": 4,
+    "court": "Court 4",
+    "courtIdx": 3,
     "day": 2,
     "divName": "U18 BOYS",
     "lbl": "9th/10th",
     "loc": "Blanes",
-    "minutes": 630,
-    "slotIdx": 1,
+    "minutes": 870,
+    "slotIdx": 3,
     "t1": "",
     "t2": "",
-    "time": "10:30"
+    "time": "14:30"
    },
    {
     "bracket": "Bronze (9th\u201312th)",
     "color": "#8B5CF6",
-    "court": "Court 1",
-    "courtIdx": 0,
+    "court": "Court 3",
+    "courtIdx": 2,
     "day": 2,
     "divName": "U18 BOYS",
     "lbl": "11th/12th",
     "loc": "Blanes",
-    "minutes": 720,
-    "slotIdx": 2,
+    "minutes": 870,
+    "slotIdx": 3,
     "t1": "",
     "t2": "",
-    "time": "12:00"
+    "time": "14:30"
    },
    {
     "bracket": "Championship (1st\u20134th)",
     "color": "#F59E0B",
-    "court": "Santa Susanna Court 1",
-    "courtIdx": 5,
-    "day": 1,
+    "court": "Santa Susanna Court 2",
+    "courtIdx": 6,
+    "day": 2,
     "divName": "U14 GIRLS",
     "lbl": "SF 1",
     "loc": "Santa Susanna",
-    "minutes": 1140,
-    "slotIdx": 6,
+    "minutes": 540,
+    "slotIdx": 0,
     "t1": "1st Group A",
     "t2": "1st Group B",
-    "time": "19:00"
-   },
-   {
-    "bracket": "Championship (1st\u20134th)",
-    "color": "#F59E0B",
-    "court": "Santa Susanna Court 2",
-    "courtIdx": 6,
-    "day": 1,
-    "divName": "U14 GIRLS",
-    "lbl": "SF 2",
-    "loc": "Santa Susanna",
-    "minutes": 1140,
-    "slotIdx": 6,
-    "t1": "1st Group C",
-    "t2": "1st Group D",
-    "time": "19:00"
-   },
-   {
-    "bracket": "Championship (1st\u20134th)",
-    "color": "#F59E0B",
-    "court": "Court 5",
-    "courtIdx": 4,
-    "day": 2,
-    "divName": "U14 GIRLS",
-    "lbl": "3rd Place",
-    "loc": "Blanes",
-    "minutes": 870,
-    "slotIdx": 3,
-    "t1": "",
-    "t2": "",
-    "time": "14:30"
-   },
-   {
-    "bracket": "Championship (1st\u20134th)",
-    "color": "#F59E0B",
-    "court": "Court 2",
-    "courtIdx": 1,
-    "day": 2,
-    "divName": "U14 GIRLS",
-    "lbl": "FINAL",
-    "loc": "Blanes",
-    "minutes": 1050,
-    "slotIdx": 5,
-    "t1": "",
-    "t2": "",
-    "time": "17:30"
-   },
-   {
-    "bracket": "Silver (5th\u20138th)",
-    "color": "#F59E0B",
-    "court": "Court 7",
-    "courtIdx": 7,
-    "day": 2,
-    "divName": "U14 GIRLS",
-    "lbl": "SF 1",
-    "loc": "Palafolls",
-    "minutes": 540,
-    "slotIdx": 0,
-    "t1": "2nd Group A",
-    "t2": "2nd Group B",
     "time": "09:00"
    },
    {
-    "bracket": "Silver (5th\u20138th)",
-    "color": "#F59E0B",
-    "court": "Court 8",
-    "courtIdx": 8,
-    "day": 2,
-    "divName": "U14 GIRLS",
-    "lbl": "SF 2",
-    "loc": "Palafolls",
-    "minutes": 540,
-    "slotIdx": 0,
-    "t1": "2nd Group C",
-    "t2": "2nd Group D",
-    "time": "09:00"
-   },
-   {
-    "bracket": "Silver (5th\u20138th)",
-    "color": "#F59E0B",
-    "court": "Court 11",
-    "courtIdx": 9,
-    "day": 2,
-    "divName": "U14 GIRLS",
-    "lbl": "5th/6th",
-    "loc": "Pineda",
-    "minutes": 870,
-    "slotIdx": 3,
-    "t1": "",
-    "t2": "",
-    "time": "14:30"
-   },
-   {
-    "bracket": "Silver (5th\u20138th)",
-    "color": "#F59E0B",
-    "court": "Santa Susanna Court 2",
-    "courtIdx": 6,
-    "day": 2,
-    "divName": "U14 GIRLS",
-    "lbl": "7th/8th",
-    "loc": "Santa Susanna",
-    "minutes": 870,
-    "slotIdx": 3,
-    "t1": "",
-    "t2": "",
-    "time": "14:30"
-   },
-   {
-    "bracket": "Bronze (9th\u201312th)",
+    "bracket": "Championship (1st\u20134th)",
     "color": "#F59E0B",
     "court": "Court 3",
     "courtIdx": 2,
-    "day": 1,
+    "day": 2,
     "divName": "U14 GIRLS",
-    "lbl": "SF 1",
+    "lbl": "SF 2",
     "loc": "Blanes",
-    "minutes": 1050,
-    "slotIdx": 5,
-    "t1": "3rd Group A",
-    "t2": "3rd Group B",
-    "time": "17:30"
+    "minutes": 540,
+    "slotIdx": 0,
+    "t1": "1st Group C",
+    "t2": "1st Group D",
+    "time": "09:00"
    },
    {
-    "bracket": "Bronze (9th\u201312th)",
+    "bracket": "Championship (1st\u20134th)",
+    "color": "#F59E0B",
+    "court": "Court 5",
+    "courtIdx": 4,
+    "day": 2,
+    "divName": "U14 GIRLS",
+    "lbl": "3rd Place",
+    "loc": "Blanes",
+    "minutes": 870,
+    "slotIdx": 3,
+    "t1": "",
+    "t2": "",
+    "time": "14:30"
+   },
+   {
+    "bracket": "Championship (1st\u20134th)",
+    "color": "#F59E0B",
+    "court": "Court 4",
+    "courtIdx": 3,
+    "day": 2,
+    "divName": "U14 GIRLS",
+    "lbl": "FINAL",
+    "loc": "Blanes",
+    "minutes": 960,
+    "slotIdx": 4,
+    "t1": "",
+    "t2": "",
+    "time": "16:00"
+   },
+   {
+    "bracket": "Silver (5th\u20138th)",
     "color": "#F59E0B",
     "court": "Court 7",
     "courtIdx": 7,
     "day": 1,
     "divName": "U14 GIRLS",
-    "lbl": "SF 2",
+    "lbl": "SF 1",
     "loc": "Palafolls",
+    "minutes": 1140,
+    "slotIdx": 6,
+    "t1": "2nd Group A",
+    "t2": "2nd Group B",
+    "time": "19:00"
+   },
+   {
+    "bracket": "Silver (5th\u20138th)",
+    "color": "#F59E0B",
+    "court": "Court 1",
+    "courtIdx": 0,
+    "day": 1,
+    "divName": "U14 GIRLS",
+    "lbl": "SF 2",
+    "loc": "Blanes",
+    "minutes": 1050,
+    "slotIdx": 5,
+    "t1": "2nd Group C",
+    "t2": "2nd Group D",
+    "time": "17:30"
+   },
+   {
+    "bracket": "Silver (5th\u20138th)",
+    "color": "#F59E0B",
+    "court": "Santa Susanna Court 2",
+    "courtIdx": 6,
+    "day": 2,
+    "divName": "U14 GIRLS",
+    "lbl": "5th/6th",
+    "loc": "Santa Susanna",
+    "minutes": 630,
+    "slotIdx": 1,
+    "t1": "",
+    "t2": "",
+    "time": "10:30"
+   },
+   {
+    "bracket": "Silver (5th\u20138th)",
+    "color": "#F59E0B",
+    "court": "Santa Susanna Court 2",
+    "courtIdx": 6,
+    "day": 2,
+    "divName": "U14 GIRLS",
+    "lbl": "7th/8th",
+    "loc": "Santa Susanna",
+    "minutes": 960,
+    "slotIdx": 4,
+    "t1": "",
+    "t2": "",
+    "time": "16:00"
+   },
+   {
+    "bracket": "Bronze (9th\u201312th)",
+    "color": "#F59E0B",
+    "court": "Court 11",
+    "courtIdx": 9,
+    "day": 1,
+    "divName": "U14 GIRLS",
+    "lbl": "SF 1",
+    "loc": "Pineda",
+    "minutes": 1140,
+    "slotIdx": 6,
+    "t1": "3rd Group A",
+    "t2": "3rd Group B",
+    "time": "19:00"
+   },
+   {
+    "bracket": "Bronze (9th\u201312th)",
+    "color": "#F59E0B",
+    "court": "Santa Susanna Court 2",
+    "courtIdx": 6,
+    "day": 1,
+    "divName": "U14 GIRLS",
+    "lbl": "SF 2",
+    "loc": "Santa Susanna",
     "minutes": 1140,
     "slotIdx": 6,
     "t1": "3rd Group C",
@@ -3471,42 +3471,42 @@
    {
     "bracket": "Bronze (9th\u201312th)",
     "color": "#F59E0B",
-    "court": "Court 11",
-    "courtIdx": 9,
+    "court": "Santa Susanna Court 2",
+    "courtIdx": 6,
     "day": 2,
     "divName": "U14 GIRLS",
     "lbl": "9th/10th",
-    "loc": "Pineda",
-    "minutes": 630,
-    "slotIdx": 1,
+    "loc": "Santa Susanna",
+    "minutes": 720,
+    "slotIdx": 2,
     "t1": "",
     "t2": "",
-    "time": "10:30"
+    "time": "12:00"
    },
    {
     "bracket": "Bronze (9th\u201312th)",
     "color": "#F59E0B",
-    "court": "Santa Susanna Court 1",
-    "courtIdx": 5,
+    "court": "Court 8",
+    "courtIdx": 8,
     "day": 2,
     "divName": "U14 GIRLS",
     "lbl": "11th/12th",
-    "loc": "Santa Susanna",
-    "minutes": 630,
-    "slotIdx": 1,
+    "loc": "Palafolls",
+    "minutes": 540,
+    "slotIdx": 0,
     "t1": "",
     "t2": "",
-    "time": "10:30"
+    "time": "09:00"
    },
    {
     "bracket": "Championship (1st\u20134th)",
     "color": "#EF4444",
-    "court": "Court 11",
-    "courtIdx": 9,
+    "court": "Court 8",
+    "courtIdx": 8,
     "day": 1,
     "divName": "U16 GIRLS",
     "lbl": "SF 1",
-    "loc": "Pineda",
+    "loc": "Palafolls",
     "minutes": 1140,
     "slotIdx": 6,
     "t1": "1st Group A",
@@ -3516,12 +3516,12 @@
    {
     "bracket": "Championship (1st\u20134th)",
     "color": "#EF4444",
-    "court": "Santa Susanna Court 2",
-    "courtIdx": 6,
+    "court": "Court 8",
+    "courtIdx": 8,
     "day": 1,
     "divName": "U16 GIRLS",
     "lbl": "SF 2",
-    "loc": "Santa Susanna",
+    "loc": "Palafolls",
     "minutes": 1050,
     "slotIdx": 5,
     "t1": "1st Group C",
@@ -3531,8 +3531,8 @@
    {
     "bracket": "Championship (1st\u20134th)",
     "color": "#EF4444",
-    "court": "Court 1",
-    "courtIdx": 0,
+    "court": "Court 2",
+    "courtIdx": 1,
     "day": 2,
     "divName": "U16 GIRLS",
     "lbl": "3rd Place",
@@ -3546,8 +3546,8 @@
    {
     "bracket": "Championship (1st\u20134th)",
     "color": "#EF4444",
-    "court": "Court 1",
-    "courtIdx": 0,
+    "court": "Court 3",
+    "courtIdx": 2,
     "day": 2,
     "divName": "U16 GIRLS",
     "lbl": "FINAL",
@@ -3561,27 +3561,27 @@
    {
     "bracket": "Silver (5th\u20138th)",
     "color": "#EF4444",
-    "court": "Court 5",
-    "courtIdx": 4,
+    "court": "Santa Susanna Court 1",
+    "courtIdx": 5,
     "day": 1,
     "divName": "U16 GIRLS",
     "lbl": "SF 1",
-    "loc": "Blanes",
-    "minutes": 1050,
-    "slotIdx": 5,
+    "loc": "Santa Susanna",
+    "minutes": 1140,
+    "slotIdx": 6,
     "t1": "2nd Group A",
     "t2": "2nd Group B",
-    "time": "17:30"
+    "time": "19:00"
    },
    {
     "bracket": "Silver (5th\u20138th)",
     "color": "#EF4444",
-    "court": "Court 8",
-    "courtIdx": 8,
+    "court": "Santa Susanna Court 2",
+    "courtIdx": 6,
     "day": 1,
     "divName": "U16 GIRLS",
     "lbl": "SF 2",
-    "loc": "Palafolls",
+    "loc": "Santa Susanna",
     "minutes": 1050,
     "slotIdx": 5,
     "t1": "2nd Group C",
@@ -3591,12 +3591,12 @@
    {
     "bracket": "Silver (5th\u20138th)",
     "color": "#EF4444",
-    "court": "Court 8",
-    "courtIdx": 8,
+    "court": "Santa Susanna Court 1",
+    "courtIdx": 5,
     "day": 2,
     "divName": "U16 GIRLS",
     "lbl": "5th/6th",
-    "loc": "Palafolls",
+    "loc": "Santa Susanna",
     "minutes": 720,
     "slotIdx": 2,
     "t1": "",
@@ -3606,32 +3606,32 @@
    {
     "bracket": "Silver (5th\u20138th)",
     "color": "#EF4444",
-    "court": "Court 2",
-    "courtIdx": 1,
+    "court": "Court 7",
+    "courtIdx": 7,
     "day": 2,
     "divName": "U16 GIRLS",
     "lbl": "7th/8th",
-    "loc": "Blanes",
-    "minutes": 540,
-    "slotIdx": 0,
+    "loc": "Palafolls",
+    "minutes": 720,
+    "slotIdx": 2,
     "t1": "",
     "t2": "",
-    "time": "09:00"
+    "time": "12:00"
    },
    {
     "bracket": "Bronze (9th\u201312th)",
     "color": "#EF4444",
-    "court": "Court 8",
-    "courtIdx": 8,
+    "court": "Court 3",
+    "courtIdx": 2,
     "day": 1,
     "divName": "U16 GIRLS",
     "lbl": "SF 1",
-    "loc": "Palafolls",
-    "minutes": 1140,
-    "slotIdx": 6,
+    "loc": "Blanes",
+    "minutes": 1050,
+    "slotIdx": 5,
     "t1": "3rd Group A",
     "t2": "3rd Group B",
-    "time": "19:00"
+    "time": "17:30"
    },
    {
     "bracket": "Bronze (9th\u201312th)",
@@ -3651,12 +3651,12 @@
    {
     "bracket": "Bronze (9th\u201312th)",
     "color": "#EF4444",
-    "court": "Santa Susanna Court 2",
-    "courtIdx": 6,
+    "court": "Court 8",
+    "courtIdx": 8,
     "day": 2,
     "divName": "U16 GIRLS",
     "lbl": "9th/10th",
-    "loc": "Santa Susanna",
+    "loc": "Palafolls",
     "minutes": 720,
     "slotIdx": 2,
     "t1": "",
@@ -3666,38 +3666,38 @@
    {
     "bracket": "Bronze (9th\u201312th)",
     "color": "#EF4444",
-    "court": "Court 8",
-    "courtIdx": 8,
+    "court": "Santa Susanna Court 2",
+    "courtIdx": 6,
     "day": 2,
     "divName": "U16 GIRLS",
     "lbl": "11th/12th",
-    "loc": "Palafolls",
-    "minutes": 960,
-    "slotIdx": 4,
+    "loc": "Santa Susanna",
+    "minutes": 870,
+    "slotIdx": 3,
     "t1": "",
     "t2": "",
-    "time": "16:00"
+    "time": "14:30"
    },
    {
     "bracket": "Championship",
     "color": "#06B6D4",
-    "court": "Court 4",
-    "courtIdx": 3,
+    "court": "Santa Susanna Court 1",
+    "courtIdx": 5,
     "day": 2,
     "divName": "U18 GIRLS",
     "lbl": "SF 1",
-    "loc": "Blanes",
-    "minutes": 720,
-    "slotIdx": 2,
+    "loc": "Santa Susanna",
+    "minutes": 630,
+    "slotIdx": 1,
     "t1": "1st Group A",
     "t2": "2nd Group B",
-    "time": "12:00"
+    "time": "10:30"
    },
    {
     "bracket": "Championship",
     "color": "#06B6D4",
-    "court": "Court 3",
-    "courtIdx": 2,
+    "court": "Court 2",
+    "courtIdx": 1,
     "day": 2,
     "divName": "U18 GIRLS",
     "lbl": "SF 2",
@@ -3741,8 +3741,8 @@
    {
     "bracket": "5th Place",
     "color": "#06B6D4",
-    "court": "Court 4",
-    "courtIdx": 3,
+    "court": "Court 5",
+    "courtIdx": 4,
     "day": 2,
     "divName": "U18 GIRLS",
     "lbl": "5th Place",

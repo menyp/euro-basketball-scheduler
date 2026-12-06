@@ -269,6 +269,9 @@ async function pageOne() {
     gen ? firstDiff(config, sentSetup) || '' : 'no request');
   check('The request carries a solver time limit', gen && gen.body.solverTimeLimit > 0,
     gen ? gen.body.solverTimeLimit + ' s' : '');
+  check('No show-court warning: the U18 Finals are on the show courts (#107)',
+    !p.doc.querySelector('.show-court-note') &&
+    !Array.from(p.doc.querySelectorAll('#toast-stack .toast')).some((t) => /Show courts/.test(t.textContent)));
   const sched = p.win._testExports.getSched();
   check('The page holds the solver result unchanged', canon(plain(sched)) === canon(savedResult.sched));
   const cards = p.doc.querySelectorAll('#schedOut .gc').length;

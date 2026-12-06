@@ -527,6 +527,16 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
                 </span>
               </td>
             </tr>
+            <tr id="showCourtsRow">
+              <td style="vertical-align:top;padding:2px 14px 0 0">
+                <label class="rule-toggle" style="margin:0">
+                  <input type="checkbox" id="showCourtsOn" checked>
+                  <span class="rule-slider"></span>
+                </label>
+              </td>
+              <td style="vertical-align:top;padding:2px 14px 0 0;font-size:13px;font-weight:600">Show courts</td>
+              <td style="vertical-align:top"><div id="showCourtsBody" style="font-size:11px;line-height:1.6;max-width:560px"></div></td>
+            </tr>
           </table>
         </div>
 
@@ -820,6 +830,13 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   (function() { var el = document.getElementById('appVersion'); if (el) el.textContent = 'Version ' + APP_VERSION; })();
 
   var divisions = [];
+  // Show courts (story #107): the Finals of the ticked divisions try to use
+  // the main venue's last SHOW_COURT_COUNT courts. A preference only: a Final
+  // that can't get one plays on another court and the page warns the
+  // organiser. scheduler.py has the same count and the same defaults.
+  var SHOW_COURT_COUNT = 2;
+  var DEFAULT_SHOW_COURT_DIVS = ['U18 BOYS', 'U18 GIRLS'];
+  var showCourts = { on: true, divs: DEFAULT_SHOW_COURT_DIVS.slice() };
   var sites = [
     { name: 'Blanes',        numCourts: 5 },
     { name: 'Santa Susanna', numCourts: 2 },
@@ -839,6 +856,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     Object.keys(cfg).forEach(function(k) { shuttleConfig[k] = cfg[k]; });
   };
   window._setSched = function(s) { sched = s; };
+  window._setShowCourts = function(on, divs) {
+    showCourts = { on: !!on, divs: (divs || []).slice() };
+    renderShowCourtsRow();
+  };
   // Test hook: arrange a division's groups the way an organiser does on the
   // Groups tab (the same teams, other groups).
   window._setManualGroups = function(divName, groups) {
@@ -865,6 +886,11 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     supportedGroupSplits: function() { return SUPPORTED_GROUP_SPLITS.map(function(s) { return s.slice(); }); },
     divisionSupportProblem: function(div) { return divisionSupportProblem(div); },
     findUnsupportedDivisions: function() { return findUnsupportedDivisions(); },
+    showCourtCount: function() { return SHOW_COURT_COUNT; },
+    showCourtList: function() { return showCourtList(); },
+    getShowCourts: function() { return { on: showCourts.on, divs: showCourts.divs.slice() }; },
+    findShowCourtMisses: function() { return findShowCourtMisses(); },
+    importSolverResult: function(data) { return _importSolverResult(data); },
     xlsxDaySheets: function() {
       var n = 0;
       return _xlsxBuildAllDaySheets({ next: function() { return ++n; } });
@@ -1124,7 +1150,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   function renderDivisions() {
     var list = document.getElementById('divList');
     var summary = document.getElementById('divSummary');
-    if (!divisions.length) { list.innerHTML = ''; summary.innerHTML = ''; return; }
+    if (!divisions.length) { list.innerHTML = ''; summary.innerHTML = ''; renderShowCourtsRow(); return; }
     var tot = divisions.reduce(function (s, d) { return s + d.teams.length; }, 0);
     summary.innerHTML = '<div style="margin:12px 0 4px;font-family:Montserrat,sans-serif;font-size:12px;color:var(--g);font-weight:700;text-transform:uppercase;letter-spacing:1px">'
       + '<span style="color:var(--o)">' + divisions.length + '</span> divisions &middot; '
@@ -1163,6 +1189,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         + '</div></div>';
     }).join('');
     applyDefaultVenueRules();
+    renderShowCourtsRow();
   }
 
   document.getElementById('divList').addEventListener('click', function (e) {
@@ -1341,6 +1368,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       if (n === secPick) opt.selected = true;
       secSel.appendChild(opt);
     });
+    renderShowCourtsRow();
   }
   // Show/hide the inline radios based on the toggle state. When toggle OFF,
   // dim the radios and disable them (they have no effect when toggle is off).
@@ -1356,6 +1384,126 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         r.disabled = !isOn;
       });
     });
+  }
+  // ── Show courts (#107) ─────────────────────────────────
+  // The main venue's last SHOW_COURT_COUNT courts, found the way scheduler.py
+  // finds them (the venue name contains the main venue's name, any case).
+  // Empty when the main venue has fewer courts than that.
+  function _mainVenueName() {
+    var mvEl = document.getElementById('mainVenue');
+    return ((mvEl && mvEl.value) || '').trim() || 'Blanes';
+  }
+  function showCourtList() {
+    var main = _mainVenueName().toLowerCase();
+    var mine = getCourts().filter(function (c) { return (c.loc || '').toLowerCase().indexOf(main) !== -1; });
+    return mine.length >= SHOW_COURT_COUNT ? mine.slice(mine.length - SHOW_COURT_COUNT) : [];
+  }
+  // The ticked divisions that are in the team list: exactly what the solver
+  // is sent, so nothing is hidden. Empty when the switch is off.
+  function showCourtDivsInUse() {
+    if (!showCourts.on) return [];
+    var names = divisions.map(function (d) { return d.name; });
+    return showCourts.divs.filter(function (n) { return names.indexOf(n) !== -1; });
+  }
+  // "Court 4 and Court 5"
+  function _courtNamesText(names) {
+    if (names.length <= 1) return names.join('');
+    return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+  }
+  function renderShowCourtsRow() {
+    var body = document.getElementById('showCourtsBody');
+    var toggle = document.getElementById('showCourtsOn');
+    if (!body || !toggle) return;
+    toggle.checked = showCourts.on;
+    var main = _mainVenueName();
+    var courts = showCourtList();
+    var h;
+    if (!courts.length) {
+      h = '<span class="sc-none" style="color:#ffd494">' + escHtml(main) + ' has fewer than ' + SHOW_COURT_COUNT
+        + ' courts, so there are no show courts. This setting does nothing.</span>';
+    } else {
+      h = '<div class="sc-courts">The Finals of these divisions try to use <strong style="color:#fff">'
+        + escHtml(_courtNamesText(courts.map(function (c) { return c.court; })))
+        + '</strong> (the last ' + SHOW_COURT_COUNT + ' courts of ' + escHtml(main) + '):</div>';
+      if (!divisions.length) {
+        h += '<div style="font-style:italic;color:var(--g)">Parse the team list to pick divisions.</div>';
+      } else {
+        h += '<div style="display:flex;flex-wrap:wrap;gap:2px 16px;margin:4px 0">'
+          + divisions.map(function (d) {
+              return '<label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px">'
+                + '<input type="checkbox" class="sc-div" data-div="' + escHtml(d.name) + '"'
+                + (showCourts.divs.indexOf(d.name) !== -1 ? ' checked' : '') + '>' + escHtml(d.name) + '</label>';
+            }).join('')
+          + '</div>';
+      }
+      h += '<div style="font-style:italic;color:var(--g)">A Final that can\u2019t get a show court plays on another court'
+        + ' at the same time, and the Schedule tab warns you.</div>';
+    }
+    body.innerHTML = h;
+    body.style.opacity = showCourts.on ? '1' : '0.35';
+    body.querySelectorAll('input.sc-div').forEach(function (cb) { cb.disabled = !showCourts.on; });
+  }
+  document.getElementById('showCourtsOn').addEventListener('change', function () {
+    showCourts.on = this.checked;
+    renderShowCourtsRow();
+  });
+  document.getElementById('showCourtsBody').addEventListener('change', function (e) {
+    if (!e.target.classList.contains('sc-div')) return;
+    var name = e.target.getAttribute('data-div');
+    var i = showCourts.divs.indexOf(name);
+    if (e.target.checked && i === -1) showCourts.divs.push(name);
+    if (!e.target.checked && i !== -1) showCourts.divs.splice(i, 1);
+  });
+  // Every ticked division's Final that is not on a show court, from the
+  // schedule on screen (solver, fallback or Edit Mode alike). Walks
+  // sched.gameDays only: the same playoff games also sit in bracketDays.
+  function findShowCourtMisses() {
+    var names = showCourtList().map(function (c) { return c.court; });
+    var divs = showCourtDivsInUse();
+    if (!sched || !sched.gameDays || !names.length || !divs.length) return [];
+    var out = [];
+    sched.gameDays.forEach(function (de, di) {
+      de.divs.forEach(function (dv) {
+        if (divs.indexOf(dv.name) === -1) return;
+        _dayDivGames(dv).forEach(function (g) {
+          if (g.lbl !== 'FINAL' || !g.court || names.indexOf(g.court) !== -1) return;
+          out.push({ divName: dv.name, day: de.label, time: g.time, court: g.court, showCourts: names.slice(),
+                     allTaken: names.every(function (c) { return _courtInUse(di, de.label, g.time, c); }) });
+        });
+      });
+    });
+    return out;
+  }
+  // One division's games on one day, in both places they can be stored: the
+  // solver keeps playoffs in a "<division> — Playoffs" group, the fallback in d.games.
+  function _dayDivGames(dv) {
+    var games = (dv.games || []).slice();
+    Object.keys(dv.groups || {}).forEach(function (gk) { games = games.concat(dv.groups[gk].games || []); });
+    return games;
+  }
+  function _courtInUse(dayIdx, dayLabel, time, court) {
+    var de = sched.gameDays[dayIdx];
+    var busy = de.divs.some(function (dv) {
+      return _dayDivGames(dv).some(function (g) { return g.time === time && g.court === court; });
+    });
+    return busy || (sched.trainingGames || []).some(function (tg) {
+      return (tg.day === dayIdx || tg.day === dayLabel) && tg.time === time && tg.court === court;
+    });
+  }
+  function _showCourtMissText(m) {
+    var why = m.allTaken
+      ? (m.showCourts.length === 2 ? 'both were in use at that time.' : 'all of them were in use at that time.')
+      : 'another rule kept it off them (for example a venue rule), or it was moved by hand.';
+    return '<strong>' + escHtml(m.divName) + ' Final</strong> is on ' + escHtml(m.court) + ' (' + escHtml(m.day) + ', '
+      + escHtml(m.time) + '), not on a show court (' + escHtml(m.showCourts.join(' or ')) + '): ' + why;
+  }
+  // Right after Generate: a warning that stays until it is closed, so the
+  // organiser can't miss it (owner, 6 December 2026).
+  function warnShowCourtMisses() {
+    var misses = findShowCourtMisses();
+    if (!misses.length) return;
+    showToast('Show courts: ' + misses.length + ' Final' + (misses.length === 1 ? ' is' : 's are') + ' not on a show court',
+      misses.map(_showCourtMissText).join('<br>') + '<br>The Schedule tab shows this too.', 'warn', true);
   }
   function renderSites() {
     var el = document.getElementById('siteList');
@@ -1429,6 +1577,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   function updateTotal() {
     var t = sites.reduce(function (s, x) { return s + (parseInt(x.numCourts) || 1); }, 0);
     document.getElementById('totalBadge').innerHTML = 'Total courts: <strong>' + t + '</strong>';
+    renderShowCourtsRow();
   }
   // Global court numbering used by the Basketball Complex signage:
   // Blanes 1-6, Palafolls 7-8, Tordera 9-10, Pineda 11. Applied per-venue
@@ -2795,6 +2944,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var l12 = _vexLine(12, '3rd Place',  rules.mainVenue3rd,   rules.mainVenue3rdMode);
     var l_sf = _vexLine(13, 'Semifinals', rules.mainVenueSF,   rules.mainVenueSFMode);
     if (l11) lines.push(l11);
+    lines.push('11b. Show courts: ' + _showCourtsSummary());
     if (l12) lines.push(l12);
     if (l_sf) lines.push(l_sf);
     if (venueRules && venueRules.length) {
@@ -4389,6 +4539,18 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // ── Logic & Rules modal ────────────────────────────────
   // getAlgorithmSummary() describes the scheduler in plain language for organisers.
   // UPDATE THIS FUNCTION whenever the scheduling algorithm changes.
+  // One line for the rules summaries: what the solver is told about show courts.
+  function _showCourtsSummary() {
+    var courts = showCourtList();
+    var divs = showCourtDivsInUse();
+    if (!showCourts.on) return 'off.';
+    if (!courts.length) return _mainVenueName() + ' has fewer than ' + SHOW_COURT_COUNT + ' courts, so there are none.';
+    if (!divs.length) return 'on, but no division is ticked.';
+    return 'the Finals of ' + divs.join(', ') + ' try to use '
+      + _courtNamesText(courts.map(function (c) { return c.court; }))
+      + ' (a preference: the Final time comes first, and a Final is never left out for it).';
+  }
+
   function getAlgorithmSummary() {
     var lS       = document.getElementById('lS').value   || '13:30';
     var lE       = document.getElementById('lE').value   || '14:30';
@@ -4599,6 +4761,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         + '</p>'
       + '<p><strong>Current settings:</strong></p><ul>'
       + '<li><strong>Rule 11 \u2014 Championship Final</strong> ' + _vexBadge(mvFinal, mvFinalMode) + _vexExplain(mvFinal, mvFinalMode) + '</li>'
+      + '<li><strong>Rule 11b \u2014 Show courts</strong> ' + esc(_showCourtsSummary()) + '</li>'
       + '<li><strong>Rule 12 \u2014 3rd Place game</strong> ' + _vexBadge(mv3rd, mv3rdMode) + _vexExplain(mv3rd, mv3rdMode) + '</li>'
       + '<li><strong>Rule 13 \u2014 Semi-finals</strong> ' + _vexBadge(mvSF, mvSFMode) + _vexExplain(mvSF, mvSFMode) + '</li>'
       + '</ul></div>'
@@ -4677,6 +4840,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<li>\u2705 <strong>Rule 10c \u2014 PO-day RR cap:</strong> on a day with playoff games, a division\'s teams play at most ' + Math.max(0, maxGPD - 1) + ' RR games that day.</li>'
       + '<li>\u2705 Divisions set to <strong>Mandatory</strong> in Venue Priority Rules are always at their listed venues.</li>'
       + '<li>\u2705 <strong>Rule 11 \u2014 Final venue:</strong> ' + (mvFinal ? (mvFinalMode === 'mandatory' ? 'Championship Final must be at <strong>' + mv + '</strong> (Mandatory).' : 'Championship Final prefers <strong>' + mv + '</strong>' + (secV ? ' \u2192 ' + secV : '') + ' \u2192 anywhere (High Priority).') : 'no preference (toggle is OFF).') + '</li>'
+      + '<li>\u2705 <strong>Rule 11b \u2014 Show courts:</strong> ' + esc(_showCourtsSummary()) + '</li>'
       + '<li>\u2705 <strong>Rule 12 \u2014 3rd Place venue:</strong> ' + (mv3rd ? (mv3rdMode === 'mandatory' ? '3rd Place must be at <strong>' + mv + '</strong> (Mandatory).' : '3rd Place prefers <strong>' + mv + '</strong>' + (secV ? ' \u2192 ' + secV : '') + ' \u2192 anywhere (High Priority).') : 'no preference (toggle is OFF).') + '</li>'
       + '<li>\u2705 <strong>Rule 13 \u2014 Semi-final venue:</strong> ' + (mvSF ? (mvSFMode === 'mandatory' ? 'Semi-finals must be at <strong>' + mv + '</strong> (Mandatory).' : 'Semi-finals prefer <strong>' + mv + '</strong>' + (secV ? ' \u2192 ' + secV : '') + ' \u2192 anywhere (High Priority).') : 'no preference (toggle is OFF).') + '</li>'
       + '<li>\u2705 Each day\'s games respect that day\'s operating hours (finals day ends at <strong>' + finalHours.end + '</strong>).</li>'
@@ -5218,6 +5382,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         mainVenueFinalMode: (document.querySelector('input[name=mainVenueFinalMode]:checked') || {}).value || 'mandatory',
         mainVenue3rdMode:   (document.querySelector('input[name=mainVenue3rdMode]:checked') || {}).value || 'mandatory',
         mainVenueSFMode:    (document.querySelector('input[name=mainVenueSFMode]:checked') || {}).value || 'mandatory',
+        showCourts: showCourts.on,
+        showCourtDivs: showCourtDivsInUse(),
         dayHours: getDayHours(),
         finalTimes: (document.getElementById('finalTimes').value || '').trim(),
       },
@@ -5525,6 +5691,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     showToast('CP-SAT Schedule Generated',
       '<strong>' + totalGames + '</strong> games placed with optimal constraint satisfaction.',
       'success');
+    warnShowCourtMisses();
   }
 
   document.getElementById('genBtn').addEventListener('click', function () {
@@ -7608,7 +7775,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     renderStandings();
     renderBrack();
     switchTab('schedule');
-
+    warnShowCourtMisses();
   }
 
   // ── Render schedule ────────────────────────────────────
@@ -8422,6 +8589,18 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
             + '\u26A0\uFE0F See the suggested fixes in the alert banner below.</div>'
           : '')
       + '</div>';
+
+    // ── Show courts (#107): a ticked Final that is not on a show court ──
+    var _scMisses = findShowCourtMisses();
+    if (_scMisses.length) {
+      h += '<div class="show-court-note" style="background:rgba(255,200,0,.10);border:1px solid rgba(255,200,0,.45);'
+        + 'border-radius:8px;padding:12px 16px;margin-bottom:14px;font-size:12px;line-height:1.6">'
+        + '<div style="font-family:Montserrat,sans-serif;font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#ffd494;margin-bottom:6px">'
+        + '\u26A0\uFE0F Show courts: ' + _scMisses.length + ' Final' + (_scMisses.length === 1 ? ' is' : 's are') + ' not on a show court</div>'
+        + _scMisses.map(function (m) { return '<div>' + _showCourtMissText(m) + '</div>'; }).join('')
+        + '<div style="color:var(--g);margin-top:6px">You can move a Final in Edit Mode, or change the ticked divisions under Setup \u2192 Show courts.</div>'
+        + '</div>';
+    }
 
     // ── Daily Game Distribution warnings ──────────────────
     // High Priority mode may produce a schedule where some teams have a blank
@@ -10411,6 +10590,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         mainVenueFinalMode:    (document.querySelector('input[name=mainVenueFinalMode]:checked') || {}).value || 'mandatory',
         mainVenue3rdMode:      (document.querySelector('input[name=mainVenue3rdMode]:checked')   || {}).value || 'mandatory',
         mainVenueSFMode:       (document.querySelector('input[name=mainVenueSFMode]:checked')    || {}).value || 'mandatory',
+        showCourts:            showCourts.on,
+        showCourtDivs:         showCourts.divs.slice(),
         dayHours:              getDayHours()
       }
     };
@@ -10719,6 +10900,13 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         _setRadio('mainVenue3rdMode',   sf.mainVenue3rdMode);
         _setRadio('mainVenueSFMode',    sf.mainVenueSFMode);
         updateVenueExclusivityRows();
+        // Show courts (#107). A file saved before this setting existed gets
+        // the defaults, which match the old fixed U18 rule.
+        showCourts = {
+          on: sf.showCourts !== undefined ? !!sf.showCourts : true,
+          divs: Array.isArray(sf.showCourtDivs) ? sf.showCourtDivs.slice() : DEFAULT_SHOW_COURT_DIVS.slice()
+        };
+        renderShowCourtsRow();
         // Restore nDays first, then rebuild day-hours grid, then fill saved values
         if (sf.nDays !== undefined) {
           setField('nDays', sf.nDays);
