@@ -936,6 +936,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     getGamesPerTeamCheck: function() { return gamesPerTeamCheck; },
     importSolverResult: function(data) { return _importSolverResult(data); },
     getSchedEngine: function() { return schedEngine; },
+    countScheduleWork: function() { return countScheduleWork(); },
     setServerAvailable: function(ok) { _cpSatAvailable = !!ok; },
     xlsxGroupsSheetRows: function() { return _xlsxBuildGroupsSheetWithMap().rows; },
     xlsxDaySheets: function() {
@@ -1189,6 +1190,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     });
     if (!parsed.length) { showToast('Could not parse divisions', 'Use the format <code>Boys U12: Team1, Team2</code> — one division per line.', 'error'); return false; }
     divisions = parsed;
+    _venueDefaultsDone = {};   // a new team list gets its default venue rules again (#52)
     renderDivisions();
     return true;
   }
@@ -1948,7 +1950,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     cancelBtn.onclick = function() { cleanup(); if (callback) callback(false); };
     modal.classList.add('active');
     // Focus OK by default so Enter confirms; admin can still Tab to Cancel.
-    setTimeout(function() { try { okBtn.focus(); } catch (e) {} }, 0);
+    // focusCancel: when Cancel is the safe choice, Enter picks it (#52).
+    setTimeout(function() { try { (opts.focusCancel ? cancelBtn : okBtn).focus(); } catch (e) {} }, 0);
   }
 
   function showToast(title, msg, type, sticky) {
@@ -3771,9 +3774,15 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
 
   // Apply sensible defaults for newly parsed divisions (never overwrites user edits).
   // Seeds U18 BOYS → Mandatory at main venue. Every other category starts flexible.
+  // Each division gets its default once, when it first appears, so a rule the
+  // organiser deleted stays deleted when the team list is redrawn (#52).
+  // A new team list (Parse) or a full reset starts again.
+  var _venueDefaultsDone = {};
   function applyDefaultVenueRules() {
     var main = _currentMainVenue();
     divisions.forEach(function(d) {
+      if (_venueDefaultsDone[d.name]) return;
+      _venueDefaultsDone[d.name] = true;
       var already = venueRules.some(function(r) { return r.divName === d.name; });
       if (already) return;
       var n = d.name.toUpperCase(), isGirls = /GIRL|WOMEN/.test(n);
@@ -5900,8 +5909,28 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     // yet (too few or too many teams, or an untested group split). #106
     if (!validateSupportedDivisions()) return;
 
-    // The full scheduler on the server. The backup runs only when there is
-    // no server and the organiser asks for a draft (#48).
+    // Safe Generate (#52): ask before a new schedule throws away scores or
+    // games moved by hand. With none of them, nothing extra is asked.
+    var work = countScheduleWork();
+    if (work.scores || work.moved) {
+      appConfirm({
+        title:       '\u26A0\uFE0F Replace the current schedule?',
+        message:     'The current schedule has ' + _scheduleWorkPhrase(work) + '. '
+                   + 'A new schedule starts from scratch, so '
+                   + (work.scores + work.moved === 1 ? 'it' : 'all of them') + ' will be lost.'
+                   + '<br><br>To keep a copy, press \u201CKeep the current schedule\u201D, then Save JSON.',
+        okLabel:     'Make a new one',
+        cancelLabel: 'Keep the current schedule',
+        focusCancel: true
+      }, function(ok) { if (ok) _startGenerate(); });
+      return;
+    }
+    _startGenerate();
+  });
+
+  // The full scheduler on the server. The backup runs only when there is
+  // no server and the organiser asks for a draft (#48).
+  function _startGenerate() {
     if (_cpSatAvailable) {
       _runCPSatGenerate();
       return;
@@ -5910,7 +5939,34 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       if (ok) _runCPSatGenerate();
       else _askForDraft();
     });
-  });
+  }
+
+  // What a new schedule would throw away (#52): games with a score entered,
+  // and games moved or added by hand (Edit Mode, or an edited Excel file
+  // checked with Validate Edited Excel). Playoff games are counted once:
+  // they sit in gameDays, and bracketDays only repeats them.
+  function countScheduleWork() {
+    var scores = 0, moved = 0;
+    function look(g) {
+      if (!g) return;
+      if (g.score1 != null || g.score2 != null) scores++;
+      if (g.manualOverride || g.isManual) moved++;
+    }
+    ((sched && sched.gameDays) || []).forEach(function(day) {
+      (day.divs || []).forEach(function(d) {
+        (d.games || []).forEach(look);
+        Object.keys(d.groups || {}).forEach(function(gk) { (d.groups[gk].games || []).forEach(look); });
+      });
+    });
+    ((sched && sched.trainingGames) || []).forEach(look);
+    return { scores: scores, moved: moved };
+  }
+  function _scheduleWorkPhrase(work) {
+    var parts = [];
+    if (work.scores) parts.push(work.scores + ' score' + (work.scores === 1 ? '' : 's'));
+    if (work.moved) parts.push(work.moved + ' game' + (work.moved === 1 ? '' : 's') + ' moved by hand');
+    return parts.join(' and ');
+  }
 
   function _runGreedyGenerate() {
     // ── Greedy algorithm (existing) ──────────────────────────────────────────
@@ -11563,6 +11619,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // ── Reset: full factory defaults ─────────────────────
   function resetFull() {
     divisions        = [];
+    _venueDefaultsDone = {};
     sched            = {};
     scheduleWarnings = [];
     unscheduledGames = [];

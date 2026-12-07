@@ -1555,6 +1555,134 @@ async function runNoSilentFallbackTests() {
   dom.window.close();
 }
 
+// ── Safe Generate (#52) ───────────────────────────────────────────────────────
+async function runSafeGenerateTests() {
+  section('SAFE GENERATE — asks before scores or hand moves are lost; a deleted rule stays deleted (#52)');
+  const { window, document, dom } = await bootApp();   // a draft from the backup, no scores
+  const fn = window._testExports;
+  const modal = document.getElementById('appConfirmModal');
+  const okBtn = document.getElementById('appConfirmOk');
+  const cancelBtn = document.getElementById('appConfirmCancel');
+  function title() { return modal.classList.contains('active') ? document.getElementById('appConfirmTitle').textContent : ''; }
+  function body() { return document.getElementById('appConfirmBody').textContent; }
+  function groupGames(sched) {
+    const out = [];
+    sched.gameDays.forEach(function(day) {
+      day.divs.forEach(function(d) { Object.keys(d.groups || {}).forEach(function(gk) { out.push.apply(out, d.groups[gk].games); }); });
+    });
+    return out;
+  }
+
+  // Nothing to lose: no extra question.
+  document.getElementById('genBtn').click();
+  await tick();
+  check('With no scores and no games moved by hand, Generate asks nothing extra', title() === 'No scheduler server', title());
+  cancelBtn.click();
+  await tick();
+
+  // One score typed in, two games moved by hand (as Edit Mode marks them).
+  const input = document.querySelector('#schedOut .score-in.score1');
+  input.value = '54';
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  const first = fn.getSched();
+  const games = groupGames(first);
+  games[1].manualOverride = true;
+  games[2].manualOverride = true;
+  check('The page counts the score and the games moved by hand', JSON.stringify(fn.countScheduleWork()) === JSON.stringify({ scores: 1, moved: 2 }),
+    JSON.stringify(fn.countScheduleWork()));
+  document.getElementById('genBtn').click();
+  await tick();
+  check('Generate asks before replacing them', title() === '\u26A0\uFE0F Replace the current schedule?' &&
+    body().indexOf('The current schedule has 1 score and 2 games moved by hand. A new schedule starts from scratch, so all of them will be lost.') === 0 &&
+    body().indexOf('To keep a copy, press \u201CKeep the current schedule\u201D, then Save JSON.') >= 0, title() + ' / ' + body().slice(0, 110));
+  check('The buttons say what they do', okBtn.textContent === 'Make a new one' && cancelBtn.textContent === 'Keep the current schedule' &&
+    cancelBtn.style.display !== 'none');
+  check('"Keep the current schedule" is the default (Enter keeps it)', document.activeElement === cancelBtn);
+  cancelBtn.click();
+  await tick(200);
+  check('Keep changes nothing: same schedule, the score is still there', fn.getSched() === first &&
+    JSON.stringify(fn.countScheduleWork()) === JSON.stringify({ scores: 1, moved: 2 }) && !modal.classList.contains('active'));
+
+  // Make a new one: then the usual steps (here, the no-server question).
+  document.getElementById('genBtn').click();
+  await tick();
+  okBtn.click();
+  await tick();
+  check('"Make a new one" goes on to Generate', title() === 'No scheduler server', title());
+  okBtn.click();
+  await tick(200);
+  check('The new schedule replaces the old one', fn.getSched() !== first && !!fn.getSched().gameDays &&
+    JSON.stringify(fn.countScheduleWork()) === JSON.stringify({ scores: 0, moved: 0 }));
+
+  // One thing only: singular words.
+  const one = document.querySelector('#schedOut .score-in.score2');
+  one.value = '61';
+  one.dispatchEvent(new window.Event('input', { bubbles: true }));
+  document.getElementById('genBtn').click();
+  await tick();
+  check('One score: "1 score … so it will be lost"',
+    body().indexOf('The current schedule has 1 score. A new schedule starts from scratch, so it will be lost.') === 0, body().slice(0, 100));
+  cancelBtn.click();
+  await tick();
+  // A training game added by hand counts too.
+  fn.getSched().trainingGames = (fn.getSched().trainingGames || []).concat([{ day: 0, time: '09:00', court: 'Court 1', loc: 'Blanes',
+    divName: 'U12 MIXED', t1: 'Guest team', t2: 'TBD', isTraining: true, isManual: true }]);
+  check('A training game added by hand counts as moved by hand', fn.countScheduleWork().moved === 1, JSON.stringify(fn.countScheduleWork()));
+
+  // A deleted default venue rule stays deleted.
+  function u18Rules() { return fn.buildSnapshot().venueRules.filter(function(r) { return r.divName === 'U18 BOYS'; }).length; }
+  check('A team list starts with the default rule for U18 BOYS', u18Rules() === 1);
+  const idx = fn.buildSnapshot().venueRules.findIndex(function(r) { return r.divName === 'U18 BOYS'; });
+  const del = document.querySelector('.vr-del[data-idx="' + idx + '"]');
+  if (del) del.click();
+  await tick();
+  check('The organiser deletes it', u18Rules() === 0);
+  const zone = document.querySelector('#divList .zone-btn[data-zone="white"]');
+  if (zone) zone.click();
+  await tick();
+  check('Setting a shuttle zone does not bring it back', !!zone && u18Rules() === 0);
+  const x = document.querySelector('#divList .trm[data-rdi="0"][data-rti="0"]');
+  if (x) x.click();
+  await tick();
+  check('Removing a team does not bring it back', !!x && u18Rules() === 0);
+  const saved = JSON.parse(JSON.stringify(fn.buildSnapshot()));
+  const was = fn.getSched();
+  const fileInput = document.getElementById('jsonImportInput');
+  const file = new window.File([JSON.stringify(saved)], 'saved.json', { type: 'application/json' });
+  Object.defineProperty(fileInput, 'files', { value: [file], configurable: true });
+  fileInput.dispatchEvent(new window.Event('change', { bubbles: true }));
+  for (let i = 0; i < 30 && fn.getSched() === was; i++) await tick(100);
+  await tick(100);
+  for (let i = 0; i < 3 && modal.classList.contains('active'); i++) { okBtn.click(); await tick(100); }
+  const zone2 = document.querySelector('#divList .zone-btn[data-zone="black"]');
+  if (zone2) zone2.click();
+  await tick();
+  check('Save JSON, Load JSON, then a shuttle zone: still deleted', fn.getSched() !== was && u18Rules() === 0);
+  document.getElementById('parseBtn').click();
+  await tick();
+  check('A new team list (Parse) gets the default rule again', u18Rules() === 1);
+  dom.window.close();
+
+  // Another day, a fresh page: loading the saved file keeps the rule deleted.
+  const p2 = await bootApp();
+  const fn2 = p2.window._testExports;
+  const was2 = fn2.getSched();
+  const input2 = p2.document.getElementById('jsonImportInput');
+  const file2 = new p2.window.File([JSON.stringify(saved)], 'saved.json', { type: 'application/json' });
+  Object.defineProperty(input2, 'files', { value: [file2], configurable: true });
+  input2.dispatchEvent(new p2.window.Event('change', { bubbles: true }));
+  for (let i = 0; i < 30 && fn2.getSched() === was2; i++) await tick(100);
+  await tick(100);
+  const modal2 = p2.document.getElementById('appConfirmModal');
+  for (let i = 0; i < 3 && modal2.classList.contains('active'); i++) { p2.document.getElementById('appConfirmOk').click(); await tick(100); }
+  const zone3 = p2.document.querySelector('#divList .zone-btn[data-zone="white"]');
+  if (zone3) zone3.click();
+  await tick();
+  check('In a fresh page, Load JSON and a shuttle zone: still deleted', fn2.getSched() !== was2 &&
+    fn2.buildSnapshot().venueRules.filter(function(r) { return r.divName === 'U18 BOYS'; }).length === 0);
+  p2.dom.window.close();
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 (async function main() {
   console.log('=======================================================');
@@ -1572,6 +1700,7 @@ async function runNoSilentFallbackTests() {
   try { await runGamesPerTeamTests(); } catch (e) { console.error('Games per team tests crashed:', e.message, e.stack); failed++; }
   try { await runRemoveTeamTests(); } catch (e) { console.error('Remove team tests crashed:', e.message, e.stack); failed++; }
   try { await runNoSilentFallbackTests(); } catch (e) { console.error('Backup scheduler tests crashed:', e.message, e.stack); failed++; }
+  try { await runSafeGenerateTests(); } catch (e) { console.error('Safe Generate tests crashed:', e.message, e.stack); failed++; }
 
   console.log('\n═══════════════════════════════════════════════════════');
   console.log(' Results: ' + passed + ' passed, ' + failed + ' failed');
