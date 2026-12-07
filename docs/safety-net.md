@@ -32,7 +32,7 @@ A pull request that changes the engine (`scheduler.py`, `referee.py`), the solve
 
 | Job | What it does |
 | --- | --- |
-| **Bug drill** (`tools/bug_drill.py`) | Plants 122 known bugs, one at a time, in a scratch copy, and checks the tests catch each. A `MISSED` bug means the tests have a gap. A `STALE` bug means the code it changes was rewritten: update its entry |
+| **Bug drill** (`tools/bug_drill.py`) | Plants 147 known bugs, one at a time, in a scratch copy, and checks the tests catch each. A `MISSED` bug means the tests have a gap. A `STALE` bug means the code it changes was rewritten: update its entry |
 | **Real setups** | Solves June 2026, the page's sample and the 57-team awkward setup with seeds 1, 2 and 3, up to 10 minutes per solver phase. The referee checks every schedule |
 | **Random setups** | Ten random tournaments, checked by the referee. The summary names the seed; rerun one with `python tools/nightly.py random --seed <seed> --only <n>` |
 | **Quality scores** (`tools/quality_scores.py --nightly`) | The three quick setups plus the 57-team awkward setup and the page's sample, solved repeatably; no score may get worse. June 2026 is left to the real-setup job: with one worker it finds no schedule in a usable budget |

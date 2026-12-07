@@ -19,7 +19,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS = os.path.join(ROOT, 'tests')
 COVERAGE_FLOOR = '57'  # keep in step with .github/workflows/ci.yml
-PY_LINT_PATHS = ['app.py', 'scheduler.py', 'validator.py', 'rule_numbers.py', 'tests/python']
+PY_LINT_PATHS = ['app.py', 'scheduler.py', 'validator.py', 'rule_numbers.py', 'solve_control.py', 'tests/python']
 
 
 def run(label, cmd, cwd):

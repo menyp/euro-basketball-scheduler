@@ -1815,6 +1815,40 @@ async function runRuleNumbersTests() {
   dom.window.close();
 }
 
+// ── Ask before stopping (#47) ────────────────────────────────────────────────
+async function runSolveQuestionTests() {
+  section('ASK BEFORE STOPPING — the wording of the question and the progress line (#47)');
+  const { window, dom } = await bootApp();
+  const fn = window._testExports;
+  const base = { step: 'group', iteration: 1, elapsed: 1900, stepElapsed: 1900, found: true, lastBetterAt: 984,
+    placed: null, total: 108, askAfter: 900, kept: false, keptAt: null, betterSinceKept: 0 };
+  const q = (c, kind) => fn.solveQuestionText(Object.assign({}, base, c), { id: 1, kind: kind || 'quiet' });
+  let t = q({ found: false, stepElapsed: 900, lastBetterAt: null });
+  check('No schedule yet: "No schedule found yet after 15 minutes", Stop or Keep trying',
+    t.title === 'No schedule found yet after 15 minutes' && t.use === 'Stop' && t.keep === 'Keep trying 15 minutes' &&
+    /The settings may be too tight\./.test(t.message) && /no schedule is made, and nothing changes/.test(t.message), t.title);
+  t = q({ found: false, stepElapsed: 1800, lastBetterAt: null, kept: true, keptAt: 900 }, 'again');
+  check('Still none after "Keep trying": "Still no schedule after 30 minutes"', t.title === 'Still no schedule after 30 minutes', t.title);
+  t = q({ lastBetterAt: 26, elapsed: 926 });
+  check('A best schedule found in the first minute is counted in seconds', /found after 26 seconds\./.test(t.message), t.message.slice(0, 120));
+  t = q({ iteration: 2 });
+  check('A second round is named', t.title === 'Group games (round 2): no better schedule for 15 minutes', t.title);
+  t = q({ kept: true, keptAt: 1000, elapsed: 1960, betterSinceKept: 1 }, 'again');
+  check('One better schedule since "Keep improving"', t.title === 'Group games: found a better schedule' &&
+    t.message.indexOf('In the 16 minutes since you chose to keep improving, it found a better schedule. ') === 0, t.message.slice(0, 100));
+  t = q({ step: 'playoffs', placed: 74, total: 74 });
+  check('Playoffs, all placed: "Use this schedule"', t.title === 'Playoffs: no better schedule for 15 minutes' &&
+    t.use === 'Use this schedule' && /All 74 playoff games are placed\./.test(t.message) && /you get the schedule now/.test(t.message));
+  t = q({ askAfter: 60 });
+  check('A one-minute wait is singular', t.keep === 'Keep improving 1 minute', t.keep);
+  check('The wait for "if nobody answers" is the list\'s number', new RegExp('after ' + fn.ruleNumbers().solverStepMinutes + ' minutes\.').test(t.message));
+  check('The progress line before any schedule', fn.solveStepText(Object.assign({}, base, { found: false })) === 'Step 1 of 2: group games · no schedule yet');
+  check('The progress line in a second round', fn.solveStepText(Object.assign({}, base, { iteration: 2, lastBetterAt: 65 })) ===
+    'Step 1 of 2: group games, round 2 · best so far found at 1m 05s');
+  check('No progress line between steps', fn.solveStepText(Object.assign({}, base, { step: null })) === '');
+  dom.window.close();
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 (async function main() {
   console.log('=======================================================');
@@ -1834,6 +1868,7 @@ async function runRuleNumbersTests() {
   try { await runNoSilentFallbackTests(); } catch (e) { console.error('Backup scheduler tests crashed:', e.message, e.stack); failed++; }
   try { await runSafeGenerateTests(); } catch (e) { console.error('Safe Generate tests crashed:', e.message, e.stack); failed++; }
   try { await runRuleNumbersTests(); } catch (e) { console.error('Rule number tests crashed:', e.message, e.stack); failed++; }
+  try { await runSolveQuestionTests(); } catch (e) { console.error('Ask-before-stopping tests crashed:', e.message, e.stack); failed++; }
 
   console.log('\n═══════════════════════════════════════════════════════');
   console.log(' Results: ' + passed + ' passed, ' + failed + ' failed');

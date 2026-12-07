@@ -4,7 +4,8 @@
     "scheduler.py, referee.py and validator.py read this file through rule_numbers.py.",
     "index.html has no build step, so it keeps a copy (RULE_NUMBERS); a page test fails when the copy and this file differ.",
     "Change a number only with the owner's OK, in this file and in index.html together.",
-    "Minutes are counted start to start: from the start of one game to the start of the next."
+    "Minutes are counted start to start: from the start of one game to the start of the next.",
+    "askAfterQuietMinutes and solverStepMinutes are about how long Generate runs (story 3.4, #47), not about the event."
   ],
   "slotMinutes": 90,
   "restSameVenueMinutes": 180,
@@ -14,5 +15,7 @@
   "maxGamesPerTeam": 5,
   "maxGroupSize": 5,
   "showCourtCount": 2,
-  "showCourtDivisions": ["U18 BOYS", "U18 GIRLS"]
+  "showCourtDivisions": ["U18 BOYS", "U18 GIRLS"],
+  "askAfterQuietMinutes": 15,
+  "solverStepMinutes": 50
 }

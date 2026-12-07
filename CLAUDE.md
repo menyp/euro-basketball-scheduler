@@ -11,7 +11,7 @@ A tournament scheduler for the Euro Youth Basketball Cup (EYBC). An organiser pa
 | Page | `index.html` (about 11,700 lines, one file) | The whole UI, all exports, Edit Mode, standings, brackets, shuttle planner, Capacity Check, and a **fallback** scheduler written in JS |
 | Engine | `scheduler.py` | The real scheduler: Google OR-Tools CP-SAT. Entry point `solve_schedule(config)` |
 | Checker | `validator.py` | Checks a schedule against the hard rules; health report and comparison |
-| Server | `app.py` (Flask) | Serves `index.html`; `/api/generate`, `/api/validate`, `/api/health-report`, `/api/health`, `/api/progress` |
+| Server | `app.py` (Flask) | Serves `index.html`; `/api/generate`, `/api/validate`, `/api/health-report`, `/api/health`, `/api/progress`, `/api/solve-control` |
 
 Without the server (opening `index.html` directly, or GitHub Pages), Generate asks first and can make a draft with the JS fallback, which follows a different and smaller rulebook; its schedule is labelled "not for the event" (#48). The hosted copy is a Docker Hugging Face Space (`Dockerfile`, gunicorn).
 
@@ -43,9 +43,9 @@ python tools/check_all.py                # every check CI runs, in one command
 
 Separately:
 - `pytest` runs the fast Python tests; `pytest -m "slow or not slow"` runs all of them, solver included.
-- `pytest -m "slow or not slow" --cov` adds coverage of `app`, `scheduler` and `validator`. CI fails below 57%.
+- `pytest -m "slow or not slow" --cov` adds coverage of `app`, `scheduler`, `validator` and `solve_control`. CI fails below 57%.
 - In `tests/`: `npm test` runs the page unit and smoke tests (offline jsdom), and `npm run lint` lints the page's script.
-- `ruff check app.py scheduler.py validator.py rule_numbers.py tests/python` lints Python (rules in `ruff.toml`).
+- `ruff check app.py scheduler.py validator.py rule_numbers.py solve_control.py tests/python` lints Python (rules in `ruff.toml`).
 
 Run every check before asking for a merge. CI runs the same checks on every pull request.
 
@@ -54,6 +54,7 @@ Run every check before asking for a merge. CI runs the same checks on every pull
 - **Tabs:** Setup, Groups, Schedule, Standings, Bracket. Until every group game has a score, the Bracket tab shows a notice; playoff slots fill in from the standings (`isRoundRobinComplete()`, `renderBrack()`).
 - **State** lives in variables inside the IIFE (about 45 of them; the main ones are `divisions`, `sites`, `sched`, the rule arrays, `teamZones`, `teamPax` and `shuttleConfig`). Many Setup values are read straight from the form fields when needed. Nothing is saved between reloads except the last solve's duration (in `localStorage`); story 3.12 adds save and restore.
 - **Generate:** the click handler calls `_runCPSatGenerate()` when the server answered `/api/health`. If that check failed, it asks the server again; only when there is still no server does it offer the fallback (`_askForDraft()` → `_runGreedyGenerate()`). A solver result comes in through `_importSolverResult()`. A solver answer with no schedule, a lost connection or a timeout never falls back: one plain message, OK only, and the schedule on screen stays (`_showNoSchedule`, #48). `schedEngine` records which scheduler made the schedule; the Schedule tab, Excel (Group Stage sheet and file properties), CSV, print views and Save JSON all show it.
+- **A long solve: the organiser decides when it stops** (#47). The server sets the time (50 minutes per solver step, `rule_numbers.json`); the page sends none. Each Generate has a run id (`/api/generate?run=`). `solve_control.SolveControl` hears of every better schedule (a CP-SAT solution callback in `_run_solver`) and raises a question after 15 quiet minutes; the page reads it from `/api/progress?run=`, asks ("Use it" / "Keep improving", Enter keeps improving) and answers through `/api/solve-control`, which also serves the progress bar's "Use the best so far" and Cancel. A better schedule withdraws an open question. If nobody answers, nothing changes. The page has no request time limit; when the server stops answering polls for 3 minutes it says the connection is lost.
 - **Safe Generate** (#52): before anything else runs, Generate asks when the schedule has scores or games moved by hand (`countScheduleWork()`: a score in either box; `manualOverride` or `isManual`). "Keep the current schedule" is the default button (`appConfirm`'s `focusCancel`). The default venue rule (U18 BOYS at the main venue) is added once per division (`_venueDefaultsDone`), so a deleted rule stays deleted; a new team list (Parse) or a full reset starts again.
 - **The fallback is frozen** (#48): it learns no new rules. A page test lists every page name and Setup field it reads (`FROZEN_BACKUP_NAMES`); changing that list needs the owner's OK.
 - **Groups:** `ensureManualGroups()` splits each division into groups of at most `MAX_GROUP_SIZE = 5`, and the user can move teams on the Groups tab. Pairings come from `d.manualGroups`. Generate stops (one message, OK only, nothing changed) for a division with fewer than 4 or more than 16 teams, or a split not in `SUPPORTED_GROUP_SPLITS`, the page's copy of the list in `tests/fixtures/brackets.json` (#106).

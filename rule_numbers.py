@@ -37,3 +37,11 @@ MAX_GROUP_SIZE = NUMBERS['maxGroupSize']
 # ticked by default.
 SHOW_COURT_COUNT = NUMBERS['showCourtCount']
 SHOW_COURT_DIVISIONS = tuple(NUMBERS['showCourtDivisions'])
+# How long Generate runs (story 3.4, #47; owner decision of 7 December 2026).
+# When a solver step has found no better schedule for this long, the page asks
+# the organiser whether to use it or keep improving. The scheduler never stops
+# early by itself: a better schedule could still come.
+ASK_AFTER_QUIET_MINUTES = NUMBERS['askAfterQuietMinutes']
+# If nobody answers, each solver step (group games, playoffs) still ends after
+# this long, as before.
+SOLVER_STEP_MINUTES = NUMBERS['solverStepMinutes']

@@ -858,7 +858,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     maxGamesPerTeam: 5,           // Setup's "At most" default (#108)
     maxGroupSize: 5,
     showCourtCount: 2,            // show courts (#107): the main venue's last courts
-    showCourtDivisions: ['U18 BOYS', 'U18 GIRLS']
+    showCourtDivisions: ['U18 BOYS', 'U18 GIRLS'],
+    askAfterQuietMinutes: 15,     // Generate asks after this long with no better schedule (#47)
+    solverStepMinutes: 50         // if nobody answers, each solver step still ends after this long (#47)
   };
   var SLOT_MINUTES = RULE_NUMBERS.slotMinutes;
   // The two rest numbers also set how long after its semi-finals a bracket's
@@ -974,6 +976,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       return _xlsxBuildAllDaySheets({ next: function() { return ++n; } });
     },
     ruleNumbers: function() { return JSON.parse(JSON.stringify(RULE_NUMBERS)); },
+    solveQuestionText: function(c, q) { return _solveQuestionText(c, q); },
+    solveStepText: function(c) { return _solveStepText(c); },
+    setSolveSilenceMs: function(ms) { SOLVE_SILENCE_MS = ms; },
     runScheduleAudit: function() { return runScheduleAudit(); },
     auditHtml: function() { renderAuditReport(runScheduleAudit()); return document.getElementById('auditContent').innerHTML; },
     moveWarnings: function(t1, t2, dayIdx, time, loc) { return WarningService.check(t1, t2, dayIdx, time, loc); },
@@ -1958,6 +1963,14 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   //   appConfirm({title, message, okLabel, cancelLabel, danger}, function(ok){...})
   // `message` is rendered as HTML (use \n + white-space:pre-wrap if you want
   // plain-text line breaks). `danger:true` paints the OK button red.
+  // appConfirm returns { isOpen(), close() } for its dialog, so a question
+  // that no longer applies can be taken off the screen (#47).
+  var _appConfirmSeq = 0;
+  var _NO_DIALOG = { isOpen: function() { return false; }, close: function() {} };
+  function _appConfirmOpen() {
+    var m = document.getElementById('appConfirmModal');
+    return !!(m && m.classList.contains('active'));
+  }
   function appConfirm(opts, callback) {
     opts = opts || {};
     var modal = document.getElementById('appConfirmModal');
@@ -1969,7 +1982,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         callback(window.confirm((opts.title ? opts.title + '\n\n' : '')
           + (opts.message || '').replace(/<[^>]+>/g, '')));
       }
-      return;
+      return _NO_DIALOG;
     }
     document.getElementById('appConfirmTitle').textContent = opts.title || 'Confirm';
     document.getElementById('appConfirmBody').innerHTML = opts.message || '';
@@ -1989,9 +2002,17 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     okBtn.onclick     = function() { cleanup(); if (callback) callback(true);  };
     cancelBtn.onclick = function() { cleanup(); if (callback) callback(false); };
     modal.classList.add('active');
+    var seq = ++_appConfirmSeq;
+    modal._appConfirmSeq = seq;
     // Focus OK by default so Enter confirms; admin can still Tab to Cancel.
     // focusCancel: when Cancel is the safe choice, Enter picks it (#52).
     setTimeout(function() { try { (opts.focusCancel ? cancelBtn : okBtn).focus(); } catch (e) {} }, 0);
+    function isOpen() { return modal._appConfirmSeq === seq && modal.classList.contains('active'); }
+    return {
+      isOpen: isOpen,
+      // Closes this dialog without an answer, if it is still the one on screen.
+      close: function() { if (isOpen()) cleanup(); }
+    };
   }
 
   function showToast(title, msg, type, sticky) {
@@ -5564,9 +5585,23 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       return { title: 'No schedule was made', reason: reason,
                what: 'add a day, a court or longer venue hours, or fewer teams; or relax a venue rule.' };
     }
+    var tight = known
+      ? ' There are ' + slots + ' court slots open to the ' + games + ' group games.'
+      : '';
+    if (data && data.cancelled) {
+      return { title: 'No schedule was made: Generate was cancelled',
+               reason: 'Generate was cancelled before it finished.',
+               what: 'Generate again when you are ready.' };
+    }
+    if (data && data.stoppedByUser) {
+      return { title: 'No schedule was made: you stopped it',
+               reason: 'You stopped the scheduler before it found a schedule.' + tight,
+               what: 'check that the settings are not too tight (days, courts, venue hours, venue rules), '
+                   + 'or Generate again and let it run longer.' };
+    }
     if (status === 'UNKNOWN') {
       return { title: 'No schedule was made: it took too long',
-               reason: 'The scheduler reached its time limit before it found a schedule.',
+               reason: 'The scheduler reached its time limit before it found a schedule.' + tight,
                what: 'try again. If it happens again, tell the developer: the settings may be too tight.' };
     }
     var raw = data && data.error ? String(data.error) : 'no reason given';
@@ -5574,6 +5609,93 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
              reason: 'The scheduler stopped with an error: <em>'
                + raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</em>',
              what: 'try again. If it happens again, tell the developer and give them this message.' };
+  }
+
+  // \u2500\u2500 The organiser decides when a long solve stops (#47) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+  // The scheduler never stops early by itself: when a step has found no better
+  // schedule for a while, the page asks. The server decides when a question is
+  // due (solve_control.py); these functions only word it.
+  // How long the page waits for any answer from the server before it says the
+  // connection is lost. The solve itself has no time limit on the page.
+  var SOLVE_SILENCE_MS = 3 * 60 * 1000;
+  // The progress timer ticks every second; a longer gap means the browser put
+  // the page to sleep (a background tab), and the silence count starts again.
+  var SOLVE_ASLEEP_MS = 10 * 1000;
+
+  function _solveMinutes(sec) {
+    var m = Math.max(1, Math.round((sec || 0) / 60));
+    return m + (m === 1 ? ' minute' : ' minutes');
+  }
+  function _solveFoundAfter(sec) {
+    sec = Math.round(sec || 0);
+    return sec < 60 ? sec + ' seconds' : _solveMinutes(sec);
+  }
+  function _solveStepName(c) {
+    var name = c.step === 'playoffs' ? 'Playoffs' : 'Group games';
+    return c.iteration > 1 ? name + ' (round ' + c.iteration + ')' : name;
+  }
+
+  // The progress line under OPTIMIZING SCHEDULE.
+  function _solveStepText(c) {
+    if (!c || !c.step) return '';
+    var head = (c.step === 'playoffs' ? 'Step 2 of 2: playoffs' : 'Step 1 of 2: group games')
+      + (c.iteration > 1 ? ', round ' + c.iteration : '');
+    var best;
+    if (!c.found) {
+      best = 'no schedule yet';
+    } else {
+      best = 'best so far found at ' + _fmtMMSS(c.lastBetterAt || 0);
+      if (c.step === 'playoffs' && c.total) best = c.placed + ' of ' + c.total + ' placed, ' + best;
+    }
+    return head + ' \u00B7 ' + best + (c.stopping ? ' \u00B7 stopping\u2026' : '');
+  }
+
+  // The question: { title, message, use, keep }. "use" stops the step (or the
+  // search, with no schedule yet); "keep" keeps it going.
+  function _solveQuestionText(c, q) {
+    var playoffs = c.step === 'playoffs';
+    var wait = _solveMinutes(c.askAfter);
+    var ifNoAnswer = 'If you don\u2019t answer, it keeps going and ends this step by itself after '
+      + RULE_NUMBERS.solverStepMinutes + ' minutes.';
+    if (!c.found) {
+      return {
+        title: (q.kind === 'again' ? 'Still no schedule after ' : 'No schedule found yet after ')
+          + _solveMinutes(c.stepElapsed),
+        message: 'The scheduler has not yet found a schedule that keeps every rule. The settings may be too tight.'
+          + '<br><br><strong>Stop</strong>: no schedule is made, and nothing changes. '
+          + '<strong>Keep trying</strong>: it asks again in ' + wait + '.<br><br>' + ifNoAnswer,
+        use: 'Stop',
+        keep: 'Keep trying ' + wait
+      };
+    }
+    var title, news = '';
+    if (q.kind === 'again') {
+      var since = 'In the ' + _solveMinutes(c.elapsed - c.keptAt) + ' since you chose to keep improving, ';
+      title = _solveStepName(c) + ': ' + (c.betterSinceKept > 0 ? 'found a better schedule' : 'no better schedule');
+      news = c.betterSinceKept > 0
+        ? since + 'it found a better schedule' + (c.betterSinceKept > 1 ? ' ' + c.betterSinceKept + ' times' : '') + '. '
+        : since + 'it found no better schedule. ';
+    } else {
+      title = _solveStepName(c) + ': no better schedule for ' + wait;
+    }
+    var placed = '';
+    if (playoffs && c.total) {
+      placed = c.placed === c.total
+        ? 'All ' + c.total + ' playoff games are placed.'
+        : c.placed + ' of ' + c.total + ' playoff games are placed; the others would be listed as not placed.';
+    } else if (c.total) {
+      placed = 'All ' + c.total + ' group games are placed.';
+    }
+    return {
+      title: title,
+      message: news + 'Running for ' + _solveMinutes(c.elapsed) + '. The best schedule so far was found after '
+        + _solveFoundAfter(c.lastBetterAt) + '. ' + placed
+        + '<br><br><strong>' + (playoffs ? 'Use this schedule' : 'Use it') + '</strong>: '
+        + (playoffs ? 'you get the schedule now. ' : 'it keeps these group games and goes on to the playoffs. ')
+        + '<strong>Keep improving</strong>: it keeps looking and asks again in ' + wait + '.<br><br>' + ifNoAnswer,
+      use: playoffs ? 'Use this schedule' : 'Use it, go on to the playoffs',
+      keep: 'Keep improving ' + wait
+    };
   }
 
   // No scheduler server (#48): only the simple backup can run. It is never
@@ -5650,7 +5772,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   function _runCPSatGenerate() {
     // Collect config for the solver
     var config = _buildSolverConfig();
-    config.solverTimeLimit = 3000;
+    // No time limit is sent: the server sets how long the solver may run, and
+    // the organiser decides when to stop (#47).
 
     // Shuttle-zone soft rule: if any team has no zone set, confirm with the
     // admin BEFORE starting the (potentially long) solve — better to bail
@@ -5696,13 +5819,36 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       // Live progress text populated by /api/progress poll (see below).
       var _solveProgressText = '';
       var _solveProgressPrev = '';
+      // The organiser decides when a long solve stops (#47). _runId ties the
+      // page's polls and answers to this Generate on the server.
+      var _runId = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      var _control = null;             // the server's latest state of this Generate
+      var _solveControlText = '';
+      var _question = null;            // { id, handle } of the question on screen
+      var _answeredIds = {};
+      var _withdrawnSeen = 0;
+      var _lastPollOk = Date.now();
+      var _lastTick = Date.now();
+      var _pollBusy = false;
+      var _solveOver = false;
       var _solveTimer = setInterval(function() {
+        var now = Date.now();
+        // A background tab runs its timers rarely, or not at all, so a long
+        // gap means the page was asleep, not that the server was silent:
+        // give the server a fresh chance.
+        if (now - _lastTick > SOLVE_ASLEEP_MS) _lastPollOk = now;
+        _lastTick = now;
+        if (now - _lastPollOk > SOLVE_SILENCE_MS) { _lostServer(); return; }
         var elapsed = Math.floor((Date.now() - _solveStart) / 1000);
         var progLine = _solveProgressText
           ? '<div style="font-size:11px;opacity:.85;margin-top:4px;font-weight:600">' + _escForHtml(_solveProgressText) + '</div>'
           : '';
         var prevLine = _solveProgressPrev
           ? '<div style="font-size:11px;opacity:.6;margin-top:1px">prev: ' + _escForHtml(_solveProgressPrev) + '</div>'
+          : '';
+        var ctlLine = _solveControlText
+          ? '<div class="solve-step-line" style="font-size:12px;margin-top:4px;font-weight:700;color:#fff">'
+            + _escForHtml(_solveControlText) + '</div>'
           : '';
         var lastLine = _lastSolveDurationSec > 0
           ? ' &middot; last run: ' + _fmtMMSS(_lastSolveDurationSec)
@@ -5714,6 +5860,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           + '<div style="font-size:15px;font-weight:700">OPTIMIZING SCHEDULE</div>'
           + '<div style="font-size:12px;opacity:.8;margin-top:2px">'
           + _fmtMMSS(elapsed) + ' elapsed' + lastLine + '</div>'
+          + ctlLine
           + progLine
           + prevLine
           + '<div style="background:rgba(255,255,255,.15);border-radius:4px;height:6px;margin-top:6px;overflow:hidden">'
@@ -5722,9 +5869,14 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       }, 1000);
       // Poll the server every 2s for live iteration/phase info.
       var _progressPollTimer = setInterval(function() {
-        fetch('/api/progress', { cache: 'no-store' })
+        if (_pollBusy) return;
+        _pollBusy = true;
+        fetch('/api/progress?run=' + encodeURIComponent(_runId), { cache: 'no-store' })
           .then(function(r) { return r.json(); })
           .then(function(p) {
+            _pollBusy = false;
+            _lastPollOk = Date.now();
+            if (p && p.control) _onSolveControl(p.control);
             if (!p || !p.active) { _solveProgressText = ''; return; }
             var parts = [];
             if (p.iteration) parts.push('Iteration ' + p.iteration + '/' + (p.max_iterations || 4));
@@ -5732,7 +5884,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
             _solveProgressText = parts.join(' • ');
             _solveProgressPrev = p.last_result || '';
           })
-          .catch(function() { /* ignore transient poll errors */ });
+          .catch(function() { _pollBusy = false; /* retried; a long silence is caught by the timer */ });
       }, 2000);
       genBtn.innerHTML = '<div style="text-align:center;line-height:1.3">'
         + '<div style="font-size:15px;font-weight:700">OPTIMIZING SCHEDULE</div>'
@@ -5741,9 +5893,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       genBtn.disabled = true;
 
       // Cancel button: inserted as a sibling so the admin can abort the
-      // in-flight solve without losing the rest of the setup. We just abort
-      // the xhr on the client; the server-side solve will exit on its own
-      // timeout. The DOM state (divisions, rules, zones) is untouched.
+      // in-flight solve without losing the rest of the setup. The server is
+      // told to stop too (#47), and the xhr is aborted. The DOM state
+      // (divisions, rules, zones) is untouched.
       var _cancelled = false;
       var cancelBtn = document.createElement('button');
       cancelBtn.id = '_cancelGenBtn';
@@ -5763,6 +5915,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         }, function(ok) {
           if (!ok) return;
           _cancelled = true;
+          _sendSolveControl('cancel');
           try { xhr.abort(); } catch (e) {}
           _stopSolveTimer();
           showToast('Generation cancelled',
@@ -5772,19 +5925,122 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       };
       genBtn.parentNode.insertBefore(cancelBtn, genBtn.nextSibling);
 
+      // "Use the best so far" (#47): the same as answering "Use it" now.
+      // Shown only while the current step has a schedule to use.
+      var useBtn = document.createElement('button');
+      useBtn.id = '_useBestBtn';
+      useBtn.style.cssText = 'margin-top:8px;background:rgba(255,107,0,.12);'
+        + 'color:#FFB37A;padding:8px 16px;border:1px solid rgba(255,107,0,.45);'
+        + 'border-radius:6px;cursor:pointer;font-weight:700;font-size:12px;'
+        + 'width:100%;font-family:Montserrat,sans-serif;letter-spacing:.5px;display:none';
+      useBtn.innerHTML = '\u2713 USE THE BEST SO FAR';
+      useBtn.onclick = function() {
+        var c = _control || {};
+        var playoffs = c.step === 'playoffs';
+        // Early in the playoffs the best so far may leave games out: say so.
+        var missing = playoffs && c.total && c.placed < c.total
+          ? '<br><br><strong>Only ' + c.placed + ' of ' + c.total + ' playoff games are placed so far.</strong> '
+            + 'The other ' + (c.total - c.placed) + ' would be listed as not placed.'
+          : '';
+        appConfirm({
+          title:       'Use the best schedule so far?',
+          message:     playoffs
+            ? 'The scheduler stops and shows the best schedule it has found.' + missing
+            : 'The scheduler stops improving the group games and goes on to the playoffs.',
+          okLabel:     'Use it',
+          cancelLabel: 'Keep improving',
+          focusCancel: true
+        }, function(ok) { if (ok) _sendSolveControl('use'); });
+      };
+      genBtn.parentNode.insertBefore(useBtn, genBtn.nextSibling);
+
       function _stopSolveTimer() {
+        _solveOver = true;
         clearInterval(_solveTimer);
         clearInterval(_progressPollTimer);
         genBtn.innerHTML = origText;
         genBtn.disabled = false;
         var cb = document.getElementById('_cancelGenBtn');
         if (cb && cb.parentNode) cb.parentNode.removeChild(cb);
+        var ub = document.getElementById('_useBestBtn');
+        if (ub && ub.parentNode) ub.parentNode.removeChild(ub);
+        if (_question) { _question.handle.close(); _question = null; }
+      }
+
+      // The server has not answered a poll for SOLVE_SILENCE_MS.
+      function _lostServer() {
+        if (_cancelled || _solveOver) return;
+        _cancelled = true;
+        try { xhr.abort(); } catch (e) {}
+        _stopSolveTimer();
+        _showNoSchedule('Can\u2019t reach the scheduler',
+          'The scheduler server has not answered for ' + _solveMinutes(SOLVE_SILENCE_MS / 1000) + '.',
+          'check the internet connection, reload the page, then Generate again.');
+      }
+
+      // Sends the organiser's answer: 'keep', 'use' (with a question id, or
+      // alone for the progress-bar button) or 'cancel'.
+      function _sendSolveControl(action, questionId) {
+        var body = { run: _runId, action: action };
+        if (questionId != null) body.question = questionId;
+        return fetch('/api/solve-control', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        }).then(function(r) { return r.json(); }).then(function(res) {
+          if (res && res.control) _onSolveControl(res.control);
+          if (res && res.ok === false && action === 'use' && !_solveOver) {
+            showToast('The scheduler kept going',
+              'A better schedule turned up just before your answer, so it keeps improving. '
+              + 'Press \u201CUse the best so far\u201D to stop it.', 'warn', false);
+          }
+        }).catch(function() { /* the next poll shows the state */ });
+      }
+
+      // The server's state of this Generate, from a poll or an answer.
+      function _onSolveControl(c) {
+        if (_solveOver || _cancelled) return;
+        _control = c;
+        _solveControlText = _solveStepText(c);
+        useBtn.style.display = (c.step && c.found && !c.stopping) ? '' : 'none';
+        if (c.withdrawn > _withdrawnSeen) {
+          _withdrawnSeen = c.withdrawn;
+          showToast('A better schedule turned up',
+            'The scheduler keeps improving. It asks again after ' + _solveMinutes(c.askAfter) + ' with nothing better.',
+            'info', false);
+        }
+        var q = c.question;
+        // Withdrawn, the step ended, or another dialog took its place.
+        if (_question && (!q || q.id !== _question.id || !_question.handle.isOpen())) {
+          _question.handle.close();
+          _question = null;
+        }
+        if (q && !_question && !_answeredIds[q.id] && !c.stopping && !_appConfirmOpen()) {
+          _askSolveQuestion(c, q);
+        }
+      }
+
+      function _askSolveQuestion(c, q) {
+        var t = _solveQuestionText(c, q);
+        var handle = appConfirm({
+          title:       t.title,
+          message:     t.message,
+          okLabel:     t.use,
+          cancelLabel: t.keep,
+          // Enter keeps improving: stopping is the choice that can lose something.
+          focusCancel: true
+        }, function(use) {
+          _answeredIds[q.id] = true;
+          _question = null;
+          _sendSolveControl(use ? 'use' : 'keep', q.id);
+        });
+        _question = { id: q.id, handle: handle };
       }
 
       var xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/generate', true);
+      xhr.open('POST', '/api/generate?run=' + encodeURIComponent(_runId), true);
       xhr.setRequestHeader('Content-Type', 'application/json');
-      xhr.timeout = 3300000; // 55 min — matches solverTimeLimit (3000s) + 5 min slack for network/serialization
+      // No time limit here: the server ends each solver step itself (#47),
+      // and the progress poll notices when the server goes silent.
+      xhr.timeout = 0;
       xhr.onload = function() {
         if (_cancelled) return;
         _stopSolveTimer();
@@ -5814,13 +6070,6 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         _showNoSchedule('Can\u2019t reach the scheduler',
           'The page lost its connection to the scheduler server.',
           'check the internet connection, reload the page, then Generate again.');
-      };
-      xhr.ontimeout = function() {
-        if (_cancelled) return;
-        _stopSolveTimer();
-        _showNoSchedule('No schedule was made: it took too long',
-          'The scheduler did not answer within 55 minutes.',
-          'try again. If it happens again, tell the developer.');
       };
       xhr.onabort = function() { /* user-initiated cancel — cleanup already done */ };
       xhr.send(JSON.stringify(config));

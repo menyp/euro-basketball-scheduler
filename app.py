@@ -13,11 +13,23 @@ Usage:
 from flask import Flask, send_from_directory, request, jsonify
 from scheduler import solve_schedule
 from validator import validate_schedule, report_health
+from rule_numbers import SOLVER_STEP_MINUTES
+from solve_control import SolveControl
 import referee
 import scheduler as _scheduler_module
 import os
+import threading
 
 app = Flask(__name__, static_folder='.', static_url_path='')
+
+# The longest one solver step (group games, or playoffs) may run when nobody
+# answers the page's question (#47). The server sets it, not the page.
+SOLVER_STEP_SECONDS = SOLVER_STEP_MINUTES * 60
+
+# Generates now running, by the page's run id, so the page can read their
+# state and answer their questions while /api/generate waits (#47).
+_runs = {}
+_runs_lock = threading.Lock()
 
 
 @app.route('/')
@@ -36,8 +48,22 @@ def generate():
         if not config:
             return jsonify({'error': 'No config provided'}), 400
 
-        time_limit = config.get('solverTimeLimit', 120)
-        result = solve_schedule(config, time_limit=time_limit)
+        # The server owns the time (#47). solverTimeLimit may only shorten it
+        # (tests and tools use that); the page no longer sends it.
+        time_limit = min(float(config.get('solverTimeLimit', SOLVER_STEP_SECONDS)),
+                         SOLVER_STEP_SECONDS)
+        run_id = (request.args.get('run') or '')[:64]
+        control = SolveControl(run_id) if run_id else None
+        if control is not None:
+            with _runs_lock:
+                _runs[run_id] = control
+        try:
+            result = solve_schedule(config, time_limit=time_limit, control=control)
+        finally:
+            if control is not None:
+                with _runs_lock:
+                    if _runs.get(run_id) is control:
+                        del _runs[run_id]
 
         if 'error' in result:
             return jsonify(result), 422
@@ -129,9 +155,46 @@ def health():
 @app.route('/api/progress')
 def progress():
     """Live solver progress. Polled by the UI banner while /api/generate is
-    in flight. Returns the shared dict scheduler._progress_state."""
+    in flight. Returns the shared dict scheduler._progress_state, and with
+    ?run=<id> that Generate's state and any question for the organiser (#47)."""
     # Copy to avoid any concurrent mutation mid-serialize.
-    return jsonify(dict(_scheduler_module._progress_state))
+    state = dict(_scheduler_module._progress_state)
+    control = _find_run(request.args.get('run'))
+    if control is not None:
+        state['control'] = control.snapshot()
+    return jsonify(state)
+
+
+def _find_run(run_id):
+    if not run_id:
+        return None
+    with _runs_lock:
+        return _runs.get(run_id)
+
+
+@app.route('/api/solve-control', methods=['POST'])
+def solve_control():
+    """The organiser's answer while a Generate runs (#47).
+
+    Body: {run, action, question?}. action is 'keep' (keep improving),
+    'use' (use the best schedule so far: with a question id it answers that
+    question, without one it is the progress bar's button) or 'cancel'.
+    """
+    body = request.get_json(silent=True) or {}
+    control = _find_run(body.get('run'))
+    if control is None:
+        return jsonify({'ok': False, 'error': 'That Generate is no longer running.'}), 404
+    action = body.get('action')
+    question = body.get('question')
+    if action == 'cancel':
+        ok = control.cancel()
+    elif action in ('keep', 'use') and question is not None:
+        ok = control.answer(question, keep=(action == 'keep'))
+    elif action == 'use':
+        ok = control.use_best()
+    else:
+        return jsonify({'ok': False, 'error': 'Unknown action.'}), 400
+    return jsonify({'ok': ok, 'control': control.snapshot()})
 
 
 if __name__ == '__main__':

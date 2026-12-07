@@ -127,6 +127,8 @@ function scoreFor(t1, t2) {
 // ── A page with a fake server ────────────────────────────────────────────────
 async function openPage() {
   const requests = [];
+  const fetches = [];
+  const held = [];        // Generate requests a test answers later (#47)
   const pageErrors = [];
   const downloads = { blobs: [], workbooks: [] };
   const vc = new VirtualConsole();
@@ -140,6 +142,9 @@ async function openPage() {
     '/api/validate': () => [200, { checks: [{ rule: 'Test server: request received', passed: true, violations: [] }], notes: [] }],
     '/api/health-report': () => [200, { metrics: [] }]
   };
+  // fetch: the progress poll and the organiser's answers (#47). A route may
+  // return a Promise (one that never settles plays a silent server).
+  const fetchRoutes = {};
   const dom = new JSDOM(html, {
     runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
     url: 'file://' + path.join(ROOT, 'index.html').split(path.sep).join('/'),
@@ -157,23 +162,40 @@ async function openPage() {
       FakeXHR.prototype.abort = function() {};
       FakeXHR.prototype.send = function(body) {
         const xhr = this;
-        requests.push({ url: xhr._url, body: body ? JSON.parse(body) : null });
+        const [url, query] = xhr._url.split('?');
+        requests.push({ url, query: query || '', body: body ? JSON.parse(body) : null });
         setTimeout(function() {
-          const route = routes[xhr._url];
+          const route = routes[url];
           if (!route) { if (xhr.onerror) xhr.onerror(new Error('no route')); return; }
-          const [status, data] = route();
+          const out = route();
+          if (out === 'hold') { held.push(xhr); return; }
+          const [status, data] = out;
           xhr.readyState = 4; xhr.status = status; xhr.responseText = JSON.stringify(data);
           if (xhr.onload) xhr.onload();
         }, 5);
       };
       win.XMLHttpRequest = FakeXHR;
-      win.fetch = function() { return Promise.resolve({ json: () => Promise.resolve({ active: false }) }); };
+      win.fetch = function(url, opts) {
+        const [path, query] = String(url).split('?');
+        const body = opts && opts.body ? JSON.parse(opts.body) : null;
+        fetches.push({ url: path, query: query || '', body });
+        const route = fetchRoutes[path];
+        const data = route ? route(body, query || '') : { active: false };
+        if (data && typeof data.then === 'function') return data;
+        return Promise.resolve({ json: () => Promise.resolve(data) });
+      };
     }
   });
   const win = dom.window;
   await until(() => win.document.readyState !== 'loading');
   await tick(100);
-  return { dom, win, doc: win.document, requests, pageErrors, downloads, routes };
+  // Answers the oldest held Generate request.
+  function release(status, data) {
+    const xhr = held.shift();
+    xhr.readyState = 4; xhr.status = status; xhr.responseText = JSON.stringify(data);
+    if (xhr.onload) xhr.onload();
+  }
+  return { dom, win, doc: win.document, requests, fetches, fetchRoutes, held, release, pageErrors, downloads, routes };
 }
 
 // Clicks OK on the page's own confirm dialogs until none is open.
@@ -366,6 +388,216 @@ async function pageZeroB() {
   q.win.close();
 }
 
+// ── Page 0d ──────────────────────────────────────────────────────────────────
+// The organiser decides when a long solve stops (#47). The server's side is
+// played by the test: the progress poll returns the state it sets.
+function dialog(p) {
+  const modal = p.doc.getElementById('appConfirmModal');
+  if (!modal || !modal.classList.contains('active')) return null;
+  return { title: p.doc.getElementById('appConfirmTitle').textContent,
+    body: p.doc.getElementById('appConfirmBody').textContent,
+    ok: p.doc.getElementById('appConfirmOk'), cancel: p.doc.getElementById('appConfirmCancel') };
+}
+function toastsSaying(p, re) {
+  return Array.from(p.doc.querySelectorAll('#toast-stack .toast')).filter((t) => re.test(t.textContent)).length;
+}
+
+async function pageZeroD() {
+  section('FLOW 0d — A long solve: the organiser decides when it stops (#47)');
+  const p = await openPage();
+  await loadSample(p);
+  await until(() => p.requests.some((r) => r.url === '/api/health'), 2000);
+  await tick(50);
+  const base = { step: 'group', iteration: 1, elapsed: 30, stepElapsed: 30, found: true, lastBetterAt: 26,
+    betterCount: 3, placed: null, total: 108, askAfter: 900, kept: false, keptAt: null, betterSinceKept: 3,
+    question: null, withdrawn: 0, stopping: false, cancelled: false };
+  let ctl = Object.assign({}, base, { found: false, lastBetterAt: null });
+  let answerOk = true;
+  const answers = [];
+  p.fetchRoutes['/api/progress'] = () => ({ active: true, iteration: 1, max_iterations: 4, phase: 'Phase 1', control: ctl });
+  p.fetchRoutes['/api/solve-control'] = (body) => { answers.push(body); return { ok: answerOk, control: ctl }; };
+  p.routes['/api/generate'] = () => 'hold';
+  p.doc.getElementById('genBtn').click();
+  await acceptDialogs(p, 400);
+  const gen = p.requests.filter((r) => r.url === '/api/generate').pop();
+  const run = gen ? gen.query.replace(/^run=/, '') : '';
+  check('Generate is waiting for the server', p.held.length === 1 && run.length > 6);
+  const stepLine = () => { const el = p.doc.querySelector('#genBtn .solve-step-line'); return el ? el.textContent : ''; };
+  await until(() => /no schedule yet/.test(stepLine()), 4000);
+  const useBtn = p.doc.getElementById('_useBestBtn');
+  check('Before any schedule: "no schedule yet", and no "Use the best so far"',
+    stepLine() === 'Step 1 of 2: group games · no schedule yet' && useBtn && useBtn.style.display === 'none', stepLine());
+  ctl = Object.assign({}, base);
+  await until(() => /best so far/.test(stepLine()), 4000);
+  check('The progress line says which step runs and when the best schedule was found',
+    stepLine() === 'Step 1 of 2: group games \u00b7 best so far found at 26s', stepLine());
+  check('The polls name this Generate', p.fetches.some((f) => f.url === '/api/progress' && f.query === 'run=' + run));
+  check('"Use the best so far" is shown once there is a schedule', useBtn && useBtn.style.display !== 'none');
+
+  // 15 quiet minutes: the question.
+  ctl = Object.assign({}, base, { elapsed: 1900, lastBetterAt: 984, question: { id: 1, kind: 'quiet' } });
+  await until(() => dialog(p), 4000);
+  let d = dialog(p);
+  check('After 15 quiet minutes the page asks', d && d.title === 'Group games: no better schedule for 15 minutes', d ? d.title : 'no dialog');
+  check('It says how long it ran and when the best schedule came', d &&
+    d.body.indexOf('Running for 32 minutes. The best schedule so far was found after 16 minutes. All 108 group games are placed.') === 0,
+    d ? d.body.slice(0, 140) : '');
+  check('It says what happens if nobody answers', d && /If you don\u2019t answer, it keeps going and ends this step by itself after 50 minutes\./.test(d.body));
+  check('Its buttons: "Use it, go on to the playoffs" and "Keep improving 15 minutes"', d &&
+    d.ok.textContent === 'Use it, go on to the playoffs' && d.cancel.textContent === 'Keep improving 15 minutes' &&
+    d.cancel.style.display !== 'none');
+  await tick(20);
+  check('Enter keeps improving: the safe button has the focus', p.doc.activeElement === d.cancel);
+  // The server takes a moment to take the answer: meanwhile a poll still shows the question.
+  const quick = p.fetchRoutes['/api/solve-control'];
+  p.fetchRoutes['/api/solve-control'] = (body) => {
+    answers.push(body);
+    return new Promise((res) => setTimeout(() => {
+      ctl = Object.assign({}, ctl, { question: null, kept: true, keptAt: 1900, betterSinceKept: 0 });
+      res({ json: () => Promise.resolve({ ok: true, control: ctl }) });
+    }, 2600));
+  };
+  d.cancel.click();
+  await until(() => answers.length === 1, 2000);
+  check('"Keep improving" tells the server', answers[0] && answers[0].run === run && answers[0].action === 'keep' &&
+    answers[0].question === 1, JSON.stringify(answers[0]));
+  await tick(2300);
+  check('The answered question does not come back while the server takes the answer', !dialog(p));
+  await tick(500);
+  p.fetchRoutes['/api/solve-control'] = quick;
+
+  // 15 minutes later: asked again, and told what happened.
+  ctl = Object.assign({}, ctl, { elapsed: 2800, question: { id: 2, kind: 'again' } });
+  await until(() => dialog(p), 4000);
+  d = dialog(p);
+  check('15 minutes later it asks again and says nothing better came', d && d.title === 'Group games: no better schedule' &&
+    d.body.indexOf('In the 15 minutes since you chose to keep improving, it found no better schedule.') === 0,
+    d ? d.title + ' / ' + d.body.slice(0, 90) : 'no dialog');
+
+  // A better schedule turns up while the question is open.
+  ctl = Object.assign({}, ctl, { question: null, withdrawn: 1, betterSinceKept: 2, lastBetterAt: 2810 });
+  await until(() => !dialog(p), 4000);
+  check('A better schedule withdraws the question, and a note says why', !dialog(p) &&
+    toastsSaying(p, /A better schedule turned up/) === 1);
+  ctl = Object.assign({}, ctl, { elapsed: 3700, question: { id: 3, kind: 'again' } });
+  await until(() => dialog(p), 4000);
+  d = dialog(p);
+  check('The next question says a better schedule was found', d && d.title === 'Group games: found a better schedule' &&
+    /it found a better schedule 2 times\./.test(d.body), d ? d.title : 'no dialog');
+  ctl = Object.assign({}, ctl, { question: null, stopping: true });
+  d.ok.click();
+  await until(() => answers.length === 2, 2000);
+  check('"Use it" tells the server', answers[1].action === 'use' && answers[1].question === 3, JSON.stringify(answers[1]));
+  await tick(2300);
+  check('While it stops, the progress line says so and the button is hidden',
+    /stopping/.test(stepLine()) && useBtn.style.display === 'none', stepLine());
+
+  // The playoffs: the progress-bar button.
+  ctl = Object.assign({}, base, { step: 'playoffs', elapsed: 3760, stepElapsed: 40, lastBetterAt: 3750, placed: 70, total: 74 });
+  await until(() => /Step 2 of 2/.test(stepLine()), 4000);
+  check('The progress line counts the playoff games placed',
+    stepLine() === 'Step 2 of 2: playoffs \u00b7 70 of 74 placed, best so far found at 62m 30s', stepLine());
+  useBtn.click();
+  d = dialog(p);
+  check('"Use the best so far" asks first, and Enter keeps improving', d && d.title === 'Use the best schedule so far?' &&
+    /stops and shows the best schedule/.test(d.body));
+  check('Before all playoff games are placed, it says how many would be left out',
+    d && /Only 70 of 74 playoff games are placed so far\. The other 4 would be listed as not placed\./.test(d.body),
+    d ? d.body : '');
+  d.ok.click();
+  await until(() => answers.length === 3, 2000);
+  check('It tells the server, with no question', answers[2].action === 'use' && !('question' in answers[2]));
+
+  // A playoff question, answered too late.
+  ctl = Object.assign({}, ctl, { elapsed: 4700, question: { id: 4, kind: 'quiet' } });
+  await until(() => dialog(p), 4000);
+  d = dialog(p);
+  check('The playoff question offers "Use this schedule" and counts the games',
+    d && d.title === 'Playoffs: no better schedule for 15 minutes' && d.ok.textContent === 'Use this schedule' &&
+    /70 of 74 playoff games are placed; the others would be listed as not placed\./.test(d.body), d ? d.title : '');
+  answerOk = false;
+  ctl = Object.assign({}, ctl, { question: null });
+  d.ok.click();
+  await until(() => toastsSaying(p, /The scheduler kept going/) === 1, 2000);
+  check('An answer that came too late says the scheduler kept going', toastsSaying(p, /The scheduler kept going/) === 1);
+  answerOk = true;
+
+  // The schedule arrives while a question is open: the question goes.
+  ctl = Object.assign({}, ctl, { elapsed: 5600, question: { id: 5, kind: 'quiet' } });
+  await until(() => dialog(p), 4000);
+  p.release(200, plain(savedResult));
+  await until(() => p.win._testExports.getSched().gameDays);
+  await tick(50);
+  check('When the schedule arrives, the question closes and the buttons go',
+    !dialog(p) && !p.doc.getElementById('_useBestBtn') && !p.doc.getElementById('_cancelGenBtn'));
+  const first = p.win._testExports.getSched();
+
+  // Cancel stops the server too.
+  p.doc.getElementById('genBtn').click();
+  await acceptDialogs(p, 400);
+  const run2 = p.requests.filter((r) => r.url === '/api/generate').pop().query.replace(/^run=/, '');
+  check('Each Generate has its own name', run2 && run2 !== run);
+  ctl = Object.assign({}, base);
+  p.doc.getElementById('_cancelGenBtn').click();
+  d = dialog(p);
+  d.ok.click();
+  await until(() => answers.length === 5, 2000);
+  check('Cancel tells the server to stop', answers[4] && answers[4].action === 'cancel' && answers[4].run === run2,
+    JSON.stringify(answers[4]));
+  check('After Cancel the schedule is unchanged', p.win._testExports.getSched() === first);
+  p.held.length = 0;
+
+  // Cancelled from somewhere else (another tab): plain words, not a server error.
+  p.routes['/api/generate'] = () => [422, { error: 'Generate was cancelled.', status: 'CANCELLED', cancelled: true }];
+  p.doc.getElementById('genBtn').click();
+  const elsewhere = await stopMessage(p);
+  check('A Generate cancelled elsewhere says so in plain words', elsewhere &&
+    elsewhere.title === '⛔ No schedule was made: Generate was cancelled', elsewhere ? elsewhere.title : 'no message');
+  p.doc.getElementById('appConfirmOk').click();
+  await tick(50);
+
+  // Stopped before any schedule was found.
+  p.routes['/api/generate'] = () => [422, { error: 'RR phase UNKNOWN.', status: 'UNKNOWN', stoppedByUser: true,
+    groupGames: 108, groupSlots: 120 }];
+  p.doc.getElementById('genBtn').click();
+  const msg = await stopMessage(p);
+  check('Stopped before a schedule was found: it says so, with the numbers', msg &&
+    msg.title === '\u26D4 No schedule was made: you stopped it' &&
+    msg.body.indexOf('You stopped the scheduler before it found a schedule. There are 120 court slots open to the 108 group games.') >= 0 &&
+    /Your previous schedule is unchanged\./.test(msg.body) && msg.okOnly, msg ? msg.body.slice(0, 140) : 'no message');
+  p.doc.getElementById('appConfirmOk').click();
+  await tick(50);
+
+  // The tab sleeps in the background (its timers stop) while the server works on:
+  // waking up is not a lost connection.
+  p.win._testExports.setSolveSilenceMs(1500);
+  p.routes['/api/generate'] = () => 'hold';
+  p.fetchRoutes['/api/progress'] = () => ({ active: true, control: Object.assign({}, base) });
+  p.doc.getElementById('genBtn').click();
+  await acceptDialogs(p, 400);
+  const realNow = p.win.Date.now.bind(p.win.Date);
+  p.win.Date.now = () => realNow() + 10 * 60 * 1000;      // ten minutes asleep
+  await tick(2500);
+  check('A tab that slept in the background does not report a lost connection',
+    !dialog(p) && p.held.length === 1 && !!p.doc.getElementById('_cancelGenBtn'));
+  p.win.Date.now = realNow;
+  p.release(200, plain(savedResult));
+  await until(() => !p.doc.getElementById('_cancelGenBtn'), 2000);
+  await tick(50);
+
+  // The server goes silent.
+  p.fetchRoutes['/api/progress'] = () => new Promise(() => {});
+  p.routes['/api/generate'] = () => 'hold';
+  p.doc.getElementById('genBtn').click();
+  const silent = await stopMessage(p, 5000);
+  check('When the server stops answering, the page says so instead of waiting forever', silent &&
+    silent.title === '\u26D4 Can\u2019t reach the scheduler' && /has not answered for 1 minute\./.test(silent.body),
+    silent ? silent.body.slice(0, 100) : 'no message');
+  p.doc.getElementById('appConfirmOk').click();
+  check('No script errors on page 0d', p.pageErrors.length === 0, p.pageErrors.join(' | '));
+  p.win.close();
+}
+
 // ── Page 1 ───────────────────────────────────────────────────────────────────
 async function pageOne() {
   section('FLOW 1 — Generate: the page receives a real solver result');
@@ -386,11 +618,11 @@ async function pageOne() {
   check('Generate sends the setup to the server and shows the result', arrived);
   const gen = p.requests.find((r) => r.url === '/api/generate');
   const sentSetup = gen ? plain(gen.body) : {};
-  delete sentSetup.solverTimeLimit;   // added on top of the setup by the Generate button
   check('The page sends exactly the saved setup', gen && canon(sentSetup) === canon(config),
     gen ? firstDiff(config, sentSetup) || '' : 'no request');
-  check('The request carries a solver time limit', gen && gen.body.solverTimeLimit > 0,
-    gen ? gen.body.solverTimeLimit + ' s' : '');
+  check('The request carries no time limit: the server sets it (#47)', gen && !('solverTimeLimit' in gen.body));
+  check('The request names this Generate, so the page can answer its questions (#47)',
+    gen && /^run=r[0-9a-z]{6,}$/.test(gen.query), gen ? gen.query : '');
   check('No show-court warning: the U18 Finals are on the show courts (#107)',
     !p.doc.querySelector('.show-court-note') &&
     !Array.from(p.doc.querySelectorAll('#toast-stack .toast')).some((t) => /Show courts/.test(t.textContent)));
@@ -627,6 +859,7 @@ async function pageTwo(savedText, beforeSave) {
   console.log('Whole-flow page tests on the saved solver result for ' + SETUP);
   await pageZero();
   await pageZeroB();
+  await pageZeroD();
   const { savedText, beforeSave } = await pageOne();
   await pageTwo(savedText, beforeSave);
   console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + knownCount + ' known issues');
