@@ -12,7 +12,8 @@ name: Nightly
 # When the night fails, an issue labelled "nightly-failure" is opened, or the
 # open one gets a comment, with a link to the run.
 #
-# Pull requests that change these tools, the engine (scheduler.py, referee.py)
+# Pull requests that change these tools, the engine (scheduler.py, referee.py,
+# the rule numbers in rule_numbers.json)
 # or the solver version (requirements.txt) run everything except the real
 # setups, so an engine change shows its quality scores before it is merged.
 
@@ -29,6 +30,8 @@ on:
       - "tests/fixtures/quality-baseline.json"
       - "scheduler.py"
       - "referee.py"
+      - "rule_numbers.json"
+      - "rule_numbers.py"
       - "requirements.txt"
 
 permissions:

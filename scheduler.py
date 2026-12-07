@@ -25,24 +25,24 @@ import os
 import time
 import re
 
+from rule_numbers import (SLOT_MINUTES, REST_SAME_VENUE, REST_VENUE_CHANGE, PREFERRED_REST,
+                          MIN_GAMES_PER_TEAM, MAX_GAMES_PER_TEAM, SHOW_COURT_COUNT,
+                          SHOW_COURT_DIVISIONS)
+
 
 MAX_ITERATIONS = 4
 UNPLACED_WEIGHT = 1_000_000  # dominates any soft-preference penalty
 # Games per team over the whole tournament, training games included (owner
 # rule, 4 December 2026: 4 to 5). Setup sends `minGamesPerTeam` ("At least",
 # 0 = no minimum) and `maxGamesPerTeam` ("At most") since story 3.8c (#108); a
-# config without them gets these. The referee and the page have the same
-# defaults (a test compares them).
-MIN_GAMES_PER_TEAM = 4
-MAX_GAMES_PER_TEAM = 5
+# config without them gets the defaults MIN_GAMES_PER_TEAM and
+# MAX_GAMES_PER_TEAM, from the shared list (rule_numbers.json, #46).
 
 # Show courts (story #107): the Finals of the ticked divisions try to use the
 # main venue's last SHOW_COURT_COUNT courts. Setup sends `showCourts` (on/off)
 # and `showCourtDivs` (the ticked divisions); a config without them gets the
-# defaults below, which match the old fixed U18 rule. The page has the same
-# count (SHOW_COURT_COUNT in index.html; a page test compares the two).
-SHOW_COURT_COUNT = 2
-DEFAULT_SHOW_COURT_DIVS = ('U18 BOYS', 'U18 GIRLS')
+# defaults (SHOW_COURT_COUNT and SHOW_COURT_DIVISIONS, from the shared list,
+# rule_numbers.json, #46), which match the old fixed U18 rule.
 # It is a preference, never a reason to leave a Final out. Owner decision of
 # 6 December 2026: when more ticked Finals want the Final time than there are
 # show courts, the time wins. So the penalty for a Final off the show courts
@@ -294,18 +294,18 @@ def _team_day_load(sched, ctx):
 
 def _keeps_rest(entries, s_min, venue, ctx):
     """True when a game starting at s_min at `venue` keeps the rest rules against
-    every game in `entries` (start to start: never in the same 90-minute slot,
-    180 minutes at the same venue, 270 after a venue change)."""
+    every game in `entries` (start to start: never in the same slot,
+    REST_SAME_VENUE at the same venue, REST_VENUE_CHANGE after a venue change)."""
     for e in entries:
         if not e.get('time'):
             continue
         gap = abs(_time_to_min(e['time']) - s_min)
         same_v = (e.get('loc') or '').lower() == (venue or '').lower()
-        if gap < 90:
+        if gap < SLOT_MINUTES:
             return False
-        if ctx['rule_rest'] and same_v and gap < 180:
+        if ctx['rule_rest'] and same_v and gap < REST_SAME_VENUE:
             return False
-        if ctx['rule_venue_rest'] and not same_v and gap < 270:
+        if ctx['rule_venue_rest'] and not same_v and gap < REST_VENUE_CHANGE:
             return False
     return True
 
@@ -558,10 +558,10 @@ def _count_viable_opponents(div, exclude_team, day, slot_min, court_idx, ctx,
                 continue
             gap = abs(other_min - slot_min)
             same_v = (g['loc'] or '').lower() == slot_venue.lower()
-            if rule_rest and same_v and gap < 180:
+            if rule_rest and same_v and gap < REST_SAME_VENUE:
                 rest_ok = False
                 break
-            if rule_venue_rest and not same_v and gap < 270:
+            if rule_venue_rest and not same_v and gap < REST_VENUE_CHANGE:
                 rest_ok = False
                 break
             if gap < min_gap:
@@ -1575,7 +1575,7 @@ def _build_context(config):
         final_target = max(_time_to_min(p) for p in _ft_parts) if _ft_parts else 1050
     except Exception:
         final_target = 1050
-    third_target = max(0, final_target - 90)  # one 90-min slot earlier than the Final
+    third_target = max(0, final_target - SLOT_MINUTES)  # one slot earlier than the Final
 
     day_hours = sf.get('dayHours', [])
     if not day_hours:
@@ -1598,7 +1598,7 @@ def _build_context(config):
     show_courts_on = bool(sf.get('showCourts', True))
     show_court_divs = sf.get('showCourtDivs')
     if show_court_divs is None:
-        show_court_divs = DEFAULT_SHOW_COURT_DIVS
+        show_court_divs = SHOW_COURT_DIVISIONS
     show_courts = (blanes_courts[-SHOW_COURT_COUNT:]
                    if show_courts_on and len(blanes_courts) >= SHOW_COURT_COUNT else [])
     show_court_divs = set(show_court_divs) if show_courts else set()
@@ -1619,11 +1619,11 @@ def _build_context(config):
         slots = []
         t = start_m
         while t <= end_m:
-            if t < lunch_end and t + 90 > lunch_start:
+            if t < lunch_end and t + SLOT_MINUTES > lunch_start:
                 t = lunch_end
                 continue
             slots.append(t)
-            t += 90
+            t += SLOT_MINUTES
         day_slots.append(slots)
 
     groups = {}
@@ -2279,9 +2279,9 @@ def _solve_phase1(ctx, forbidden_cells, time_limit, hints=None):
                         for c1 in range(num_courts):
                             for c2 in range(num_courts):
                                 same_v = courts[c1]['venue'] == courts[c2]['venue']
-                                if rule_rest and same_v and gap < 180:
+                                if rule_rest and same_v and gap < REST_SAME_VENUE:
                                     model.add(x[g1, d, s1, c1] + x[g2, d, s2, c2] <= 1)
-                                elif rule_venue_rest and not same_v and gap < 270:
+                                elif rule_venue_rest and not same_v and gap < REST_VENUE_CHANGE:
                                     model.add(x[g1, d, s1, c1] + x[g2, d, s2, c2] <= 1)
 
     # Every team ≥ 1 RR at main venue.
@@ -2400,10 +2400,10 @@ def _solve_phase1(ctx, forbidden_cells, time_limit, hints=None):
     # Soft rest-fairness: prefer larger same-day gaps between a team's games.
     # For each (team, day, slot-pair) with gap < REST_TARGET_GAP, add a
     # convex (squared deficit) penalty. The squared shape means worst cases
-    # (at the 90-min hard floor) dominate the objective — delivering
+    # (at the hard floor) dominate the objective — delivering
     # "fix the worst rest first" without the cost of true max-min.
     # See the plan file for the full rationale.
-    REST_TARGET_GAP = 240
+    REST_TARGET_GAP = PREFERRED_REST
     rest_terms = []
     for (div, team), g_list in team_games.items():
         if len(g_list) < 2:
@@ -2470,7 +2470,7 @@ def _solve_phase1(ctx, forbidden_cells, time_limit, hints=None):
                     # min), the natural 60-min buffer between the earlier
                     # game's end and the next slot's start absorbs typical
                     # overruns — no cascade risk, so no penalty.
-                    if day_slots[d][s + 1] - day_slots[d][s] > 90:
+                    if day_slots[d][s + 1] - day_slots[d][s] > SLOT_MINUTES:
                         continue
                     btb = model.new_bool_var(f'btb_d{d}_c{c}_s{s}')
                     # btb = 1 iff BOTH (d, s, c) AND (d, s+1, c) host older-div games.
@@ -2832,7 +2832,7 @@ def _solve_phase2(ctx, rr_result, rr_occupied, time_limit, po_excluded_cells=Non
                                 for c2 in range(num_courts):
                                     v1 = courts[c1]['venue']
                                     v2 = courts[c2]['venue']
-                                    required = 180 if v1 == v2 else 270
+                                    required = REST_SAME_VENUE if v1 == v2 else REST_VENUE_CHANGE
                                     ok = (d1 < d2) or (d1 == d2 and m2 - m1 >= required)
                                     if not ok:
                                         po_model.add(y[p1, d1, s1, c1] + y[p2, d2, s2, c2] <= 1)
@@ -2903,7 +2903,7 @@ def _solve_phase2(ctx, rr_result, rr_occupied, time_limit, po_excluded_cells=Non
                             if po_s == rr_s:
                                 po_model.add(y[p, d, po_s, po_c] == 0)
                             else:
-                                required = 180 if po_v == rr_v else 270
+                                required = REST_SAME_VENUE if po_v == rr_v else REST_VENUE_CHANGE
                                 if gap < required:
                                     po_model.add(y[p, d, po_s, po_c] == 0)
 
@@ -3096,7 +3096,7 @@ def _solve_phase2(ctx, rr_result, rr_occupied, time_limit, po_excluded_cells=Non
                         # SF-position bias on finals day: earlier slots are
                         # strongly preferred so SFs don't cascade-block their
                         # own 3rd Place / Final placements (Rule 4 forces
-                        # 3rd ≥180min after SF — a late SF pins 3rd to 17:30,
+                        # 3rd at least REST_SAME_VENUE after its SF — a late SF pins 3rd to 17:30,
                         # stealing a Final-target slot).
                         soft += _age_weight(dn) * max(0, m - 540) // 15
                     # Reserve the Final-target slot on finals_day for Finals
@@ -3194,10 +3194,10 @@ def _solve_phase2(ctx, rr_result, rr_occupied, time_limit, po_excluded_cells=Non
     # progressively worse penalty, so the solver avoids placing PO games at
     # slots that create short RR→PO transitions for any candidate team.
     #
-    # Same TARGET as Phase 1 (240 min). Aggregation across candidates is a
+    # Same TARGET as Phase 1 (PREFERRED_REST). Aggregation across candidates is a
     # soft signal — only one candidate ends up at the placeholder, but
     # avoiding tight gaps for any of them is a strict improvement.
-    REST_TARGET_GAP_P2 = 240
+    REST_TARGET_GAP_P2 = PREFERRED_REST
     for p, pg in enumerate(po_games):
         div_name = pg['divName']
         candidate_teams = []

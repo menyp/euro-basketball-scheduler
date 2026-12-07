@@ -103,4 +103,4 @@ jobs:
       - name: Lint Python (ruff, rules in ruff.toml)
         run: |
           pip install "ruff>=0.6"
-          ruff check app.py scheduler.py validator.py tests/python
+          ruff check app.py scheduler.py validator.py rule_numbers.py tests/python

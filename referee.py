@@ -4,7 +4,8 @@ It reads the setup (the config the page sends to /api/generate) and a finished
 schedule (`sched`, from the solver, the page's fallback, Edit Mode or an edited
 Excel file) and re-derives every rule on its own. It imports nothing from
 scheduler.py on purpose: a mistake in the solver must not be copied into the
-check that is supposed to catch it.
+check that is supposed to catch it. The rule numbers themselves (rest minutes,
+games per team) come from the owner's shared list, rule_numbers.json (#46).
 
     report = check(config, sched, unscheduled=None)
     report['ok']      -> True when no hard rule is broken
@@ -29,12 +30,12 @@ rule, or the first one that does: then the solver missed it. The break carries
 import re
 from collections import Counter, defaultdict
 
-SLOT_MINUTES = 90           # every game occupies one 90-minute slot
-REST_SAME_VENUE = 180       # minutes, start to start
-REST_VENUE_CHANGE = 270     # minutes, start to start
+# Every game fills one slot; rest is counted start to start; games per team
+# are the defaults of Setup's "At least" and "At most" (story 3.8c, #108).
+from rule_numbers import (SLOT_MINUTES, REST_SAME_VENUE, REST_VENUE_CHANGE,
+                          MIN_GAMES_PER_TEAM, MAX_GAMES_PER_TEAM)
+
 MAX_UNPLACED_TRIED = 40     # unplaced games tried in the free slots; beyond that, listed only
-MIN_GAMES_PER_TEAM = 4      # owner rule, December 2026: every team plays 4 to 5 games; Setup's
-MAX_GAMES_PER_TEAM = 5      # "At least" and "At most" since story 3.8c (#108)
 
 RULES = [
     ('all_group_games', 'Every group game is placed exactly once'),
@@ -47,8 +48,8 @@ RULES = [
     ('team_double_booked', 'No team is in two games at once'),
     ('self_play', 'No team plays itself'),
     ('max_per_day', 'At most the allowed games per team per day'),
-    ('rest_same_venue', 'Rest between games at the same venue (180 min start to start)'),
-    ('rest_venue_change', 'Rest after a venue change (270 min start to start)'),
+    ('rest_same_venue', 'Rest between games at the same venue (%d min start to start)' % REST_SAME_VENUE),
+    ('rest_venue_change', 'Rest after a venue change (%d min start to start)' % REST_VENUE_CHANGE),
     ('division_venue', 'Division venue rules (Mandatory)'),
     ('team_venue_block', 'Team and zone venue blocks (Mandatory)'),
     ('main_venue_group_game', 'Every team plays a group game at the main venue'),

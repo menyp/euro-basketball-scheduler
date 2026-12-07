@@ -33,6 +33,7 @@ from itertools import combinations
 from collections import defaultdict
 
 from scheduler import _build_context, _time_to_min, _min_to_time, _is_blacked_out, _unmatched_rules
+from rule_numbers import SLOT_MINUTES, REST_SAME_VENUE, REST_VENUE_CHANGE, PREFERRED_REST
 
 
 def _norm(s):
@@ -185,15 +186,16 @@ def validate_schedule(config, games, original_games=None):
         for a, b in combinations(rs2, 2):
             gap = abs(b['min'] - a['min'])
             same_v = a['venue'] == b['venue']
-            if rule_rest and same_v and gap < 180:
-                v.append('%s [%s] day %d: only %d min between %s and %s (same venue, need 180)'
-                         % (tm, div, day + 1, gap, a['time'], b['time']))
-            elif rule_venue_rest and not same_v and gap < 270:
+            if rule_rest and same_v and gap < REST_SAME_VENUE:
+                v.append('%s [%s] day %d: only %d min between %s and %s (same venue, need %d)'
+                         % (tm, div, day + 1, gap, a['time'], b['time'], REST_SAME_VENUE))
+            elif rule_venue_rest and not same_v and gap < REST_VENUE_CHANGE:
                 v.append('%s [%s] day %d: only %d min between %s (%s) and %s (%s) '
-                         '— venue change needs 270'
+                         '— venue change needs %d'
                          % (tm, div, day + 1, gap, a['time'], a['venue'],
-                            b['time'], b['venue']))
-    add('Rest between games (180 min same venue / 270 min across venues)', v)
+                            b['time'], b['venue'], REST_VENUE_CHANGE))
+    add('Rest between games (%d min same venue / %d min across venues)'
+        % (REST_SAME_VENUE, REST_VENUE_CHANGE), v)
 
     # ── every team plays >= 1 round-robin game at the main venue ────────────
     v = []
@@ -329,7 +331,7 @@ def validate_schedule(config, games, original_games=None):
 # the specific games responsible (before -> after). Penalties use the solver's
 # own coefficients (scheduler.py) so the headline % means what the solver means.
 
-_REST_TARGET_GAP = 240          # scheduler.py REST_TARGET_GAP
+_REST_TARGET_GAP = PREFERRED_REST  # scheduler.py REST_TARGET_GAP
 _SLOT_TAIL_WEIGHT = 1           # scheduler.py SLOT_TAIL_WEIGHT
 _BTB_WEIGHT = 4                 # scheduler.py BTB_WEIGHT
 _OLDER_DIVS = {'U16 BOYS', 'U16 GIRLS', 'U18 BOYS', 'U18 GIRLS'}
@@ -417,7 +419,7 @@ def _btb_pairs(ctx, rr_recs):
             continue
         slots = ctx['day_slots'][day]
         for s in range(len(slots) - 1):
-            if slots[s + 1] - slots[s] > 90:
+            if slots[s + 1] - slots[s] > SLOT_MINUTES:
                 continue  # lunch-separated — solver doesn't penalise
             if slots[s] in mins and slots[s + 1] in mins:
                 pairs.add((ci, day, s))
@@ -757,7 +759,7 @@ def _hr_back_to_back(ctx, rr_recs):
             continue
         day_slots = ctx['day_slots'][day]
         for s in range(len(day_slots) - 1):
-            if day_slots[s + 1] - day_slots[s] > 90:
+            if day_slots[s + 1] - day_slots[s] > SLOT_MINUTES:
                 continue   # lunch-separated — solver doesn't penalise
             a, b = day_slots[s], day_slots[s + 1]
             if a in slots_map and b in slots_map:

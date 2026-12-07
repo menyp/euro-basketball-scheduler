@@ -49,12 +49,13 @@ NIGHTLY = {'awkward-c': 20, 'sample-default': 60}
 # solver finds no schedule for it even with a budget of 240 (measured 2026-12-03).
 # The nightly 'real' job covers it instead: many workers, three seeds, referee-checked.
 LOWER_IS_BETTER = ('unplaced', 'breaks', 'blank_team_days', 'short_rest', 'venue_changes', 'no_main_venue')
-REST_TARGET = 240
 MACHINE = platform.system()            # 'Linux', 'Windows' or 'Darwin'
 MADE_ON = '_made_on'                   # the baseline's key naming the kind of machine
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+from rule_numbers import PREFERRED_REST as REST_TARGET  # noqa: E402  (needs ROOT on the path first)
 
 
 def load(name):

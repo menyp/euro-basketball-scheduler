@@ -496,6 +496,11 @@ async function pageOne() {
   check('Audit Schedule opens its report', auditOpen);
   const auditText = p.doc.getElementById('auditContent').textContent;
   check('The report lists its checks', /pass/i.test(auditText) && auditText.length > 200, auditText.length + ' characters');
+  // The Audit counts rest as the solver does (#46), so the solver's own
+  // schedule passes it: no false alarms.
+  const restRows = p.win._testExports.runScheduleAudit().checks.filter((c) => /^(Team rest|Venue-change rest|Final and later)/.test(c.label));
+  check('On the solver\'s schedule the rest and semi-final rows pass', restRows.length === 3 && restRows.every((c) => c.pass && !c.soft),
+    restRows.map((c) => c.label.slice(0, 24) + ': ' + c.count + (c.violations[0] ? ' (' + c.violations[0] + ')' : '')).join(' | '));
   const hr = (p.requests.find((r) => r.url === '/api/health-report') || {}).body;
   check('The audit asks the server for the health report with every game',
     hr && canon(setupData(hr.config)) === canon(setupData(config)) && hr.games.length === gamesOf(nowSched).length,

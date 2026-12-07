@@ -22,7 +22,7 @@ Without the server (opening `index.html` directly, or GitHub Pages), Generate as
 - **A task closes when it is proven, not when it is merged.** Pull requests and commits say `Refs #N`, never `Closes` or `Fixes`. A task the owner can see or use (the page, Excel, schedules) stays open "In Review" until the owner tries it on the live app after a release. A behind-the-scenes task (tests, CI, documents) is closed by Claude after the merge, with a one-line proof.
 - **No test site, by decision.** Right after each release the owner generates one schedule on the live app; nothing is released in the days just before a tournament; a bad release is undone by re-deploying the previous version ([docs/releasing.md](docs/releasing.md)). What to do when something goes wrong: [docs/emergency.md](docs/emergency.md).
 - **Engine quality comes first.** A wrong schedule is the worst possible bug. Any change that can change a schedule must show, in its pull request, that no hard rule breaks and that quality did not get worse. The referee, the quality scores and the solver-input fingerprint will automate this; until they exist, compare before and after on the sample setup and say how.
-- **Rules change per event.** Add a rule this way: plain words → a setting with a default that leaves past events unchanged → a check and a planted-bug test → a test setup → the solver → the Setup screen. Never hard-code a number in a new place; the same rule written in several places has already drifted (rest after a venue change: 270 minutes in the solver, 180 in the page's Audit).
+- **Rules change per event.** Add a rule this way: plain words → a setting with a default that leaves past events unchanged → a check and a planted-bug test → a test setup → the solver → the Setup screen. Never hard-code a number in a new place: fixed rule numbers live once in `rule_numbers.json` (#46). The solver, the referee and the Excel checker read it through `rule_numbers.py`; the page keeps a copy (`RULE_NUMBERS`) that a page test compares. The same rule written in several places had drifted (the page's Audit counted venue-change rest as 180 minutes, the solver 270).
 - **Plain words with the owner.** The owner is not a developer. Every update, question and recommendation must be clear to anyone: say what each choice means in everyday terms, give one recommendation and why, explain a technical term where it is used, one topic at a time, and end long messages with "Bottom line / What I need from you".
 - **Simple screens.** Show the owner a sketch before coding a screen change. For each screen story, answer "what could the user get wrong here?" and turn each answer into a test. Nothing that is sent to the solver may be hidden from the user.
 - **The repository is public.** No real team, club, player or passenger data in issues, commits or test files; anonymise real setups first. Give security issues neutral titles and keep the details out of the repo.
@@ -45,7 +45,7 @@ Separately:
 - `pytest` runs the fast Python tests; `pytest -m "slow or not slow"` runs all of them, solver included.
 - `pytest -m "slow or not slow" --cov` adds coverage of `app`, `scheduler` and `validator`. CI fails below 57%.
 - In `tests/`: `npm test` runs the page unit and smoke tests (offline jsdom), and `npm run lint` lints the page's script.
-- `ruff check app.py scheduler.py validator.py tests/python` lints Python (rules in `ruff.toml`).
+- `ruff check app.py scheduler.py validator.py rule_numbers.py tests/python` lints Python (rules in `ruff.toml`).
 
 Run every check before asking for a merge. CI runs the same checks on every pull request.
 
@@ -82,7 +82,7 @@ Code that walks games must handle both `d.groups[gk].games` and `d.games`, and m
 ### Rules the engine applies (main ones)
 
 - At most `maxGPD` games per team per day; a team never plays twice in one slot.
-- Rest between a team's games: 180 minutes start to start at the same venue, 270 across venues (switchable).
+- Rest between a team's games: 180 minutes start to start at the same venue (one free slot), 270 across venues (switchable; owner confirmed 270 on 7 December 2026). The Audit and the Edit Mode warnings count it the same way; when venue-change rest is set to High Priority, the Audit lists short venue changes as a note.
 - Lunch window: no games. Venue hours and blocks; late team arrivals; division and team venue rules (Mandatory or High-Priority).
 - Group games come before playoffs. Finals, 3rd place and semi-finals follow the venue rules for those rounds.
 - Show courts (Setup → Show courts, #107): the Finals of the ticked divisions (U18 BOYS and U18 GIRLS by default) prefer the main venue's last 2 courts. It is a preference: the Final time comes first, a Final is never left out for it, and the page warns when a ticked Final misses a show court. The fallback scheduler ignores it.
