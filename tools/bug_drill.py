@@ -342,6 +342,18 @@ BUGS = [
        '    var known = false;\n')], ['page-flow']),
     ('FB13', 'The server no longer sends the numbers for the message', 'scheduler.py',
      [("                        'groupGames': ctx['num_rr'],\n", '')], ['python']),
+    # Safe Generate (#52).
+    ('SG1', 'Generate replaces entered scores without asking', 'index.html',
+     [('    if (work.scores || work.moved) {\n', '    if (false) {\n')], ['page-unit']),
+    ('SG2', 'Games moved by hand are not counted before Generate', 'index.html',
+     [('      if (g.manualOverride || g.isManual) moved++;\n', '')], ['page-unit']),
+    ('SG3', 'Enter replaces the schedule instead of keeping it', 'index.html',
+     [('        focusCancel: true\n', '        focusCancel: false\n')], ['page-unit']),
+    ('SG4', 'A deleted default venue rule comes back when the team list is redrawn', 'index.html',
+     [('      if (_venueDefaultsDone[d.name]) return;\n', '')], ['page-unit']),
+    ('SG5', 'A new team list does not get its default venue rule', 'index.html',
+     [('    _venueDefaultsDone = {};   // a new team list gets its default venue rules again (#52)\n', '')],
+     ['page-unit']),
 ]
 
 
