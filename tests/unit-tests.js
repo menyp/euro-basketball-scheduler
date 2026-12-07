@@ -1754,7 +1754,7 @@ async function runRuleNumbersTests() {
   setGames([{ day: 0, time: '09:00', loc: 'Blanes' }, { day: 0, time: '12:00', loc: 'Pineda' }]);
   r = rowOf('Venue-change rest');
   check('Audit: a venue change 180 min after the first game started is a break (Mandatory)',
-    r && !r.pass && r.count === 1 && /venue change Blanes .* Pineda, only 180 min apart .*need 270/.test(r.violations[0]) &&
+    r && !r.pass && r.count === 1 && /^Lions \[U14 BOYS\]: venue change Blanes .* Pineda, only 180 min apart .*need 270/.test(r.violations[0]) &&
     r.label === 'Venue-change rest ≥ 180 min of actual rest (270 min start-to-start)', r && (r.label + ' / ' + r.violations[0]));
   check('… and the same-venue rule does not count it', rowOf('Team rest at the same venue').pass);
   setGames([{ day: 0, time: '09:00', loc: 'Blanes' }, { day: 0, time: '13:30', loc: 'Pineda' }]);

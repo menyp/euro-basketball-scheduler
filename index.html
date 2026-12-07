@@ -2399,12 +2399,12 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         if (!team || !team.trim()) return;
         var k = (x.divName || '') + '|' + team.trim().toLowerCase() + '|' + x.dIdx;
         if (!timelines[k]) timelines[k] = [];
-        timelines[k].push({ time: toM(g.time), timeStr: g.time, loc: (g.loc || '').trim() });
+        timelines[k].push({ time: toM(g.time), timeStr: g.time, loc: (g.loc || '').trim(), team: team.trim() });
       });
     });
     Object.keys(timelines).forEach(function(k) {
       var games = timelines[k].sort(function(a, b) { return a.time - b.time; });
-      var parts = k.split('|');
+      var parts = [k.split('|')[0], games[0].team];   // the division, and the team as it is written
       for (var i = 0; i < games.length; i++) {
         for (var j = i + 1; j < games.length; j++) {
           var a = games[i], b = games[j], gap = b.time - a.time;
