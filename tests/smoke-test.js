@@ -966,8 +966,7 @@ async function runTest(tc) {
   const genBtn = document.getElementById('genBtn');
   if (!genBtn) throw new Error('genBtn not found in DOM');
   const genStart = Date.now();
-  genBtn.click();
-  await tick(200);
+  await generateDraft(document);
   const genElapsed = Date.now() - genStart;
 
   // Step 3: Read result
@@ -991,6 +990,19 @@ async function runTest(tc) {
 
   dom.window.close();
   return allPass;
+}
+
+// Generate with no server: the page asks before the simple backup scheduler
+// makes a draft (#48). Answer "Make a draft".
+async function generateDraft(document) {
+  document.getElementById('genBtn').click();
+  await tick();
+  const modal = document.getElementById('appConfirmModal');
+  if (modal && modal.classList.contains('active') &&
+      document.getElementById('appConfirmTitle').textContent === 'No scheduler server') {
+    document.getElementById('appConfirmOk').click();
+  }
+  await tick(200);
 }
 
 function tick(ms) {

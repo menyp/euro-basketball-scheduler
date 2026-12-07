@@ -81,10 +81,22 @@ async function bootApp(sites) {
 
   document.getElementById('parseBtn').click();
   await tick();
-  document.getElementById('genBtn').click();
-  await tick(200);
+  await generateDraft(document);
 
   return { window, document, dom };
+}
+
+// Generate with no server: the page asks before the simple backup scheduler
+// makes a draft (#48). Answer "Make a draft".
+async function generateDraft(document) {
+  document.getElementById('genBtn').click();
+  await tick();
+  const modal = document.getElementById('appConfirmModal');
+  if (modal && modal.classList.contains('active') &&
+      document.getElementById('appConfirmTitle').textContent === 'No scheduler server') {
+    document.getElementById('appConfirmOk').click();
+  }
+  await tick(200);
 }
 
 function tick(ms) {
@@ -1431,6 +1443,118 @@ async function runRemoveTeamTests() {
   dom.window.close();
 }
 
+// ── The backup scheduler (#48) ────────────────────────────────────────────────
+// Every name of the page the backup scheduler (_runGreedyGenerate) uses, and
+// every Setup field it reads. The backup is frozen: it learns no new rules.
+// If this list changes, the backup was given something new: undo that, or
+// ask the owner first.
+const FROZEN_BACKUP_NAMES = ['buildRounds', 'buildTimeSlots', 'chunk', 'courtPriorityOrder', 'divisions',
+  'extractAgeGroup', 'gamesPerTeamCheck', 'getBracketGames', 'getCourts', 'getDayHours', 'getRuleToggles',
+  'getVenuePriority', 'optimalChunkSize', 'renderBrack', 'renderSched', 'renderStandings', 'sched',
+  'schedEngine', 'scheduleWarnings', 'shuffle', 'sites', 'switchTab', 'toM', 'toT', 'unscheduledGames',
+  'venueBlackouts', 'venueTierNum', 'warnShowCourtMisses'];
+const FROZEN_BACKUP_FIELDS = ['finalTimes', 'lE', 'lS', 'maxGPD', 'nDays'];
+
+function backupReads(src) {
+  const start = src.indexOf('  function _runGreedyGenerate() {');
+  const end = src.indexOf('\n  function ', start + 10);
+  const body = src.slice(start, end);
+  const top = new Set();
+  for (const m of src.matchAll(/\n {2}(?:var|function) ([A-Za-z_$][\w$]*)/g)) top.add(m[1]);
+  const names = [...top].filter((n) => n !== '_runGreedyGenerate' &&
+    new RegExp('(^|[^\\w$.])' + n.replace(/\$/g, '\\$') + '\\b').test(body)).sort();
+  const fields = [...new Set((body.match(/getElementById\('[^']+'\)/g) || []).map((m) => m.slice(16, -2)))].sort();
+  return { found: start >= 0 && end > start, names, fields };
+}
+
+async function runNoSilentFallbackTests() {
+  section('BACKUP SCHEDULER — never used by surprise, always labelled (#48)');
+  const reads = backupReads(html);
+  check('The backup scheduler is frozen: it uses the same page names as before', reads.found &&
+    JSON.stringify(reads.names) === JSON.stringify(FROZEN_BACKUP_NAMES),
+    reads.names.filter((n) => FROZEN_BACKUP_NAMES.indexOf(n) < 0).concat(
+      FROZEN_BACKUP_NAMES.filter((n) => reads.names.indexOf(n) < 0).map((n) => '-' + n)).join(', ') || 'same');
+  check('… and reads the same Setup fields as before', JSON.stringify(reads.fields) === JSON.stringify(FROZEN_BACKUP_FIELDS),
+    reads.fields.join(', '));
+
+  const { window, document, dom } = await bootApp();   // no server: bootApp answers "Make a draft"
+  const fn = window._testExports;
+  const modal = document.getElementById('appConfirmModal');
+  const BACKUP = 'Made by: simple backup scheduler (fewer rules, not for the event)';
+  function label() { const el = document.querySelector('#schedOut .made-by'); return el ? el.textContent : ''; }
+  const draft = fn.getSched();
+  check('A draft from the backup scheduler is labelled on the Schedule tab',
+    !!draft.gameDays && fn.getSchedEngine() === 'fallback' && label() === '⚠️ ' + BACKUP, label());
+
+  // With no server, Generate asks first; Cancel changes nothing.
+  document.getElementById('genBtn').click();
+  await tick();
+  const title = document.getElementById('appConfirmTitle').textContent;
+  const body = document.getElementById('appConfirmBody').textContent;
+  check('With no server, Generate asks before the backup scheduler runs', modal.classList.contains('active') &&
+    title === 'No scheduler server' && body.indexOf('only the simple backup scheduler can run') >= 0 &&
+    body.indexOf('not for the event') >= 0 && body.indexOf('Make a draft anyway?') >= 0 &&
+    document.getElementById('appConfirmOk').textContent === 'Make a draft' &&
+    document.getElementById('appConfirmCancel').textContent === 'Cancel' &&
+    document.getElementById('appConfirmCancel').style.display !== 'none', title);
+  document.getElementById('appConfirmCancel').click();
+  await tick(200);
+  check('Cancel changes nothing', fn.getSched() === draft && !modal.classList.contains('active'));
+
+  // Every hand-out says which scheduler made it.
+  let blob = null;
+  window.URL.createObjectURL = function(b) { blob = b; return 'blob:test'; };
+  window.URL.revokeObjectURL = function() {};
+  window.HTMLAnchorElement.prototype.click = function() {};   // no download in the test
+  document.getElementById('exportCSVBtn').click();
+  const csv = blob ? await new Promise(function(resolve) {
+    const r = new window.FileReader(); r.onload = function() { resolve(r.result); }; r.readAsText(blob);
+  }) : '';
+  const lines = csv.split('\r\n');
+  check('CSV: the last line says which scheduler made it', lines[lines.length - 1] === '"' + BACKUP + '"',
+    lines[lines.length - 1]);
+  const rows = fn.xlsxGroupsSheetRows();
+  check('Excel: the Group Stage sheet starts with it', rows[0][0] === BACKUP && rows[2][0] === 'Team', String(rows[0][0]));
+  const daySheets = fn.xlsxDaySheets();
+  const inDaySheets = JSON.stringify(daySheets).indexOf('Made by') >= 0;
+  check('Excel: the day sheets are unchanged (another tool reads them)', !inDaySheets);
+  let printed = '';
+  window.open = function() {
+    return { document: { write: function(h) { printed += h; }, close: function() {} }, focus: function() {} };
+  };
+  document.getElementById('printGridBtn').click();
+  const dayPages = (printed.match(/class="day-page"/g) || []).length;
+  check('Print grid: every page says it', dayPages > 0 &&
+    (printed.match(/Made by: simple backup scheduler/g) || []).length === dayPages, dayPages + ' pages');
+  printed = '';
+  document.getElementById('printDivBtn').click();
+  const divPages = (printed.match(/class="div-page"/g) || []).length;
+  check('Print by division: every page says it', divPages > 0 &&
+    (printed.match(/Made by: simple backup scheduler/g) || []).length === divPages, divPages + ' pages');
+
+  // Save JSON keeps it; Load JSON shows it again; an older file says "not recorded".
+  const snap = JSON.parse(JSON.stringify(fn.buildSnapshot()));
+  check('Save JSON stores which scheduler made it', snap.engine === 'fallback');
+  async function loadJson(obj) {
+    const was = fn.getSched();
+    const input = document.getElementById('jsonImportInput');
+    const file = new window.File([JSON.stringify(obj)], 'saved.json', { type: 'application/json' });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new window.Event('change', { bubbles: true }));
+    for (let i = 0; i < 30 && fn.getSched() === was; i++) await tick(100);
+    await tick(100);
+    for (let i = 0; i < 3 && modal.classList.contains('active'); i++) { document.getElementById('appConfirmOk').click(); await tick(100); }
+  }
+  await loadJson(Object.assign({}, snap, { engine: 'solver' }));
+  check('Load JSON shows it again', fn.getSchedEngine() === 'solver' && label() === 'Made by: full scheduler (all rules)', label());
+  const old = JSON.parse(JSON.stringify(snap));
+  delete old.engine;
+  await loadJson(old);
+  check('A file saved before this was recorded says "not recorded"',
+    fn.getSchedEngine() === 'unknown' && label() === '⚠️ Made by: not recorded', label());
+  dom.window.close();
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 (async function main() {
   console.log('=======================================================');
@@ -1447,6 +1571,7 @@ async function runRemoveTeamTests() {
   try { await runShowCourtTests(); } catch (e) { console.error('Show court tests crashed:', e.message, e.stack); failed++; }
   try { await runGamesPerTeamTests(); } catch (e) { console.error('Games per team tests crashed:', e.message, e.stack); failed++; }
   try { await runRemoveTeamTests(); } catch (e) { console.error('Remove team tests crashed:', e.message, e.stack); failed++; }
+  try { await runNoSilentFallbackTests(); } catch (e) { console.error('Backup scheduler tests crashed:', e.message, e.stack); failed++; }
 
   console.log('\n═══════════════════════════════════════════════════════');
   console.log(' Results: ' + passed + ' passed, ' + failed + ' failed');
