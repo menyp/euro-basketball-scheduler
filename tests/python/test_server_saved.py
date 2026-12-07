@@ -117,6 +117,10 @@ def test_generate_route_reports_a_failed_solve(client):
     assert resp.status_code == 422
     body = resp.get_json()
     assert body['status'] == 'INFEASIBLE' and 'error' in body
+    # The numbers the page's plain-words message uses (#48).
+    assert isinstance(body['groupGames'], int) and body['groupGames'] > 0
+    assert isinstance(body['groupSlots'], int) and body['groupSlots'] > 0
+    assert f"{body['groupGames']} RR games, {body['groupSlots']} court-slots open to them" in body['error']
 
 
 def test_validate_route_on_the_request_the_page_sends(client):

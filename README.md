@@ -55,7 +55,7 @@ python app.py
 ```
 
 ### Option 3 — UI-only preview (no Python)
-Open `index.html` directly in a browser, or visit the GitHub Pages link above. The UI works, but `Generate Schedule` falls back to a lower-quality JS-only greedy algorithm because the CP-SAT solver requires the Python backend.
+Open `index.html` directly in a browser, or visit the GitHub Pages link above. The UI works, but the CP-SAT solver needs the Python backend: without it, `Generate Schedule` asks first, then can make a draft with a lower-quality JS-only greedy algorithm, labelled "not for the event".
 
 ---
 
@@ -79,7 +79,7 @@ The app loads with sample data pre-filled:
 
 1. **Setup tab** — tournament details, teams per division, venues and courts, days and hours, lunch, rules. Read the Capacity Check.
 2. **Groups tab** — review the groups and move teams between them if needed.
-3. Click **Generate**. With the server, the CP-SAT solver runs; without it, the in-page fallback does.
+3. Click **Generate**. With the server, the CP-SAT solver runs; without it, the page asks first and can make a labelled draft with the in-page fallback.
 4. **Schedule tab** — the schedule by day, division or court grid; Edit Mode to move games; enter scores; Audit; exports (Excel, CSV, print, JSON); shuttle planner.
 5. **Standings tab** — group tables from the scores.
 6. **Bracket tab** — playoffs, filled from the standings as groups finish.
@@ -99,7 +99,7 @@ See `Issue #11` for the full step-by-step.
 
 ### GitHub Pages (UI only)
 
-GitHub Pages serves the static `index.html` only — no Python backend, so it falls back to the JS-greedy algorithm. Useful as a UI preview but not for production tournament scheduling.
+GitHub Pages serves the static `index.html` only — no Python backend, so Generate can only make a labelled draft with the JS-greedy algorithm. Useful as a UI preview but not for production tournament scheduling.
 
 ---
 

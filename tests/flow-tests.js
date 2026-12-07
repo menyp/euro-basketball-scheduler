@@ -173,7 +173,7 @@ async function openPage() {
   const win = dom.window;
   await until(() => win.document.readyState !== 'loading');
   await tick(100);
-  return { dom, win, doc: win.document, requests, pageErrors, downloads };
+  return { dom, win, doc: win.document, requests, pageErrors, downloads, routes };
 }
 
 // Clicks OK on the page's own confirm dialogs until none is open.
@@ -242,6 +242,128 @@ async function pageZero() {
   check('No schedule is made', !p.win._testExports.getSched().gameDays);
   check('No script errors on page 0', p.pageErrors.length === 0, p.pageErrors.join(' | '));
   p.win.close();
+}
+
+// ── Page 0b ──────────────────────────────────────────────────────────────────
+// Clicks OK on the dialogs before the solve (shuttle data, group sizes) and
+// returns the first dialog whose title starts with "⛔", or null.
+async function stopMessage(p, ms) {
+  const end = Date.now() + (ms || 1500);
+  while (Date.now() < end) {
+    const modal = p.doc.getElementById('appConfirmModal');
+    if (modal && modal.classList.contains('active')) {
+      const title = p.doc.getElementById('appConfirmTitle').textContent;
+      if (/^\u26D4/.test(title)) {
+        return { title, body: p.doc.getElementById('appConfirmBody').textContent,
+          okOnly: p.doc.getElementById('appConfirmCancel').style.display === 'none' };
+      }
+      p.doc.getElementById('appConfirmOk').click();
+    }
+    await tick(20);
+  }
+  return null;
+}
+
+async function loadSample(p) {
+  p.doc.getElementById('pasteBox').value = config.divisions.map((d) => d.name + ': ' + d.teams.join(', ')).join('\n');
+  p.doc.getElementById('parseBtn').click();
+  await tick(100);
+  config.divisions.forEach((d) => p.win._setManualGroups(d.name, d.manualGroups));
+}
+
+function madeBy(p) {
+  const el = p.doc.querySelector('#schedOut .made-by');
+  return el ? el.textContent : '';
+}
+
+async function pageZeroB() {
+  section('FLOW 0b — Never silently replaced by the backup scheduler (#48)');
+  const p = await openPage();
+  await loadSample(p);
+  await until(() => p.requests.some((r) => r.url === '/api/health'), 2000);
+  await tick(50);
+  p.doc.getElementById('genBtn').click();
+  await acceptDialogs(p, 400);
+  await until(() => p.win._testExports.getSched().gameDays);
+  const first = p.win._testExports.getSched();
+  check('A schedule from the server says so', madeBy(p) === 'Made by: full scheduler (all rules)', madeBy(p));
+
+  // The settings don't fit: the server answers with no schedule.
+  p.routes['/api/generate'] = () => [422, { error: 'RR phase INFEASIBLE. 412 RR games, 380 court-slots open to them (total capacity: 500).',
+    status: 'INFEASIBLE', groupGames: 412, groupSlots: 380, unmatchedRules: [] }];
+  const sent = p.requests.filter((r) => r.url === '/api/generate').length;
+  p.doc.getElementById('genBtn').click();
+  let msg = await stopMessage(p);
+  check('When the settings don\u2019t fit, one message says so in plain words, with OK only', msg &&
+    msg.title === '\u26D4 No schedule was made' &&
+    msg.body.indexOf('These settings don\u2019t fit: the group games need 412 court slots, and the venues and days give 380.') >= 0 &&
+    msg.body.indexOf('What you can do: add a day, a court or longer venue hours') >= 0 && msg.okOnly,
+    msg ? msg.title + ' / ' + msg.body.slice(0, 100) : 'no message');
+  check('It says the previous schedule is unchanged', msg && /Your previous schedule is unchanged\./.test(msg.body));
+  p.doc.getElementById('appConfirmOk').click();
+  await tick(100);
+  check('The backup scheduler did not run: the previous schedule is still there',
+    p.win._testExports.getSched() === first && madeBy(p) === 'Made by: full scheduler (all rules)' &&
+    p.requests.filter((r) => r.url === '/api/generate').length === sent + 1);
+
+  // Enough court slots, but the rules leave no way.
+  p.routes['/api/generate'] = () => [422, { error: 'RR phase INFEASIBLE.', status: 'INFEASIBLE', groupGames: 300, groupSlots: 380 }];
+  p.doc.getElementById('genBtn').click();
+  msg = await stopMessage(p);
+  check('With enough court slots, it names the rules instead', msg &&
+    msg.body.indexOf('There are 380 court slots for the 300 group games, but the rules') >= 0, msg ? msg.body.slice(0, 120) : 'no message');
+  p.doc.getElementById('appConfirmOk').click();
+  await tick(50);
+
+  // The solver ran out of time.
+  p.routes['/api/generate'] = () => [422, { error: 'RR phase UNKNOWN.', status: 'UNKNOWN' }];
+  p.doc.getElementById('genBtn').click();
+  msg = await stopMessage(p);
+  check('When the solver runs out of time, it says so', msg && msg.title === '\u26D4 No schedule was made: it took too long' &&
+    /try again/.test(msg.body), msg ? msg.title : 'no message');
+  p.doc.getElementById('appConfirmOk').click();
+  await tick(50);
+
+  // A server error with a technical message.
+  p.routes['/api/generate'] = () => [500, { error: 'KeyError: <venue>' }];
+  p.doc.getElementById('genBtn').click();
+  msg = await stopMessage(p);
+  check('A server error is shown, escaped, with what to do', msg && msg.title === '\u26D4 No schedule was made' &&
+    msg.body.indexOf('The scheduler stopped with an error: KeyError: <venue>') >= 0 &&
+    /tell the developer and give them this message/.test(msg.body), msg ? msg.body.slice(0, 100) : 'no message');
+  p.doc.getElementById('appConfirmOk').click();
+  await tick(50);
+
+  // The connection drops.
+  delete p.routes['/api/generate'];
+  p.doc.getElementById('genBtn').click();
+  msg = await stopMessage(p);
+  check('When the server can\u2019t be reached, it says what to do', msg &&
+    msg.title === '\u26D4 Can\u2019t reach the scheduler' && /reload the page, then Generate again/.test(msg.body),
+    msg ? msg.title : 'no message');
+  p.doc.getElementById('appConfirmOk').click();
+  await tick(100);
+  check('After every failed Generate the first schedule is still there',
+    p.win._testExports.getSched() === first && madeBy(p) === 'Made by: full scheduler (all rules)');
+  check('No script errors on page 0b', p.pageErrors.length === 0, p.pageErrors.join(' | '));
+  p.win.close();
+
+  // The server check at page load fails (a slow start), the server is there at Generate.
+  section('FLOW 0c — A failed server check at page load is tried again (#48)');
+  const q = await openPage();
+  let healthCalls = 0;
+  q.routes['/api/health'] = () => { healthCalls++; return [200, { status: 'ok' }]; };
+  await loadSample(q);
+  // As if the check at page load had failed (a slow start).
+  q.win._testExports.setServerAvailable(false);
+  q.doc.getElementById('genBtn').click();
+  await acceptDialogs(q, 600);
+  await until(() => q.win._testExports.getSched().gameDays);
+  check('Generate asks the server again and uses the full scheduler',
+    healthCalls === 1 && q.requests.some((r) => r.url === '/api/generate') &&
+    madeBy(q) === 'Made by: full scheduler (all rules)', healthCalls + ' health checks; ' + madeBy(q));
+  check('No script errors on page 0c', q.pageErrors.length === 0, q.pageErrors.join(' | '));
+  q.win.close();
 }
 
 // ── Page 1 ───────────────────────────────────────────────────────────────────
@@ -499,6 +621,7 @@ async function pageTwo(savedText, beforeSave) {
 (async function main() {
   console.log('Whole-flow page tests on the saved solver result for ' + SETUP);
   await pageZero();
+  await pageZeroB();
   const { savedText, beforeSave } = await pageOne();
   await pageTwo(savedText, beforeSave);
   console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + knownCount + ' known issues');

@@ -861,6 +861,23 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // ({ breaks: [...], more: n }), for the note on the Schedule tab. Null when
   // the schedule did not come from the solver.
   var gamesPerTeamCheck = null;
+  // Which scheduler made the current schedule (#48): 'solver' (the full
+  // scheduler on the server), 'fallback' (the simple backup in this page),
+  // 'unknown' (a saved file from before this was recorded) or null (none).
+  var schedEngine = null;
+  function engineLabel(engine) {
+    return engine === 'solver'   ? 'Made by: full scheduler (all rules)'
+         : engine === 'fallback' ? 'Made by: simple backup scheduler (fewer rules, not for the event)'
+         : engine === 'unknown'  ? 'Made by: not recorded'
+         : '';
+  }
+  // The same words on every printed page (#48); the backup's in bold amber.
+  function _printMadeByHtml() {
+    if (!schedEngine) return '';
+    var warn = schedEngine !== 'solver';
+    return '<div class="made-by" style="font-size:9px;margin:0 0 6px;color:' + (warn ? '#b45309;font-weight:700' : '#555') + '">'
+      + (warn ? '\u26A0\uFE0F ' : '') + engineLabel(schedEngine) + '</div>';
+  }
   var sites = [
     { name: 'Blanes',        numCourts: 5 },
     { name: 'Santa Susanna', numCourts: 2 },
@@ -918,6 +935,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     readGamesPerTeam: function() { return readGamesPerTeam(); },
     getGamesPerTeamCheck: function() { return gamesPerTeamCheck; },
     importSolverResult: function(data) { return _importSolverResult(data); },
+    getSchedEngine: function() { return schedEngine; },
+    setServerAvailable: function(ok) { _cpSatAvailable = !!ok; },
+    xlsxGroupsSheetRows: function() { return _xlsxBuildGroupsSheetWithMap().rows; },
     xlsxDaySheets: function() {
       var n = 0;
       return _xlsxBuildAllDaySheets({ next: function() { return ++n; } });
@@ -5431,20 +5451,90 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var s = secs % 60;
     return m > 0 ? (m + 'm ' + (s < 10 ? '0' : '') + s + 's') : (s + 's');
   }
-  (function checkServer() {
+  // Asks the server whether the full scheduler is there; cb(true | false).
+  // Runs at page load, and again at Generate if that first check failed (a
+  // slow start), so the backup is never used just because of it (#48).
+  function _checkServer(timeoutMs, cb) {
     var xhr = new XMLHttpRequest();
+    var done = false;
+    function finish(ok) {
+      if (done) return;
+      done = true;
+      _cpSatAvailable = ok;
+      if (typeof cb === 'function') cb(ok);
+    }
     xhr.open('GET', '/api/health', true);
-    xhr.timeout = 2000;
+    xhr.timeout = timeoutMs;
     xhr.onload = function() {
-      try {
-        var data = JSON.parse(xhr.responseText);
-        if (data.status === 'ok') { _cpSatAvailable = true; console.log('[Scheduler] CP-SAT server detected'); }
-      } catch(e) {}
+      var ok = false;
+      try { ok = JSON.parse(xhr.responseText).status === 'ok'; } catch (e) {}
+      if (ok) console.log('[Scheduler] CP-SAT server detected');
+      finish(ok);
     };
-    xhr.onerror = function() { _cpSatAvailable = false; };
-    xhr.ontimeout = function() { _cpSatAvailable = false; };
-    try { xhr.send(); } catch(e) {}
-  })();
+    xhr.onerror = function() { finish(false); };
+    xhr.ontimeout = function() { finish(false); };
+    try { xhr.send(); } catch (e) { finish(false); }
+  }
+  _checkServer(2000);
+
+  // A Generate that made no schedule (#48): one message, OK only, in plain
+  // words. Nothing falls back to the backup scheduler, and the schedule on
+  // screen (if any) stays as it was.
+  function _showNoSchedule(title, reasonHtml, whatHtml) {
+    appConfirm({
+      title:      '\u26D4 ' + title,
+      message:    '<div class="no-schedule-msg">' + reasonHtml
+                + '<br><br><strong>What you can do:</strong> ' + whatHtml
+                + '<br><br>' + (sched && sched.gameDays
+                    ? 'Your previous schedule is unchanged.'
+                    : 'Nothing was changed.') + '</div>',
+      okLabel:    'OK',
+      hideCancel: true
+    });
+  }
+
+  // The plain-words reason for a solver answer with no schedule (#48).
+  function _explainSolverFailure(data) {
+    var status = data && data.status;
+    var games = data && data.groupGames, slots = data && data.groupSlots;
+    var known = typeof games === 'number' && typeof slots === 'number';
+    if (status === 'INFEASIBLE') {
+      var reason = known && games > slots
+        ? 'These settings don\u2019t fit: the group games need ' + games
+          + ' court slots, and the venues and days give ' + slots + '.'
+        : known
+          ? 'These settings don\u2019t fit. There are ' + slots + ' court slots for the '
+            + games + ' group games, but the rules (rest between games, games per day, '
+            + 'venue rules, late arrivals) leave no way to place them all.'
+          : 'These settings don\u2019t fit: there is no way to place all the games within the rules.';
+      return { title: 'No schedule was made', reason: reason,
+               what: 'add a day, a court or longer venue hours, or fewer teams; or relax a venue rule.' };
+    }
+    if (status === 'UNKNOWN') {
+      return { title: 'No schedule was made: it took too long',
+               reason: 'The scheduler reached its time limit before it found a schedule.',
+               what: 'try again. If it happens again, tell the developer: the settings may be too tight.' };
+    }
+    var raw = data && data.error ? String(data.error) : 'no reason given';
+    return { title: 'No schedule was made',
+             reason: 'The scheduler stopped with an error: <em>'
+               + raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</em>',
+             what: 'try again. If it happens again, tell the developer and give them this message.' };
+  }
+
+  // No scheduler server (#48): only the simple backup can run. It is never
+  // used by surprise: the organiser chooses, and its schedule is labelled.
+  function _askForDraft() {
+    appConfirm({
+      title:       'No scheduler server',
+      message:     'There is no scheduler server, so only the simple backup scheduler can run. '
+                 + 'It follows fewer rules and its schedule is <strong>not for the event</strong>.'
+                 + '<br><br>If you expected the full scheduler, reload the page and Generate again.'
+                 + '<br><br>Make a draft anyway?',
+      okLabel:     'Make a draft',
+      cancelLabel: 'Cancel'
+    }, function(ok) { if (ok) _runGreedyGenerate(); });
+  }
 
   // Assembles the config object the backend expects. /api/generate and
   // /api/validate share this exact shape — divisions, sites, setupFields, and
@@ -5646,11 +5736,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         _stopSolveTimer();
         try {
           var data = JSON.parse(xhr.responseText);
-          if (data.error) {
-            showToast('CP-SAT solver error',
-              _escForHtml(data.error) + '<br/>Falling back to greedy algorithm.',
-              'error', true);
-            _runGreedyGenerate();
+          if (data.error || !data.sched) {
+            var why = _explainSolverFailure(data);
+            _showNoSchedule(why.title, why.reason, why.what);
             return;
           }
           // Record duration of this successful solve so the next run can
@@ -5661,28 +5749,24 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           // Import the solver's result
           _importSolverResult(data);
         } catch(e) {
-          showToast('Solver response invalid',
-            'Failed to parse solver response: ' + _escForHtml(e.message)
-            + '<br/>Falling back to greedy algorithm.',
-            'error', true);
-          _runGreedyGenerate();
+          _showNoSchedule('No schedule was made: unexpected answer',
+            'The scheduler answered something the page could not read.',
+            'try again. If it happens again, tell the developer.');
         }
       };
       xhr.onerror = function() {
         if (_cancelled) return;
         _stopSolveTimer();
-        showToast('Server unreachable',
-          'CP-SAT server connection failed.<br/>Falling back to greedy algorithm.',
-          'error', true);
-        _runGreedyGenerate();
+        _showNoSchedule('Can\u2019t reach the scheduler',
+          'The page lost its connection to the scheduler server.',
+          'check the internet connection, reload the page, then Generate again.');
       };
       xhr.ontimeout = function() {
         if (_cancelled) return;
         _stopSolveTimer();
-        showToast('Solver timed out',
-          'CP-SAT solver hit its time limit.<br/>Falling back to greedy algorithm.',
-          'error', true);
-        _runGreedyGenerate();
+        _showNoSchedule('No schedule was made: it took too long',
+          'The scheduler did not answer within 55 minutes.',
+          'try again. If it happens again, tell the developer.');
       };
       xhr.onabort = function() { /* user-initiated cancel — cleanup already done */ };
       xhr.send(JSON.stringify(config));
@@ -5771,6 +5855,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     window.sched = sched;
     unscheduledGames = data.unscheduledGames || [];
     gamesPerTeamCheck = _gamesPerTeamFromCheck(data.check);
+    schedEngine = 'solver';
     // Expose result for smoke tests
     var totalGames = 0;
     if (sched.gameDays) sched.gameDays.forEach(function(day) {
@@ -5815,12 +5900,16 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     // yet (too few or too many teams, or an untested group split). #106
     if (!validateSupportedDivisions()) return;
 
-    // Try CP-SAT server first, fall back to greedy
+    // The full scheduler on the server. The backup runs only when there is
+    // no server and the organiser asks for a draft (#48).
     if (_cpSatAvailable) {
       _runCPSatGenerate();
       return;
     }
-    _runGreedyGenerate();
+    _checkServer(5000, function(ok) {
+      if (ok) _runCPSatGenerate();
+      else _askForDraft();
+    });
   });
 
   function _runGreedyGenerate() {
@@ -5832,6 +5921,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     scheduleWarnings = [];
     unscheduledGames = [];
     gamesPerTeamCheck = null;   // no server rule check for this schedule (#108)
+    schedEngine = 'fallback';   // labelled on screen and in every hand-out (#48)
     var rules   = getRuleToggles();
     // isMainVenue: returns true if the court's location matches the configured main venue.
     // Used throughout the engine wherever venue-type decisions are needed.
@@ -8729,7 +8819,14 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     h += '<div style="background:' + (allGood ? 'rgba(16,185,129,.08)' : 'rgba(255,50,50,.08)') + ';'
       + 'border:1px solid ' + (allGood ? 'rgba(16,185,129,.3)' : 'rgba(255,60,60,.35)') + ';'
       + 'border-radius:8px;padding:14px 18px;margin-bottom:14px">'
-      + '<div style="font-family:Montserrat,sans-serif;font-weight:800;font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:var(--g);margin-bottom:10px">Scheduling Status</div>'
+      + '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px">'
+      + '<div style="font-family:Montserrat,sans-serif;font-weight:800;font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:var(--g)">Scheduling Status</div>'
+      + (schedEngine
+          ? '<div class="made-by made-by-' + schedEngine + '" style="font-size:11px;font-weight:700;color:'
+            + (schedEngine === 'solver' ? 'var(--g)' : '#fbbf24') + '">'
+            + (schedEngine === 'solver' ? '' : '⚠️ ') + engineLabel(schedEngine) + '</div>'
+          : '')
+      + '</div>'
       + '<div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">'
       + '<div><div style="font-family:Montserrat,sans-serif;font-size:26px;font-weight:900;color:#fff;line-height:1">' + totalCount + '</div>'
       + '<div style="font-size:10px;font-family:Montserrat,sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--g);margin-top:3px">Total Games</div></div>'
@@ -9284,6 +9381,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       var dayLabel = (sched.gameDays[tg.day] || {}).label || ('Day ' + ((tg.day || 0) + 1));
       rows.push([dayLabel, tg.time || '', tg.divName || '', '', tg.t1 || '', tg.t2 || '', tg.court || '', 'TRAINING']);
     });
+    // Which scheduler made the schedule (#48), as the last line.
+    if (schedEngine) { rows.push([]); rows.push([engineLabel(schedEngine)]); }
     var csv = rows.map(function(r) {
       return r.map(function(c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(',');
     }).join('\r\n');
@@ -9463,6 +9562,12 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     function paxCell(div, team) {
       var p = paxMap[div + '\x00' + team];
       return (p == null) ? '' : p;
+    }
+    // Which scheduler made the schedule (#48), above the list. Nothing reads
+    // this sheet back: Validate Edited Excel and the graphics tool skip it.
+    if (schedEngine) {
+      rows.push([engineLabel(schedEngine)]);
+      rows.push([]);
     }
     sectionMap.push({ row: rows.length, kind: 'colHeader' });
     rows.push(['Team', 'Zone', 'PAX']);
@@ -9854,7 +9959,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     })();
 
     var wb = XLSX.utils.book_new();
-    wb.Props = { Title: 'Euro Youth Basketball Cup', Comments: 'Made with EYBC Scheduler ' + APP_VERSION };
+    wb.Props = { Title: 'Euro Youth Basketball Cup', Comments: 'Made with EYBC Scheduler ' + APP_VERSION
+      + (schedEngine ? '. ' + engineLabel(schedEngine) : '') };
 
     // ── Sheet 1: Group Stage ───────────────────────────
     var groupsResult = _xlsxBuildGroupsSheetWithMap();
@@ -10532,6 +10638,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
 
       return '<div class="day-page">'
         + '<div class="day-hdr">' + day.label + '</div>'
+        + _printMadeByHtml()
         + '<table><thead>' + hdr1 + hdr2 + '</thead><tbody>' + rows + '</tbody></table>'
         + '</div>';
     }
@@ -10678,6 +10785,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       body += '<div class="div-page">'
         + '<div class="div-title" style="border-color:' + (div.color || '#FF6B00') + ';color:' + (div.color || '#FF6B00') + '">'
         + escH(div.name) + '</div>'
+        + _printMadeByHtml()
         + rosterHTML
         + daySections
         + bracketHTML
@@ -10738,6 +10846,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       unscheduledGames: unscheduledGames,
       // The server's rule check, games per team only (#108), for the note.
       gamesPerTeamCheck: gamesPerTeamCheck,
+      // Which scheduler made the schedule (#48).
+      engine: schedEngine,
       sites: sites,
       setupFields: {
         tName:                 getFieldVal('tName'),
@@ -11050,6 +11160,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           ? sf.maxGamesPerTeam : String(DEFAULT_MAX_GAMES_PER_TEAM));
         gamesPerTeamCheck = (data.gamesPerTeamCheck && Array.isArray(data.gamesPerTeamCheck.breaks))
           ? data.gamesPerTeamCheck : null;
+        // Which scheduler made it (#48). A file from before this was recorded
+        // says "not recorded"; a file with no schedule has no label.
+        schedEngine = (data.engine === 'solver' || data.engine === 'fallback') ? data.engine
+          : (data.sched && data.sched.gameDays ? 'unknown' : null);
         setField('lS',      sf.lS);
         setField('lE',      sf.lE);
         // finalTimes is set AFTER the day-hours block below so the dropdown
@@ -11436,6 +11550,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     scheduleWarnings = [];
     unscheduledGames = [];
     gamesPerTeamCheck = null;
+    schedEngine      = null;
     _agPending       = null;
     _agSelected      = null;
     var so = document.getElementById('schedOut');
@@ -11452,6 +11567,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     scheduleWarnings = [];
     unscheduledGames = [];
     gamesPerTeamCheck = null;
+    schedEngine      = null;
     venueRules       = [];
     venueBlackouts   = [];
     _agPending       = null;

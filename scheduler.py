@@ -1436,9 +1436,12 @@ def solve_schedule(config, time_limit=120):
                                for d in range(ctx['n_days']))
                 _progress_done('Infeasible')
                 return {'error': f"RR phase {ctx['status_names'].get(p1_status, 'INFEASIBLE')}. "
-                                 f"{ctx['num_rr']} RR games need {rr_slots} court-slots "
+                                 f"{ctx['num_rr']} RR games, {rr_slots} court-slots open to them "
                                  f"(total capacity: {total_slots}).",
                         'status': ctx['status_names'].get(p1_status, 'INFEASIBLE'),
+                        # For the page's plain-words message (#48).
+                        'groupGames': ctx['num_rr'],
+                        'groupSlots': rr_slots,
                         'unmatchedRules': _unmatched_rules(config, ctx)}
             # Later iteration: use the last good result we have
             print(f"[Scheduler] Phase 1 became infeasible at iteration {iteration+1} — "

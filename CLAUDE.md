@@ -13,7 +13,7 @@ A tournament scheduler for the Euro Youth Basketball Cup (EYBC). An organiser pa
 | Checker | `validator.py` | Checks a schedule against the hard rules; health report and comparison |
 | Server | `app.py` (Flask) | Serves `index.html`; `/api/generate`, `/api/validate`, `/api/health-report`, `/api/health`, `/api/progress` |
 
-Without the server (opening `index.html` directly, or GitHub Pages), Generate uses the JS fallback, which follows a different and smaller rulebook. The hosted copy is a Docker Hugging Face Space (`Dockerfile`, gunicorn).
+Without the server (opening `index.html` directly, or GitHub Pages), Generate asks first and can make a draft with the JS fallback, which follows a different and smaller rulebook; its schedule is labelled "not for the event" (#48). The hosted copy is a Docker Hugging Face Space (`Dockerfile`, gunicorn).
 
 ## Hard rules
 
@@ -53,7 +53,8 @@ Run every check before asking for a merge. CI runs the same checks on every pull
 
 - **Tabs:** Setup, Groups, Schedule, Standings, Bracket. Until every group game has a score, the Bracket tab shows a notice; playoff slots fill in from the standings (`isRoundRobinComplete()`, `renderBrack()`).
 - **State** lives in variables inside the IIFE (about 45 of them; the main ones are `divisions`, `sites`, `sched`, the rule arrays, `teamZones`, `teamPax` and `shuttleConfig`). Many Setup values are read straight from the form fields when needed. Nothing is saved between reloads except the last solve's duration (in `localStorage`); story 3.12 adds save and restore.
-- **Generate:** the click handler calls `_runCPSatGenerate()` when the server answered `/api/health`, otherwise `_runGreedyGenerate()`. A solver result comes in through `_importSolverResult()`. Today a solver error also falls back silently; story 3.5 fixes that.
+- **Generate:** the click handler calls `_runCPSatGenerate()` when the server answered `/api/health`. If that check failed, it asks the server again; only when there is still no server does it offer the fallback (`_askForDraft()` → `_runGreedyGenerate()`). A solver result comes in through `_importSolverResult()`. A solver answer with no schedule, a lost connection or a timeout never falls back: one plain message, OK only, and the schedule on screen stays (`_showNoSchedule`, #48). `schedEngine` records which scheduler made the schedule; the Schedule tab, Excel (Group Stage sheet and file properties), CSV, print views and Save JSON all show it.
+- **The fallback is frozen** (#48): it learns no new rules. A page test lists every page name and Setup field it reads (`FROZEN_BACKUP_NAMES`); changing that list needs the owner's OK.
 - **Groups:** `ensureManualGroups()` splits each division into groups of at most `MAX_GROUP_SIZE = 5`, and the user can move teams on the Groups tab. Pairings come from `d.manualGroups`. Generate stops (one message, OK only, nothing changed) for a division with fewer than 4 or more than 16 teams, or a split not in `SUPPORTED_GROUP_SPLITS`, the page's copy of the list in `tests/fixtures/brackets.json` (#106).
 - **Scores and standings:** score inputs write into `sched`; `computeGroupStandings()` is what the page uses (`computeStandings()` is older). `seedBracketFromStandings()` replaces placeholders such as "1st Group A" in playoff and training games.
 - **Other features:** Edit Mode (`commitMoveGame`), grid view, the Schedule Audit (`runScheduleAudit`), exports (`exportScheduleToXLSX`, CSV, print grid, JSON via `buildSnapshot` and `loadSnapshot`), Validate Edited Excel (`rebuildSchedFromExcel`), and the shuttle planner (`_shuttleBuildReport`).
