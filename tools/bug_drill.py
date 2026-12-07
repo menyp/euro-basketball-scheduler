@@ -165,18 +165,20 @@ BUGS = [
 
     # ── The solver model (caught by the fingerprint, story 2.6) ──
     ('E1', 'Phase 1: same-venue rest shortened to 120 minutes', 'scheduler.py',
-     [('                                if rule_rest and same_v and gap < 180:\n'
+     [('                                if rule_rest and same_v and gap < REST_SAME_VENUE:\n'
        '                                    model.add(x[g1, d, s1, c1] + x[g2, d, s2, c2] <= 1)',
        '                                if rule_rest and same_v and gap < 120:\n'
        '                                    model.add(x[g1, d, s1, c1] + x[g2, d, s2, c2] <= 1)')], ['fingerprint']),
     ('E2', 'Phase 1: one extra game per team per day', 'scheduler.py',
      [('model.add(sum(terms) <= effective_gpd)', 'model.add(sum(terms) <= effective_gpd + 1)')], ['fingerprint']),
     ('E3', 'Phase 2: venue-change rest shortened to 240 minutes', 'scheduler.py',
-     [('required = 180 if v1 == v2 else 270', 'required = 180 if v1 == v2 else 240')], ['fingerprint']),
+     [('required = REST_SAME_VENUE if v1 == v2 else REST_VENUE_CHANGE',
+       'required = REST_SAME_VENUE if v1 == v2 else 240')], ['fingerprint']),
 
     # ── The referee itself (story 2.3) ──
     ('R1', 'Referee: venue-change rest shortened to 240 minutes', 'referee.py',
-     [('REST_VENUE_CHANGE = 270', 'REST_VENUE_CHANGE = 240')], ['python']),
+     [('                          MIN_GAMES_PER_TEAM, MAX_GAMES_PER_TEAM)\n',
+       '                          MIN_GAMES_PER_TEAM, MAX_GAMES_PER_TEAM)\nREST_VENUE_CHANGE = 240\n')], ['python']),
     ('R2', 'Referee stops checking court double-booking', 'referee.py',
      [("            if b['start'] - a['start'] < SLOT_MINUTES:\n                _break(breaks, 'court_double_booked'",
        "            if False:\n                _break(breaks, 'court_double_booked'")], ['python']),
@@ -353,6 +355,38 @@ BUGS = [
      [('      if (_venueDefaultsDone[d.name]) return;\n', '')], ['page-unit']),
     ('SG5', 'A new team list does not get its default venue rule', 'index.html',
      [('    _venueDefaultsDone = {};   // a new team list gets its default venue rules again (#52)\n', '')],
+     ['page-unit']),
+    # Story 3.3 (#46): every rule number written once, in rule_numbers.json.
+    ('RN1', 'The shared list changes a rule number', 'rule_numbers.json',
+     [('"restVenueChangeMinutes": 270,', '"restVenueChangeMinutes": 240,')], ['python', 'page-unit']),
+    ('RN2', "The page's copy of the list drifts", 'index.html',
+     [('    restVenueChangeMinutes: 270,', '    restVenueChangeMinutes: 240,')], ['page-unit']),
+    ('RN3', 'The Audit writes the venue-change rest again, the old way', 'index.html',
+     [('auditCheckVenueChangeRest(REST_VENUE_CHANGE), !rules.venueRestMandatory);',
+       'auditCheckVenueChangeRest(180), !rules.venueRestMandatory);')], ['page-unit']),
+    ('RN4', 'The Audit lets back-to-back games at one venue through', 'index.html',
+     [('auditCheckRestBetweenGames(REST_SAME_VENUE));', 'auditCheckRestBetweenGames(SLOT_MINUTES));')], ['page-unit']),
+    ('RN5', "The Audit's semi-final check ignores a venue change", 'index.html',
+     [('var need = (sf.loc && d.loc && sf.loc !== d.loc) ? REST_VENUE_CHANGE : REST_SAME_VENUE;',
+       'var need = REST_SAME_VENUE;')], ['page-unit']),
+    ('RN6', 'High Priority venue changes count as Audit failures', 'index.html',
+     [('auditCheckVenueChangeRest(REST_VENUE_CHANGE), !rules.venueRestMandatory);',
+       'auditCheckVenueChangeRest(REST_VENUE_CHANGE), false);')], ['page-unit']),
+    ('RN7', 'Edit Mode warns about rest rules that are switched off', 'index.html',
+     [('          var need = restNeeded(sameVenue, rules);',
+       '          var need = sameVenue ? REST_SAME_VENUE : REST_VENUE_CHANGE;')], ['page-unit']),
+    ('RN8', 'Edit Mode lets back-to-back games at one venue through', 'index.html',
+     [('    if (sameVenue) return rules.rest ? REST_SAME_VENUE : 0;',
+       '    if (sameVenue) return rules.rest ? SLOT_MINUTES : 0;')], ['page-unit']),
+    ('RN9', 'The solver writes a rest number again', 'scheduler.py',
+     [("        if ctx['rule_venue_rest'] and not same_v and gap < REST_VENUE_CHANGE:\n            return False",
+       "        if ctx['rule_venue_rest'] and not same_v and gap < 240:\n            return False")], ['python']),
+    ('RN10', 'The Excel checker keeps its own venue-change rest', 'validator.py',
+     [('from rule_numbers import SLOT_MINUTES, REST_SAME_VENUE, REST_VENUE_CHANGE, PREFERRED_REST\n',
+       'from rule_numbers import SLOT_MINUTES, REST_SAME_VENUE, REST_VENUE_CHANGE, PREFERRED_REST\n'
+       'REST_VENUE_CHANGE = 180\n')], ['python']),
+    ('RN11', "Setup's Team Rest text states other numbers than the list", 'index.html',
+     [('180 min start-to-start, so 90 minutes of actual rest', '120 min start-to-start, so 30 minutes of actual rest')],
      ['page-unit']),
 ]
 

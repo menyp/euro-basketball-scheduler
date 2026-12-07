@@ -66,9 +66,9 @@ if str(ROOT) not in sys.path:
 
 import scheduler as S  # noqa: E402  (needs ROOT on the path first)
 
-REST_SAME_VENUE = 180          # minutes, start to start
-REST_VENUE_CHANGE = 270
-REST_TARGET = 240              # rest fairness: gaps below this cost (240 - gap)^2
+# Minutes, start to start, from the shared list (#46). Rest fairness: gaps
+# below REST_TARGET cost (REST_TARGET - gap)^2.
+from rule_numbers import REST_SAME_VENUE, REST_VENUE_CHANGE, PREFERRED_REST as REST_TARGET  # noqa: E402
 PREMIUM_DIVS = {'U18 BOYS', 'U18 GIRLS'}
 POSITIONS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th']
 BLANK_DAY_WEIGHT = 100_000     # same scale as today's engine

@@ -434,7 +434,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           </label>
           <div class="rule-lbl">
             <strong>Team Rest Between Games</strong>
-            <small>When ON, a minimum 90-minute gap (2 slots) is enforced between a team's games on the same day. Turn OFF to allow back-to-back scheduling when courts are limited.</small>
+            <small>When ON, a team gets at least one free slot between two games at the same venue on the same day: 180 min start-to-start, so 90 minutes of actual rest. Turn OFF to allow back-to-back scheduling when courts are limited.</small>
           </div>
         </div>
 
@@ -843,19 +843,49 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   (function() { var el = document.getElementById('appVersion'); if (el) el.textContent = 'Version ' + APP_VERSION; })();
 
   var divisions = [];
+  // Every rule number, written once (story 3.3, #46). The same list as
+  // rule_numbers.json, which the solver, the referee and the Excel checker
+  // read. The page has no build step, so it keeps this copy, and a page test
+  // fails when the two differ. Change a number only with the owner's OK, in
+  // both places. Minutes are counted start to start: from the start of one
+  // game to the start of the next.
+  var RULE_NUMBERS = {
+    slotMinutes: 90,              // one game fills one slot
+    restSameVenueMinutes: 180,    // Rule 6: one free slot between two games at the same venue
+    restVenueChangeMinutes: 270,  // Rule 7: after a venue change
+    preferredRestMinutes: 240,    // a preference: the solver prefers same-day gaps up to this
+    minGamesPerTeam: 4,           // Setup's "At least" default (#108)
+    maxGamesPerTeam: 5,           // Setup's "At most" default (#108)
+    maxGroupSize: 5,
+    showCourtCount: 2,            // show courts (#107): the main venue's last courts
+    showCourtDivisions: ['U18 BOYS', 'U18 GIRLS']
+  };
+  var SLOT_MINUTES = RULE_NUMBERS.slotMinutes;
+  // The two rest numbers also set how long after its semi-finals a bracket's
+  // later games start (Rule 4).
+  var REST_SAME_VENUE = RULE_NUMBERS.restSameVenueMinutes;
+  var REST_VENUE_CHANGE = RULE_NUMBERS.restVenueChangeMinutes;
+  // Actual rest: from the end of one game to the start of the next.
+  function realRest(startToStart) { return startToStart - SLOT_MINUTES; }
+  // The rest a team needs between two games on the same day, start to start,
+  // as the solver and the referee count it: 0 when that rule is off.
+  function restNeeded(sameVenue, rules) {
+    if (sameVenue) return rules.rest ? REST_SAME_VENUE : 0;
+    return rules.venueRest ? REST_VENUE_CHANGE : 0;
+  }
   // Show courts (story #107): the Finals of the ticked divisions try to use
   // the main venue's last SHOW_COURT_COUNT courts. A preference only: a Final
   // that can't get one plays on another court and the page warns the
-  // organiser. scheduler.py has the same count and the same defaults.
-  var SHOW_COURT_COUNT = 2;
-  var DEFAULT_SHOW_COURT_DIVS = ['U18 BOYS', 'U18 GIRLS'];
+  // organiser.
+  var SHOW_COURT_COUNT = RULE_NUMBERS.showCourtCount;
+  var DEFAULT_SHOW_COURT_DIVS = RULE_NUMBERS.showCourtDivisions.slice();
   var showCourts = { on: true, divs: DEFAULT_SHOW_COURT_DIVS.slice() };
   // Games per team over the whole tournament, training games included (story
   // 3.8c, #108; owner rule of 4 December 2026: 4 to 5). Setup's "At least"
-  // (0 = no minimum) and "At most". scheduler.py and referee.py have the same
-  // defaults; a page test compares them. GAMES_PER_TEAM_LIMIT only catches typos.
-  var DEFAULT_MIN_GAMES_PER_TEAM = 4;
-  var DEFAULT_MAX_GAMES_PER_TEAM = 5;
+  // (0 = no minimum) and "At most"; the defaults come from RULE_NUMBERS.
+  // GAMES_PER_TEAM_LIMIT only catches typos.
+  var DEFAULT_MIN_GAMES_PER_TEAM = RULE_NUMBERS.minGamesPerTeam;
+  var DEFAULT_MAX_GAMES_PER_TEAM = RULE_NUMBERS.maxGamesPerTeam;
   var GAMES_PER_TEAM_LIMIT = 10;
   // The server's rule check of the last solver schedule, games per team only
   // ({ breaks: [...], more: n }), for the note on the Schedule tab. Null when
@@ -943,6 +973,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       var n = 0;
       return _xlsxBuildAllDaySheets({ next: function() { return ++n; } });
     },
+    ruleNumbers: function() { return JSON.parse(JSON.stringify(RULE_NUMBERS)); },
+    runScheduleAudit: function() { return runScheduleAudit(); },
+    auditHtml: function() { renderAuditReport(runScheduleAudit()); return document.getElementById('auditContent').innerHTML; },
+    moveWarnings: function(t1, t2, dayIdx, time, loc) { return WarningService.check(t1, t2, dayIdx, time, loc); },
     getSched: function() { return sched; }
   };
   var sched = {};
@@ -992,6 +1026,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       var warnings = [];
       var map = this._buildTeamMap();
       var newMin = toM(time);
+      var rules = getRuleToggles();
       [t1, t2].forEach(function(team) {
         if (!team) return;
         var key = team.trim().toLowerCase();
@@ -999,12 +1034,17 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         entries.forEach(function(e) {
           if (e.day !== dayIdx) return;
           var diff = Math.abs(toM(e.time) - newMin);
+          // Rest is counted start to start, as the solver counts it (#46).
+          var sameVenue = !(e.loc && loc) || e.loc.toLowerCase() === loc.toLowerCase();
+          var need = restNeeded(sameVenue, rules);
           if (diff === 0) {
             warnings.push({ type: 'double', msg: team + ' already has a game at ' + e.time });
-          } else if (diff < 90) {
-            warnings.push({ type: 'rest', msg: team + ' plays at ' + e.time + ' \u2014 only ' + diff + ' min gap (need 90+)' });
-          } else if (diff < 180 && e.loc && loc && e.loc !== loc) {
-            warnings.push({ type: 'venue', msg: team + ' plays at ' + e.loc + ' (' + e.time + ') \u2014 venue change with only ' + diff + ' min gap' });
+          } else if (diff < SLOT_MINUTES) {
+            warnings.push({ type: 'rest', msg: team + ' plays at ' + e.time + ' \u2014 the two games overlap' });
+          } else if (diff < need && sameVenue) {
+            warnings.push({ type: 'rest', msg: team + ' plays at ' + e.time + ' \u2014 only ' + diff + ' min apart at the same venue (need ' + need + ', start to start)' });
+          } else if (diff < need) {
+            warnings.push({ type: 'venue', msg: team + ' plays at ' + e.loc + ' (' + e.time + ') \u2014 venue change with only ' + diff + ' min apart (need ' + need + ', start to start)' });
           }
         });
       });
@@ -1727,7 +1767,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     if (!el) return;
     var mandatory = document.getElementById('venueRestModeMandatory').checked;
     el.textContent = mandatory
-      ? 'Hard constraint: games that cannot satisfy the 3-hour gap will be left unscheduled (shown as failures).'
+      ? 'Hard constraint: games that cannot keep the ' + realRest(REST_VENUE_CHANGE) + ' minutes of actual rest will be left unscheduled (shown as failures).'
       : 'Soft constraint: games may violate the rule if no other slot exists \u2014 a warning is shown.';
   };
 
@@ -2036,7 +2076,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // within a 2-day RR window at maxGPD=2. 10-team divisions (2 groups of 5)
   // use a direct-seed playoff: Final (1A vs 1B) + Semi Final (2A vs 2B).
   // Anything larger than 5 creates RR math that doesn't fit the day window.
-  var MAX_GROUP_SIZE = 5;
+  var MAX_GROUP_SIZE = RULE_NUMBERS.maxGroupSize;
 
   // Group splits the scheduler has a tested playoff plan for (story #106).
   // The same list as LAYOUTS in tools/bracket_contract.py, which writes
@@ -2346,57 +2386,44 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   }
 
   // Check 3: team rest between games (min gap in minutes)
-  function auditCheckRestBetweenGames(minGapMin) {
+  // Rest is counted start to start and for every pair of a team's games on a
+  // day, as the solver and the referee count it (#46). Games come from
+  // gameDays only, so a playoff game is not counted twice.
+  function _auditRestPairs(minGapMin, venueChange) {
     var violations = [];
     var timelines = {};
-    walkAllGames(sched, function(g, dn, dayKey) {
+    allSchedGames(sched).forEach(function(x) {
+      var g = x.g;
       if (!g.time) return;
       [g.t1, g.t2].forEach(function(team) {
         if (!team || !team.trim()) return;
-        var k = dn + '|' + team.trim().toLowerCase() + '|' + dayKey;
+        var k = (x.divName || '') + '|' + team.trim().toLowerCase() + '|' + x.dIdx;
         if (!timelines[k]) timelines[k] = [];
-        timelines[k].push({ time: toM(g.time), timeStr: g.time });
+        timelines[k].push({ time: toM(g.time), timeStr: g.time, loc: (g.loc || '').trim() });
       });
     });
     Object.keys(timelines).forEach(function(k) {
       var games = timelines[k].sort(function(a, b) { return a.time - b.time; });
-      for (var i = 1; i < games.length; i++) {
-        var gap = games[i].time - games[i - 1].time;
-        if (gap < minGapMin) {
-          var parts = k.split('|');
-          violations.push((parts[1] || '?') + ' [' + (parts[0] || '') + ']: gap ' + gap + 'min (' + games[i-1].timeStr + ' → ' + games[i].timeStr + ', need ' + minGapMin + ')');
+      var parts = k.split('|');
+      for (var i = 0; i < games.length; i++) {
+        for (var j = i + 1; j < games.length; j++) {
+          var a = games[i], b = games[j], gap = b.time - a.time;
+          var moved = !!(a.loc && b.loc) && a.loc.toLowerCase() !== b.loc.toLowerCase();
+          if (gap >= minGapMin || moved !== venueChange) continue;
+          violations.push((parts[1] || '?') + ' [' + (parts[0] || '') + ']: '
+            + (venueChange ? 'venue change ' + a.loc + ' → ' + b.loc + ', ' : '')
+            + 'only ' + gap + ' min apart (' + a.timeStr + ' → ' + b.timeStr + ', need ' + minGapMin + ')');
         }
       }
     });
     return violations;
   }
 
+  // Check 3: rest between a team's games at the same venue.
+  function auditCheckRestBetweenGames(minGapMin) { return _auditRestPairs(minGapMin, false); }
+
   // Check 4: venue-change rest (team switching venues needs ≥ minGapMin)
-  function auditCheckVenueChangeRest(minGapMin) {
-    var violations = [];
-    var timelines = {};
-    walkAllGames(sched, function(g, dn, dayKey) {
-      if (!g.time || !g.loc) return;
-      [g.t1, g.t2].forEach(function(team) {
-        if (!team || !team.trim()) return;
-        var k = dn + '|' + team.trim().toLowerCase() + '|' + dayKey;
-        if (!timelines[k]) timelines[k] = [];
-        timelines[k].push({ time: toM(g.time), timeStr: g.time, loc: g.loc });
-      });
-    });
-    Object.keys(timelines).forEach(function(k) {
-      var games = timelines[k].sort(function(a, b) { return a.time - b.time; });
-      for (var i = 1; i < games.length; i++) {
-        if (games[i].loc === games[i - 1].loc) continue; // same venue — no constraint
-        var gap = games[i].time - games[i - 1].time;
-        if (gap < minGapMin) {
-          var parts = k.split('|');
-          violations.push((parts[1] || '?') + ' [' + (parts[0] || '') + ']: venue change ' + games[i-1].loc + '→' + games[i].loc + ' only ' + gap + 'min apart');
-        }
-      }
-    });
-    return violations;
-  }
+  function auditCheckVenueChangeRest(minGapMin) { return _auditRestPairs(minGapMin, true); }
 
   // Check 5: max games per team per day
   function auditCheckMaxGamesPerDay(maxGPD) {
@@ -2450,7 +2477,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     return violations;
   }
 
-  // Check 7: SF → any later bracket game gap ≥ 90 min per bracket.
+  // Check 7: every later game of a bracket starts at least REST_SAME_VENUE
+  // after each of its semi-finals, or REST_VENUE_CHANGE when it is at another
+  // venue, as the solver places them (Rule 4, #46).
   // Covers Championship FINAL + 3rd Place, Silver/Bronze medal games, and any other
   // playoff game that is structurally downstream of its bracket's semifinals.
   // IMPORTANT: the bucket key combines division + bracket — different divisions'
@@ -2465,20 +2494,28 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       var bracketLbl = g.bracket || 'Championship';
       var key = (x.divName || 'unknown') + '\x00' + bracketLbl;
       if (!byBracket[key]) byBracket[key] = { sfs: [], downstream: [], divName: x.divName, bracketLbl: bracketLbl };
-      if (/^SF/.test(g.lbl)) byBracket[key].sfs.push({ day: dIdx, timeM: toM(g.time) });
-      else                   byBracket[key].downstream.push({ day: dIdx, timeM: toM(g.time), label: g.lbl });
+      var item = { day: dIdx, timeM: toM(g.time), loc: (g.loc || '').trim().toLowerCase(), label: g.lbl };
+      if (/^SF/.test(g.lbl)) byBracket[key].sfs.push(item);
+      else                   byBracket[key].downstream.push(item);
     });
     Object.keys(byBracket).forEach(function(key) {
       var bucket = byBracket[key];
-      var sfs = bucket.sfs, downstream = bucket.downstream;
-      if (!sfs.length || !downstream.length) return;
-      var latestSF = sfs.reduce(function(a, b) {
-        return (a.day > b.day || (a.day === b.day && a.timeM > b.timeM)) ? a : b;
-      });
-      downstream.forEach(function(d) {
-        var MIN_GAP = 90;
-        var ok = latestSF.day < d.day || (latestSF.day === d.day && latestSF.timeM + MIN_GAP <= d.timeM);
-        if (!ok) violations.push(bucket.divName + ' ' + bucket.bracketLbl + ': SF at Day' + (latestSF.day+1) + ' ' + toT(latestSF.timeM) + ' is < ' + MIN_GAP + 'min before ' + d.label + ' at Day' + (d.day+1) + ' ' + toT(d.timeM));
+      bucket.downstream.forEach(function(d) {
+        // One line per later game, against the latest semi-final it is too close to.
+        var worst = null;
+        bucket.sfs.forEach(function(sf) {
+          var need = (sf.loc && d.loc && sf.loc !== d.loc) ? REST_VENUE_CHANGE : REST_SAME_VENUE;
+          var ok = sf.day < d.day || (sf.day === d.day && d.timeM - sf.timeM >= need);
+          if (!ok && (!worst || sf.day > worst.sf.day || (sf.day === worst.sf.day && sf.timeM > worst.sf.timeM))) {
+            worst = { sf: sf, need: need };
+          }
+        });
+        if (!worst) return;
+        var sf = worst.sf;
+        var gap = sf.day === d.day ? d.timeM - sf.timeM : -1;
+        violations.push(bucket.divName + ' ' + bucket.bracketLbl + ': ' + d.label + ' at Day' + (d.day + 1) + ' ' + toT(d.timeM)
+          + (gap >= 0 ? ' starts only ' + gap + ' min after ' : ' is not after ')
+          + sf.label + ' at Day' + (sf.day + 1) + ' ' + toT(sf.timeM) + ' (need ' + worst.need + ')');
       });
     });
     return violations;
@@ -2551,21 +2588,27 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var rules = getRuleToggles();
     var gpd = parseInt(document.getElementById('maxGPD').value) || 2;
     var checks = [];
-    function row(label, violations) {
+    // soft: the rule is set to High Priority, so a break is allowed and is
+    // listed as a note, not a failure (as the referee does, #46).
+    function row(label, violations, soft) {
       checks.push({
         label: label,
-        pass: violations.length === 0,
+        pass: soft ? true : violations.length === 0,
+        soft: !!soft && violations.length > 0,
         count: violations.length,
         violations: violations
       });
     }
     row('No team plays itself', auditCheckNoSelfPlay());
     row('No team double-booked (same time)', auditCheckNoDoubleBooking());
-    if (rules.rest)      row('Team rest \u2265 90 min between games', auditCheckRestBetweenGames(90));
-    if (rules.venueRest) row('Venue-change rest \u2265 180 min of actual rest (270 min start-to-start)', auditCheckVenueChangeRest(180));
+    if (rules.rest)      row('Team rest at the same venue \u2265 ' + REST_SAME_VENUE + ' min start-to-start (' + realRest(REST_SAME_VENUE) + ' min of actual rest)',
+                             auditCheckRestBetweenGames(REST_SAME_VENUE));
+    if (rules.venueRest) row('Venue-change rest \u2265 ' + realRest(REST_VENUE_CHANGE) + ' min of actual rest (' + REST_VENUE_CHANGE + ' min start-to-start)'
+                             + (rules.venueRestMandatory ? '' : ' \u2014 High Priority'),
+                             auditCheckVenueChangeRest(REST_VENUE_CHANGE), !rules.venueRestMandatory);
     row('Max ' + gpd + ' games per team per day', auditCheckMaxGamesPerDay(gpd));
     row('All RR games before any playoff (per division)', auditCheckChronologicalIntegrity());
-    row('Semifinal \u2265 90 min before any later game in its bracket', auditCheckFinalsSequencing());
+    row('Final and later bracket games \u2265 ' + REST_SAME_VENUE + ' min after their semi-finals (' + REST_VENUE_CHANGE + ' after a venue change)', auditCheckFinalsSequencing());
     row('No duplicate RR matchups', auditCheckNoDuplicateMatchups());
     row('Every team plays \u22651 RR game at main venue (' + rules.mainVenue + ')', auditCheckMainVenueGuarantee(rules.mainVenue));
     row('Every game within its division\u2019s mandatory venues', auditCheckMandatoryVenues());
@@ -2643,10 +2686,12 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     html += '<div style="border:1px solid var(--b);border-radius:8px;overflow:hidden;margin-bottom:16px">';
     report.checks.forEach(function(c, i) {
       var isLast = (i === report.checks.length - 1);
-      var rowBg = c.pass ? 'rgba(16,185,129,.05)' : 'rgba(239,68,68,.09)';
-      var icon = c.pass ? '<span style="color:#10B981;font-weight:900">\u2713</span>' : '<span style="color:#ff6060;font-weight:900">\u2717</span>';
-      var status = c.pass ? 'OK' : (c.count + ' violation' + (c.count === 1 ? '' : 's'));
-      var statusColor = c.pass ? '#10B981' : '#ff6060';
+      var rowBg = c.soft ? 'rgba(251,191,36,.08)' : (c.pass ? 'rgba(16,185,129,.05)' : 'rgba(239,68,68,.09)');
+      var icon = c.soft ? '<span style="color:#fbbf24;font-weight:900">!</span>'
+        : (c.pass ? '<span style="color:#10B981;font-weight:900">\u2713</span>' : '<span style="color:#ff6060;font-weight:900">\u2717</span>');
+      var status = c.soft ? (c.count + ' allowed (High Priority)')
+        : (c.pass ? 'OK' : (c.count + ' violation' + (c.count === 1 ? '' : 's')));
+      var statusColor = c.soft ? '#fbbf24' : (c.pass ? '#10B981' : '#ff6060');
       html += '<div style="padding:10px 14px;background:' + rowBg
         + (isLast ? '' : ';border-bottom:1px solid var(--b)')
         + ';display:flex;align-items:flex-start;gap:10px;font-size:12px">'
@@ -2656,9 +2701,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         +     '<span style="color:#e2e8f0;font-weight:600">' + escHtml(c.label) + '</span>'
         +     '<span style="color:' + statusColor + ';font-weight:700;font-size:11px">' + status + '</span>'
         +   '</div>';
-      if (!c.pass && c.violations && c.violations.length) {
+      if ((!c.pass || c.soft) && c.violations && c.violations.length) {
         var shown = c.violations.slice(0, 3);
-        html += '<ul style="margin:6px 0 0 4px;padding:0 0 0 14px;color:#ffb8b8;font-size:11px;line-height:1.6">';
+        html += '<ul style="margin:6px 0 0 4px;padding:0 0 0 14px;color:' + (c.soft ? '#fde68a' : '#ffb8b8') + ';font-size:11px;line-height:1.6">';
         shown.forEach(function(v) { html += '<li>' + escHtml(v) + '</li>'; });
         if (c.violations.length > 3) {
           html += '<li style="opacity:.7">\u2026 and ' + (c.violations.length - 3) + ' more</li>';
@@ -3016,10 +3061,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     lines.push('1. Every team plays every other team in its group exactly once (round robin)');
     lines.push('2. No team can be in two games at the same time on any day');
     lines.push('3. All round-robin games for a division must complete BEFORE any of that division\'s playoff games');
-    lines.push('4. Semifinals must start at least 90 min before any later game in their bracket (Final, 3rd Place, or medal games)');
+    lines.push('4. The later games of a bracket (Final, 3rd Place, medal games) start at least ' + REST_SAME_VENUE + ' min after each of its semi-finals start, or ' + REST_VENUE_CHANGE + ' min when they are at another venue');
     lines.push('5. Max **' + gpd + '** games per team per day');
-    if (rules.rest)      lines.push('6. At least **90 min** rest between a team\'s consecutive games');
-    if (rules.venueRest) lines.push('7. At least **180 min of actual rest** (270 min start-to-start, a 3-slot gap) when a team switches venues between consecutive same-day games — time for the team to pack, travel, eat, and warm up at the new venue');
+    if (rules.rest)      lines.push('6. At the same venue, a team\'s games on the same day start at least **' + REST_SAME_VENUE + ' min apart** (one free slot, ' + realRest(REST_SAME_VENUE) + ' min of actual rest)');
+    if (rules.venueRest) lines.push('7. At least **' + realRest(REST_VENUE_CHANGE) + ' min of actual rest** (' + REST_VENUE_CHANGE + ' min start-to-start) when a team switches venues between same-day games — time for the team to pack, travel, eat, and warm up at the new venue');
     lines.push('8. Lunch break **' + lS + '–' + lE + '** — no games start during this window');
     lines.push('9. Each group has at most ' + MAX_GROUP_SIZE + ' teams');
     lines.push('10. Court capacity: no more games per slot than courts available');
@@ -3121,8 +3166,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     });
     lines.push('- **Lunch break:** ' + lS + ' – ' + lE);
     lines.push('- **Max games/team/day:** ' + gpd);
-    lines.push('- **Rest rule 90min:** ' + (rules.rest ? 'ON' : 'OFF'));
-    lines.push('- **Venue-change rest (180 min actual rest, 270 min start-to-start):** ' + (rules.venueRest ? 'ON (' + (rules.venueRestMandatory ? 'Mandatory' : 'High Priority') + ')' : 'OFF'));
+    lines.push('- **Team rest (' + REST_SAME_VENUE + ' min start-to-start at the same venue):** ' + (rules.rest ? 'ON' : 'OFF'));
+    lines.push('- **Venue-change rest (' + realRest(REST_VENUE_CHANGE) + ' min actual rest, ' + REST_VENUE_CHANGE + ' min start-to-start):** ' + (rules.venueRest ? 'ON (' + (rules.venueRestMandatory ? 'Mandatory' : 'High Priority') + ')' : 'OFF'));
     lines.push('');
 
     // Divisions
@@ -3192,7 +3237,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     lines.push('When suggesting fixes, always verify:');
     lines.push('- Both teams are free at the new time slot (no double-booking)');
     lines.push('- maxGPD is not exceeded on the new day');
-    lines.push('- Venue-change rest (270 min start-to-start) is satisfied for both teams at the new venue');
+    lines.push('- Team rest (' + REST_SAME_VENUE + ' min start-to-start at the same venue, ' + REST_VENUE_CHANGE + ' after a venue change) is satisfied for both teams at the new time');
     lines.push('- The displaced game (if any) also has a valid landing spot');
     lines.push('');
     lines.push('Respond in this format:');
@@ -4033,15 +4078,15 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   }
 
   // ── Fixed time-slot helpers ────────────────────────────
-  // Returns valid game start times (minutes) at 90-min intervals, skipping lunch.
-  // `et` is the latest ALLOWED start time (inclusive). Each slot occupies 90 min.
+  // Returns valid game start times (minutes), one slot apart, skipping lunch.
+  // `et` is the latest ALLOWED start time (inclusive). Each slot occupies SLOT_MINUTES.
   function buildTimeSlots(st, et, lSm, lEm) {
     var slots = [], t = st;
     while (t <= et) {
-      // Skip any slot whose 90-min window overlaps the lunch break.
-      if (t < lEm && t + 90 > lSm) { t = lEm; continue; }
+      // Skip any slot whose window overlaps the lunch break.
+      if (t < lEm && t + SLOT_MINUTES > lSm) { t = lEm; continue; }
       slots.push(t);
-      t += 90;
+      t += SLOT_MINUTES;
     }
     return slots;
   }
@@ -4693,7 +4738,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     function _xlsxThirdTargetLabel(ftVal) {
       try {
         var m = toM(ftVal);
-        return toT(Math.max(0, m - 90));
+        return toT(Math.max(0, m - SLOT_MINUTES));
       } catch (e) { return '16:00'; }
     }
 
@@ -4702,7 +4747,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     function esc(s)  { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
     var pillList = [
-      'Slot interval: 90 min',
+      'Slot interval: ' + SLOT_MINUTES + ' min',
       'Lunch: ' + lS + '\u2013' + lE,
       'Tournament days: ' + nDays,
       'Round-robin days: ' + rrDays,
@@ -4794,7 +4839,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
 
       // ── 2. Time Slots ──────────────────────────────────────────────────────
       + '<div class="algo-section"><h4>Step 2 — Time Slots &amp; Operating Hours</h4>'
-      + '<p>Every game is placed at one of these fixed <strong>90-minute slots</strong>:</p>'
+      + '<p>Every game is placed at one of these fixed <strong>' + SLOT_MINUTES + '-minute slots</strong>:</p>'
       + '<div class="algo-config" style="margin-bottom:0">' + slotHtml + '</div>'
       + finalSlotHtml
       + '<p style="margin-top:8px">The lunch window (<strong>' + lS + '\u2013' + lE + '</strong>) is blocked automatically. '
@@ -4816,21 +4861,21 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<div class="algo-section"><h4>Rest Rules <span style="font-weight:400;font-size:11px">(Advanced Scheduling Rules card)</span></h4>'
       + '<p><strong>Rule 6 — Team Rest Between Games</strong> ' + on(ruleRest) + '<br>'
       + (ruleRest
-          ? 'A team must have at least <strong>one clear slot (90 min)</strong> between any two games on the same day. '
-            + 'Example: a team playing at 09:00 cannot play again until 12:00.<br>'
-            + '<em>Soft preference (always on):</em> when multiple slot options satisfy the 90-min floor, the solver prefers larger same-day gaps using a convex (squared) penalty up to a 240-min target. Result: tight cases like 90&ndash;180 min get fixed first; gaps already at 240+ pay no penalty. Worst-rested teams take priority over moderately-rested ones.'
+          ? 'At the same venue, a team must have at least <strong>one clear slot</strong> between two games on the same day: they start at least ' + REST_SAME_VENUE + ' min apart (' + realRest(REST_SAME_VENUE) + ' min of actual rest). '
+            + 'Example: a team playing at 09:00 cannot play again at the same venue until ' + toT(toM('09:00') + REST_SAME_VENUE) + '.<br>'
+            + '<em>Soft preference (always on):</em> when several slots keep the rule, the solver prefers larger same-day gaps, up to ' + RULE_NUMBERS.preferredRestMinutes + ' min start-to-start, using a convex (squared) penalty. Result: the tightest gaps get fixed first; gaps already at ' + RULE_NUMBERS.preferredRestMinutes + '+ pay no penalty. Worst-rested teams take priority over moderately-rested ones.'
           : 'Currently <em>disabled</em> — teams may be scheduled back-to-back. Enable this when player welfare allows it.')
       + '</p>'
-      + '<p style="margin-top:10px"><strong>Rule 7 — Venue Change Rest (180 min actual rest)</strong> ' + on(ruleVR) + '<br>'
+      + '<p style="margin-top:10px"><strong>Rule 7 — Venue Change Rest (' + realRest(REST_VENUE_CHANGE) + ' min actual rest)</strong> ' + on(ruleVR) + '<br>'
       + (ruleVR
-          ? 'When a team\'s next game is at a <em>different venue</em>, the team must have at least <strong>180 minutes of actual rest</strong> between the end of the previous game and the tip-off of the next one (a 3-slot gap, equivalent to 270 min start-to-start). '
+          ? 'When a team\'s next game is at a <em>different venue</em>, the team must have at least <strong>' + realRest(REST_VENUE_CHANGE) + ' minutes of actual rest</strong> between the end of the previous game and the tip-off of the next one (' + REST_VENUE_CHANGE + ' min start-to-start). '
             + 'Mode: <strong>' + (vrMandatory ? 'Mandatory' : 'High Priority') + '</strong>. '
             + (vrMandatory
                 ? 'Hard constraint — any game that cannot satisfy the gap is left unscheduled rather than violating the rule.'
                 : 'Best-effort — the engine tries hard to respect the gap but may relax it if no other slot is available.')
           : 'Currently <em>disabled</em> — venue changes on the same day have no additional rest requirement beyond the standard team rest.')
       + '</p>'
-      + '<p style="margin-top:10px"><strong>Rule 4 — Semi-final timing:</strong> a semi-final must start at least <strong>90 min before</strong> any later game in its bracket (Final, 3rd Place, or medal). The Final and 3rd Place games always begin at least <strong>180 min after</strong> their SFs (3-slot gap when on the main venue, more if a venue change is involved).</p>'
+      + '<p style="margin-top:10px"><strong>Rule 4 — Semi-final timing:</strong> the later games of a bracket (Final, 3rd Place, or medal) begin at least <strong>' + REST_SAME_VENUE + ' min after</strong> each of its semi-finals starts, or ' + REST_VENUE_CHANGE + ' min when they are at another venue.</p>'
       + '<p style="margin-top:10px"><strong>Daily Game Distribution (No Blank Days)</strong> ' + on(ruleNBD) + '<br>'
       + (ruleNBD
           ? 'The solver minimizes blank days (a team having 0 games on a day). Any blanks that survive are auto-filled with <strong>training games</strong> &mdash; pairing two same-division teams on the same day on a free court. Training games are flagged distinctly in the schedule and Excel export, are excluded from standings, brackets, and the audit. If a team has no same-division partner on its blank day (odd-team-out or no free slot), it is flagged in red in the Schedule view for manual handling.'
@@ -4915,7 +4960,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<p><strong>Semi-final timing:</strong> the engine tries up to three placement options in order of preference — '
       + 'SFs on the day before the final (freeing the finals day), SFs on the finals day at external courts (main venue reserved for medals), '
       + 'and SFs on the finals day with a fallback to main venue if external courts are full. '
-      + 'The Championship Final and 3rd Place game always start at least <strong>180 minutes (2 slots)</strong> after their semi-finals begin.</p>'
+      + 'The Championship Final and 3rd Place game always start at least <strong>' + REST_SAME_VENUE + ' minutes</strong> after their semi-finals begin (' + REST_VENUE_CHANGE + ' at another venue).</p>'
       + '<p><strong>Finals target slot:</strong> <em>' + esc(finalTimesVal) + '</em>. '
       + 'Each Championship Final is pulled toward this slot by a symmetric distance penalty; 3rd Place games target the slot one step earlier (' + esc(_xlsxThirdTargetLabel(finalTimesVal)) + '). '
       + 'Older brackets (U18 first) get priority for the Finals slot when capacity is tight; younger brackets overflow one slot earlier. '
@@ -4945,11 +4990,11 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<li>\u2705 <strong>Rule 1 \u2014 RR completeness.</strong> Within every group, every team plays every other team exactly once.</li>'
       + '<li>\u2705 <strong>Rule 2 \u2014 No double-booking.</strong> A team is never on two courts at the same time, and never plays against itself.</li>'
       + '<li>\u2705 <strong>Rule 3 \u2014 RR before playoffs (per division).</strong> A division\'s round-robin completes before any of its playoff games begin.</li>'
-      + '<li>\u2705 <strong>Rule 4 \u2014 Semi-final timing.</strong> The Final and 3rd Place games begin at least 180 min after their semi-finals.</li>'
+      + '<li>\u2705 <strong>Rule 4 \u2014 Semi-final timing.</strong> The Final and 3rd Place games begin at least ' + REST_SAME_VENUE + ' min after their semi-finals (' + REST_VENUE_CHANGE + ' at another venue).</li>'
       + '<li>\u2705 <strong>Rule 5 \u2014 Max games per team per day:</strong> at most <strong>' + maxGPD + '</strong>.</li>'
       + '<li>✅ <strong>Rule 5b — Games per team (whole tournament):</strong> ' + esc(_gamesPerTeamSummary()) + '</li>'
-      + (ruleRest ? '<li>\u2705 <strong>Rule 6 \u2014 Team rest:</strong> minimum 90-minute gap between a team\'s games on the same day.</li>' : '<li>\u26A0\uFE0F <strong>Rule 6 — Team rest</strong> is currently <strong>OFF</strong> (back-to-back games allowed).</li>')
-      + (ruleVR   ? '<li>\u2705 <strong>Rule 7 \u2014 Venue-change rest:</strong> 180 min actual rest (3-slot gap) when a team switches venues on the same day' + (vrMandatory ? ' (hard).' : ' (best-effort).') + '</li>' : '<li>\u26A0\uFE0F <strong>Rule 7 — Venue-change rest</strong> is currently <strong>OFF</strong>.</li>')
+      + (ruleRest ? '<li>\u2705 <strong>Rule 6 \u2014 Team rest:</strong> one free slot between a team\'s games at the same venue on the same day (' + REST_SAME_VENUE + ' min start-to-start).</li>' : '<li>\u26A0\uFE0F <strong>Rule 6 — Team rest</strong> is currently <strong>OFF</strong> (back-to-back games allowed).</li>')
+      + (ruleVR   ? '<li>\u2705 <strong>Rule 7 \u2014 Venue-change rest:</strong> ' + realRest(REST_VENUE_CHANGE) + ' min actual rest (' + REST_VENUE_CHANGE + ' min start-to-start) when a team switches venues on the same day' + (vrMandatory ? ' (hard).' : ' (best-effort).') + '</li>' : '<li>\u26A0\uFE0F <strong>Rule 7 — Venue-change rest</strong> is currently <strong>OFF</strong>.</li>')
       + '<li>\u2705 <strong>Rule 8 \u2014 Venue blackouts.</strong> Configured blackout windows are honoured; the engine will never place a game in a blacked-out slot.</li>'
       + '<li>\u2705 <strong>Rule 9 \u2014 Max group size:</strong> at most 5 teams per group.</li>'
       + '<li>\u2705 <strong>Rule 10 \u2014 Court capacity:</strong> at most one game per court per slot.</li>'
@@ -8124,7 +8169,6 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var maxGPD = parseInt(document.getElementById('maxGPD').value) || 2;
     var ruleRest = !!document.getElementById('ruleRest').checked;
     var ruleVenueRest = !!document.getElementById('ruleVenueRest').checked;
-    var REST_SAME = 180, REST_CROSS = 270;
 
     // Collect every team's games on this day (RR + PO + other training games).
     var dayGames = {};
@@ -8187,8 +8231,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         if (!g.time) return;
         var gap = Math.abs(toM(g.time) - slotMin);
         var sameV = (g.loc || '').toLowerCase() === slotVenue;
-        if (ruleRest && sameV && gap < REST_SAME) restOK = false;
-        if (ruleVenueRest && !sameV && gap < REST_CROSS) restOK = false;
+        if (ruleRest && sameV && gap < REST_SAME_VENUE) restOK = false;
+        if (ruleVenueRest && !sameV && gap < REST_VENUE_CHANGE) restOK = false;
         if (gap < minGap) minGap = gap;
       });
       var poPending = !!poPendingGroups[teamToGroupLetter[team]];
@@ -9047,7 +9091,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           // Recommend a simple extension: add 1.5 hours (one full slot)
           var endParts = finalsDayEnd.split(':');
           var endM = parseInt(endParts[0]) * 60 + parseInt(endParts[1]);
-          var newEndM = Math.min(endM + 90, 22 * 60); // cap at 22:00
+          var newEndM = Math.min(endM + SLOT_MINUTES, 22 * 60); // cap at 22:00
           var newEnd = String(Math.floor(newEndM / 60)).padStart(2, '0') + ':' + String(newEndM % 60).padStart(2, '0');
           dayEndSuggestion = ' (e.g. from <strong>' + finalsDayEnd + '</strong> to <strong>' + newEnd + '</strong>)';
         }
@@ -9072,7 +9116,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       // had to actually relax it for OTHER games. If venueRelaxedCount is 0, venue
       // rest is NOT the binding constraint — don't mislead the admin.
       if (sched.venueRestMandatory && venueRelaxedCount > 0) {
-        suggestions.push('<strong>Mandatory Venue Rest</strong> (180 min actual rest) is ON and the scheduler already had to relax it for '
+        suggestions.push('<strong>Mandatory Venue Rest</strong> (' + realRest(REST_VENUE_CHANGE) + ' min actual rest) is ON and the scheduler already had to relax it for '
           + venueRelaxedCount + ' other game' + (venueRelaxedCount === 1 ? '' : 's')
           + '. Switching to <em>High Priority</em> mode may help by allowing similar relaxations for the failed games too.');
       }

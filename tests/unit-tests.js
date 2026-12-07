@@ -1074,14 +1074,13 @@ async function runShowCourtTests() {
   const sent = () => fn.buildSolverConfig().setupFields;
   const box = (name) => boxes().find((cb) => cb.getAttribute('data-div') === name);
 
-  // The page and the solver must agree (scheduler.py has the same numbers).
-  const py = fs.readFileSync(path.resolve(__dirname, '..', 'scheduler.py'), 'utf8');
-  const pyCount = (py.match(/^SHOW_COURT_COUNT = (\d+)/m) || [])[1];
-  const pyDivs = ((py.match(/^DEFAULT_SHOW_COURT_DIVS = \(([^)]*)\)/m) || [])[1] || '').match(/'[^']+'/g) || [];
-  check('The page and the solver use the same number of show courts', +pyCount === fn.showCourtCount(),
-    'solver ' + pyCount + ', page ' + fn.showCourtCount());
-  check('The page and the solver tick the same divisions by default',
-    JSON.stringify(pyDivs.map((s) => s.slice(1, -1))) === JSON.stringify(fn.getShowCourts().divs), pyDivs.join(', '));
+  // The page and the solver must agree: both take the numbers from the shared
+  // list, rule_numbers.json (#46).
+  const list = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'rule_numbers.json'), 'utf8'));
+  check('The page uses the shared list\'s number of show courts', list.showCourtCount === 2 && fn.showCourtCount() === 2,
+    'list ' + list.showCourtCount + ', page ' + fn.showCourtCount());
+  check('The page ticks the shared list\'s divisions by default',
+    JSON.stringify(list.showCourtDivisions) === JSON.stringify(fn.getShowCourts().divs), list.showCourtDivisions.join(', '));
 
   // The sample setup: Blanes has 5 courts, so the show courts are Court 4 and Court 5.
   check('The row starts on, with U18 BOYS and U18 GIRLS ticked',
@@ -1220,13 +1219,12 @@ async function runGamesPerTeamTests() {
   const note = () => document.querySelector('.games-per-team-note');
   const modal = document.getElementById('appConfirmModal');
 
-  // The page, the solver and the referee start from the same numbers.
-  const src = (f) => fs.readFileSync(path.resolve(__dirname, '..', f), 'utf8');
-  const num = (text, name) => +((text.match(new RegExp('^' + name + ' = (\\d+)', 'm')) || [])[1]);
-  const py = src('scheduler.py'), ref = src('referee.py'), dflt = fn.gamesPerTeamDefaults();
-  check('The page, the solver and the referee have the same defaults: 4 and 5',
-    dflt.min === 4 && dflt.max === 5 && num(py, 'MIN_GAMES_PER_TEAM') === 4 && num(py, 'MAX_GAMES_PER_TEAM') === 5 &&
-    num(ref, 'MIN_GAMES_PER_TEAM') === 4 && num(ref, 'MAX_GAMES_PER_TEAM') === 5);
+  // The page, the solver and the referee start from the same numbers: the
+  // shared list, rule_numbers.json (#46).
+  const list = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'rule_numbers.json'), 'utf8'));
+  const dflt = fn.gamesPerTeamDefaults();
+  check('The page has the shared list\'s defaults: 4 and 5',
+    dflt.min === 4 && dflt.max === 5 && list.minGamesPerTeam === 4 && list.maxGamesPerTeam === 5);
   const gpd = document.getElementById('maxGPD');
   const after = (a, b) => !!(a.compareDocumentPosition(b) & window.Node.DOCUMENT_POSITION_FOLLOWING);
   check('Setup shows "At least" 4 and "At most" 5, under "Max games per team per day"',
@@ -1683,6 +1681,140 @@ async function runSafeGenerateTests() {
   p2.dom.window.close();
 }
 
+// The rule numbers live in rule_numbers.json (the solver, the referee and the
+// Excel checker read it); the page keeps a copy. The Audit and the Edit Mode
+// warnings count rest start to start, as the solver does (owner, 7 Dec 2026).
+async function runRuleNumbersTests() {
+  section('RULE NUMBERS — written once; the Audit and Edit Mode count rest as the solver does (#46)');
+  const list = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', 'rule_numbers.json'), 'utf8'));
+  delete list._about;
+  const { window, document, dom } = await bootApp();
+  const fn = window._testExports;
+  const page = fn.ruleNumbers();
+  const differ = Object.keys(list).filter((k) => JSON.stringify(page[k]) !== JSON.stringify(list[k]));
+  check('The page has the same rule numbers as rule_numbers.json',
+    differ.length === 0 && Object.keys(page).length === Object.keys(list).length, differ.join(', ') || 'same');
+
+  // No rest number is written again in the page's script. Comments may explain
+  // the rules in words; the frozen backup scheduler (#48) is not touched.
+  let code = html.slice(html.indexOf('(function () {'));
+  code = code.replace(/var RULE_NUMBERS = \{[\s\S]*?\n {2}\};/, '');
+  const bStart = code.indexOf('  function _runGreedyGenerate() {');
+  code = code.slice(0, bStart) + code.slice(code.indexOf('\n  function ', bStart + 10));
+  code = code.replace(/\/\/[^\n]*/g, '');
+  const stray = code.match(/[^\w.$](180|270|240)(?![\w.])/g) || [];
+  check('No rest number is written again in the page\'s script', bStart > 0 && stray.length === 0, stray.join(' ') || 'none');
+
+  // The Setup texts state the same numbers.
+  const real = (m) => m - list.slotMinutes;
+  const setupText = (id) => document.getElementById(id).closest('div[style*="display:flex"]').textContent.replace(/\s+/g, ' ');
+  check('Setup\'s "Team Rest" text states the list\'s numbers',
+    setupText('ruleRest').indexOf(list.restSameVenueMinutes + ' min start-to-start, so ' + real(list.restSameVenueMinutes) + ' minutes of actual rest') >= 0,
+    setupText('ruleRest').slice(0, 160));
+  check('Setup\'s "Venue Change Rest" text states the list\'s numbers',
+    setupText('ruleVenueRest').indexOf(real(list.restVenueChangeMinutes) + ' minutes of actual rest (' + list.restVenueChangeMinutes + ' min start-to-start') >= 0,
+    setupText('ruleVenueRest').slice(0, 160));
+
+  // A small schedule: one team, games at the times and venues given.
+  const DIV = 'U14 BOYS';
+  function setGames(rr, po) {
+    const days = [];
+    rr.concat(po || []).forEach(function(g) {
+      while (days.length <= g.day) days.push({ label: 'Day ' + (days.length + 1), divs: [{ name: DIV, color: '#fff', groups: {} }] });
+    });
+    rr.forEach(function(g, i) {
+      const groups = days[g.day].divs[0].groups;
+      if (!groups['Group A']) groups['Group A'] = { group: 'A', games: [] };
+      groups['Group A'].games.push({ time: g.time, court: 'C' + i, loc: g.loc, t1: g.t1 || 'Lions', t2: g.t2 || ('Team ' + i), score1: null, score2: null });
+    });
+    (po || []).forEach(function(g, i) {
+      const groups = days[g.day].divs[0].groups;
+      const key = DIV + ' — Playoffs';
+      if (!groups[key]) groups[key] = { group: 'Playoffs', games: [] };
+      groups[key].games.push({ time: g.time, court: 'P' + i, loc: g.loc, t1: g.t1, t2: g.t2, lbl: g.lbl, score1: null, score2: null });
+    });
+    window._setSched({ gameDays: days, bracketDays: [], courts: [], daySlots: [] });
+  }
+  const audit = () => fn.runScheduleAudit().checks;
+  const rowOf = (start) => audit().find((c) => c.label.indexOf(start) === 0);
+  const vrMandatory = document.getElementById('venueRestModeMandatory');
+  const vrPriority = document.getElementById('venueRestModePriority');
+
+  // Same venue: one free slot (180 min start to start).
+  setGames([{ day: 0, time: '09:00', loc: 'Blanes' }, { day: 0, time: '10:30', loc: 'Blanes' }]);
+  let r = rowOf('Team rest at the same venue');
+  check('Audit: back-to-back games at the same venue (09:00, 10:30) are a break',
+    r && !r.pass && r.count === 1 && /only 90 min apart .*need 180/.test(r.violations[0]) &&
+    r.label === 'Team rest at the same venue ≥ 180 min start-to-start (90 min of actual rest)', r && (r.label + ' / ' + r.violations[0]));
+  setGames([{ day: 0, time: '09:00', loc: 'Blanes' }, { day: 0, time: '12:00', loc: 'Blanes' }]);
+  r = rowOf('Team rest at the same venue');
+  check('Audit: one free slot between them (09:00, 12:00) is fine', r && r.pass && r.count === 0);
+
+  // Venue change: 270 min start to start.
+  setGames([{ day: 0, time: '09:00', loc: 'Blanes' }, { day: 0, time: '12:00', loc: 'Pineda' }]);
+  r = rowOf('Venue-change rest');
+  check('Audit: a venue change 180 min after the first game started is a break (Mandatory)',
+    r && !r.pass && r.count === 1 && /venue change Blanes .* Pineda, only 180 min apart .*need 270/.test(r.violations[0]) &&
+    r.label === 'Venue-change rest ≥ 180 min of actual rest (270 min start-to-start)', r && (r.label + ' / ' + r.violations[0]));
+  check('… and the same-venue rule does not count it', rowOf('Team rest at the same venue').pass);
+  setGames([{ day: 0, time: '09:00', loc: 'Blanes' }, { day: 0, time: '13:30', loc: 'Pineda' }]);
+  check('Audit: a venue change 270 min after is fine', rowOf('Venue-change rest').pass);
+
+  // High Priority: listed as a note, not a failure.
+  setGames([{ day: 0, time: '09:00', loc: 'Blanes' }, { day: 0, time: '12:00', loc: 'Pineda' }]);
+  vrPriority.checked = true; vrMandatory.checked = false;
+  r = rowOf('Venue-change rest');
+  const failedSoft = fn.runScheduleAudit().failed;
+  check('High Priority: the short venue change is listed as a note, not a failure',
+    r && r.pass && r.soft && r.count === 1 && / — High Priority$/.test(r.label) &&
+    fn.auditHtml().indexOf('1 allowed (High Priority)') >= 0, r && r.label);
+  vrMandatory.checked = true; vrPriority.checked = false;
+  check('Mandatory again: it is a failure', !rowOf('Venue-change rest').pass && fn.runScheduleAudit().failed === failedSoft + 1 &&
+    fn.auditHtml().indexOf('1 violation') >= 0);
+
+  // Rules switched off: no row.
+  document.getElementById('ruleRest').checked = false;
+  document.getElementById('ruleVenueRest').checked = false;
+  check('With both rest rules off, the Audit has no rest rows', !rowOf('Team rest') && !rowOf('Venue-change rest'));
+
+  // Edit Mode warnings, with the rules off and on.
+  setGames([{ day: 0, time: '09:00', loc: 'Blanes' }]);
+  const warn = (time, loc) => fn.moveWarnings('Lions', 'Bears', 0, time, loc);
+  check('Edit Mode, rules off: no rest warning at 10:30 or after a venue change at 12:00',
+    warn('10:30', 'Blanes').length === 0 && warn('12:00', 'Pineda').length === 0);
+  check('Edit Mode, rules off: a game at the same time is still a conflict', warn('09:00', 'Pineda').length === 1 && warn('09:00', 'Pineda')[0].type === 'double');
+  document.getElementById('ruleRest').checked = true;
+  document.getElementById('ruleVenueRest').checked = true;
+  let w = warn('10:30', 'Blanes');
+  check('Edit Mode: a move to 10:30 at the same venue warns (need 180)', w.length === 1 && w[0].type === 'rest' && /need 180/.test(w[0].msg), w.map((x) => x.msg).join(' | '));
+  check('Edit Mode: 12:00 at the same venue is fine', warn('12:00', 'Blanes').length === 0);
+  w = warn('12:00', 'Pineda');
+  check('Edit Mode: a venue change at 12:00 warns (need 270)', w.length === 1 && w[0].type === 'venue' && /need 270/.test(w[0].msg), w.map((x) => x.msg).join(' | '));
+  check('Edit Mode: a venue change at 13:30 is fine', warn('13:30', 'Pineda').length === 0);
+
+  // Semi-finals: the later games of a bracket start 180 min after (270 at another venue).
+  const sf = [{ day: 1, time: '09:00', loc: 'Blanes', lbl: 'SF1', t1: '1st Group A', t2: '2nd Group B' },
+    { day: 1, time: '09:00', loc: 'Blanes', lbl: 'SF2', t1: '1st Group B', t2: '2nd Group A' }];
+  const final = (time, loc, day) => ({ day: day === undefined ? 1 : day, time: time, loc: loc, lbl: 'FINAL', t1: 'Winner SF1', t2: 'Winner SF2' });
+  const sfRow = () => rowOf('Final and later bracket games');
+  setGames([], sf.concat([final('10:30', 'Blanes')]));
+  r = sfRow();
+  check('Audit: a Final 90 min after its semi-finals is a break (one line per game)',
+    r && !r.pass && r.count === 1 && /FINAL at Day2 10:30 starts only 90 min after SF\d at Day2 09:00 \(need 180\)/.test(r.violations[0]) &&
+    r.label === 'Final and later bracket games ≥ 180 min after their semi-finals (270 after a venue change)', r && (r.label + ' / ' + r.violations[0]));
+  setGames([], sf.concat([final('12:00', 'Blanes')]));
+  check('Audit: 180 min after, at the same venue, is fine', sfRow().pass);
+  setGames([], sf.concat([final('12:00', 'Pineda')]));
+  r = sfRow();
+  check('Audit: 180 min after, at another venue, is a break (need 270)', !r.pass && /need 270/.test(r.violations[0]), r.violations[0]);
+  setGames([], sf.concat([final('13:30', 'Pineda')]));
+  check('Audit: 270 min after, at another venue, is fine', sfRow().pass);
+  setGames([], sf.concat([final('17:30', 'Blanes', 0)]));
+  r = sfRow();
+  check('Audit: a Final the day before its semi-finals is a break', !r.pass && /is not after/.test(r.violations[0]), r.violations[0]);
+  dom.window.close();
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 (async function main() {
   console.log('=======================================================');
@@ -1701,6 +1833,7 @@ async function runSafeGenerateTests() {
   try { await runRemoveTeamTests(); } catch (e) { console.error('Remove team tests crashed:', e.message, e.stack); failed++; }
   try { await runNoSilentFallbackTests(); } catch (e) { console.error('Backup scheduler tests crashed:', e.message, e.stack); failed++; }
   try { await runSafeGenerateTests(); } catch (e) { console.error('Safe Generate tests crashed:', e.message, e.stack); failed++; }
+  try { await runRuleNumbersTests(); } catch (e) { console.error('Rule number tests crashed:', e.message, e.stack); failed++; }
 
   console.log('\n═══════════════════════════════════════════════════════');
   console.log(' Results: ' + passed + ' passed, ' + failed + ' failed');
