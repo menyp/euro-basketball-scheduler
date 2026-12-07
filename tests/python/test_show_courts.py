@@ -48,11 +48,18 @@ def test_the_show_court_weight_never_moves_a_final_in_time():
 
 # ── What the solver does (slow: real CP-SAT runs) ─────────────────────────
 
-def _solve(cfg):
-    cfg["solverSettings"] = {"randomSeed": 7, "numWorkers": 8}
+def _solve(cfg, seed=7):
+    cfg["solverSettings"] = {"randomSeed": seed, "numWorkers": 8}
     result = solve_schedule(cfg, time_limit=60)
     assert "error" not in result, result.get("error")
     return result
+
+
+# With the show-court preference switched off, the two U18 Finals still land on
+# the show courts by luck in about 1 solve in 6 (3 of 20 seeds, measured
+# 2026-12-08; the nightly drill missed bug SC1 once, #119). Checking 4 solves
+# with different seeds makes a lucky pass about 1 in 2,000.
+SEEDS = (7, 11, 13, 17)
 
 
 def _finals(result):
@@ -65,14 +72,15 @@ def _finals(result):
 
 
 @pytest.mark.slow
-def test_more_ticked_finals_than_show_courts_keep_their_time():
+@pytest.mark.parametrize("seed", SEEDS)
+def test_more_ticked_finals_than_show_courts_keep_their_time(seed):
     """3 ticked Finals, 2 show courts: all 3 stay at the Final time, the 2
     oldest divisions get the show courts, the third plays next to them."""
     divs = [make_division("U18 BOYS", [3, 3]), make_division("U18 GIRLS", [3, 3]),
             make_division("U16 BOYS", [3, 3])]
     cfg = make_config(divs, sites=[{"name": "Blanes", "numCourts": 4}, {"name": "Pineda", "numCourts": 2}],
                       setup={"showCourts": True, "showCourtDivs": ["U18 BOYS", "U18 GIRLS", "U16 BOYS"]})
-    result = _solve(cfg)
+    result = _solve(cfg, seed)
     finals = _finals(result)
     assert set(finals) == {"U18 BOYS", "U18 GIRLS", "U16 BOYS"}, result.get("unscheduledGames")
     last_day = len(result["sched"]["gameDays"]) - 1
