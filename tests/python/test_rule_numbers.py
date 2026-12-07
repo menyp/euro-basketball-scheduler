@@ -32,6 +32,9 @@ def test_the_owners_numbers():
         'maxGroupSize': 5,
         'showCourtCount': 2,
         'showCourtDivisions': ['U18 BOYS', 'U18 GIRLS'],
+        # How long Generate runs (#47, owner decision of 7 December 2026).
+        'askAfterQuietMinutes': 15,
+        'solverStepMinutes': 50,
     }
 
 

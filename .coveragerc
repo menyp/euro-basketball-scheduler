@@ -6,6 +6,7 @@ source =
     app
     scheduler
     validator
+    solve_control
 branch = True
 
 [report]

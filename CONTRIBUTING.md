@@ -108,6 +108,7 @@ a feature, add a row here so future contributors know where its guard lives.
 | Rest 180 min same-venue, start to start (R6)           | `test_validator.py::test_rest_too_close_same_venue_is_caught`, smoke scenario 1 |
 | Rest 270 min cross-venue (R7)                          | `test_validator.py::test_rest_too_close_across_venues_is_caught`, smoke scenario 1 |
 | Rule numbers written once (`rule_numbers.json`, #46)    | `test_rule_numbers.py`, `unit-tests.js` RULE NUMBERS                |
+| A long solve asks before it stops (#47)                 | `test_solve_control.py`, `flow-tests.js` FLOW 0d, `unit-tests.js` ASK BEFORE STOPPING |
 | Lunch-break exclusion (R8)                             | `test_validator.py::test_game_during_lunch_is_flagged_as_lunch_violation` |
 | Venue blackouts                                        | `test_validator.py::test_game_in_blacked_out_window_is_caught`, smoke scenario 8 |
 | Late team arrival                                      | `test_validator.py::test_team_playing_before_arrival_is_caught`    |

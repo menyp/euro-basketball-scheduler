@@ -1396,8 +1396,13 @@ def _finish(assembled, ctx, config):
     return out
 
 
-def solve_schedule(config, time_limit=120):
-    """Iterative two-phase solver. Returns frontend-compatible schedule dict."""
+def solve_schedule(config, time_limit=120, control=None):
+    """Iterative two-phase solver. Returns frontend-compatible schedule dict.
+
+    time_limit is the most seconds each solver call may run. control (a
+    solve_control.SolveControl, optional) lets the organiser end a step early
+    or cancel the Generate while it runs (#47); without it nothing changes.
+    """
     start_time = time.time()
     _progress_reset()
     ctx = _build_context(config)
@@ -1424,7 +1429,11 @@ def solve_schedule(config, time_limit=120):
         )
 
         rr_result, rr_occupied, p1_status, nbd_violations = _solve_phase1(
-            ctx, forbidden_cells, time_limit, hints=rr_hints)
+            ctx, forbidden_cells, time_limit, hints=rr_hints,
+            control=control, iteration=iteration + 1)
+        if control is not None and control.cancelled:
+            _progress_done('Cancelled')
+            return _cancelled_result()
 
         if p1_status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
             # Phase 1 infeasible — can't satisfy RR with these forbidden cells.
@@ -1442,6 +1451,8 @@ def solve_schedule(config, time_limit=120):
                         # For the page's plain-words message (#48).
                         'groupGames': ctx['num_rr'],
                         'groupSlots': rr_slots,
+                        # The organiser pressed Stop before a schedule was found (#47).
+                        'stoppedByUser': bool(control is not None and control.last_step_stopped),
                         'unmatchedRules': _unmatched_rules(config, ctx)}
             # Later iteration: use the last good result we have
             print(f"[Scheduler] Phase 1 became infeasible at iteration {iteration+1} — "
@@ -1453,7 +1464,13 @@ def solve_schedule(config, time_limit=120):
 
         po_result, blocked, p2_status, po_placements = _solve_phase2(
             ctx, rr_result, rr_occupied, time_limit, po_excluded_cells,
-            hints=po_hints)
+            hints=po_hints, control=control, iteration=iteration + 1)
+        if control is not None and control.cancelled:
+            _progress_done('Cancelled')
+            return _cancelled_result()
+        # The organiser chose "Use this schedule" for the playoffs (#47): no
+        # further rounds, even if some playoff games could not be placed.
+        playoffs_chosen = control is not None and control.last_step_stopped
 
         iter_summary = (f"Iteration {iteration+1} done in {time.time()-iter_start:.1f}s: "
                         f"{len(rr_result)} RR placed, {len(po_result)} PO placed, "
@@ -1475,6 +1492,10 @@ def solve_schedule(config, time_limit=120):
             _progress_done()
             assembled = _assemble_sched(rr_result, po_result, [], ctx, config)
             return _finish(assembled, ctx, config)
+
+        if playoffs_chosen:
+            _progress("The organiser chose this schedule: no further rounds")
+            break
 
         # Lever C: plateau detection — if blocked count didn't shrink, we're
         # not making progress. Bail before wasting another full iteration.
@@ -1524,6 +1545,12 @@ def solve_schedule(config, time_limit=120):
     unscheduled = [_blocked_to_unsched(pg) for pg in (last_blocked or [])]
     assembled = _assemble_sched(last_rr_result, last_po_result or [], unscheduled, ctx, config)
     return _finish(assembled, ctx, config)
+
+
+def _cancelled_result():
+    """The answer when the organiser cancelled Generate (#47). The page has
+    already stopped waiting, so nobody reads it."""
+    return {'error': 'Generate was cancelled.', 'status': 'CANCELLED', 'cancelled': True}
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -2108,7 +2135,37 @@ def _configure_solver(solver, ctx, time_limit):
         solver.parameters.max_deterministic_time = settings['deterministic_time']
 
 
-def _solve_phase1(ctx, forbidden_cells, time_limit, hints=None):
+class _BetterSchedule(cp_model.CpSolverSolutionCallback):
+    """Tells the organiser's SolveControl each time CP-SAT finds a better
+    schedule, and stops the search when the organiser asked to (#47)."""
+
+    def __init__(self, control, placed_vars=None):
+        super().__init__()
+        self._control = control
+        self._placed_vars = placed_vars
+
+    def on_solution_callback(self):
+        placed = None
+        if self._placed_vars is not None:
+            placed = sum(self.value(v) for v in self._placed_vars)
+        if self._control.better(placed):
+            self.stop_search()
+
+
+def _run_solver(solver, model, control, step, iteration, placed_vars=None):
+    """solver.solve(model), reporting to the organiser's SolveControl if there
+    is one (#47). step is 'group' or 'playoffs'."""
+    if control is None:
+        return solver.solve(model)
+    total = len(placed_vars) if placed_vars is not None else None
+    control.begin_step(step, solver, iteration=iteration, total=total)
+    try:
+        return solver.solve(model, _BetterSchedule(control, placed_vars))
+    finally:
+        control.end_step()
+
+
+def _solve_phase1(ctx, forbidden_cells, time_limit, hints=None, control=None, iteration=1):
     """
     Place RR games. forbidden_cells is a set of (day, slot, court) triples
     RR must avoid (passed from the iterative feedback loop).
@@ -2588,7 +2645,7 @@ def _solve_phase1(ctx, forbidden_cells, time_limit, hints=None):
 
     solver = cp_model.CpSolver()
     _configure_solver(solver, ctx, time_limit)
-    status = solver.solve(model)
+    status = _run_solver(solver, model, control, 'group', iteration)
     _progress(f"Phase 1 status: {ctx['status_names'].get(status, status)}")
 
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
@@ -2627,7 +2684,8 @@ def _solve_phase1(ctx, forbidden_cells, time_limit, hints=None):
 # PHASE 2 — PO PLACEMENT (partial-placement allowed)
 # ══════════════════════════════════════════════════════════════════════════════
 
-def _solve_phase2(ctx, rr_result, rr_occupied, time_limit, po_excluded_cells=None, hints=None):
+def _solve_phase2(ctx, rr_result, rr_occupied, time_limit, po_excluded_cells=None, hints=None,
+                  control=None, iteration=1):
     """
     Place PO games given frozen RR. Uses at-most-one per PO (partial allowed)
     with a dominant placement-reward objective so the solver only skips a
@@ -3308,7 +3366,7 @@ def _solve_phase2(ctx, rr_result, rr_occupied, time_limit, po_excluded_cells=Non
 
     po_solver = cp_model.CpSolver()
     _configure_solver(po_solver, ctx, time_limit)
-    po_status = po_solver.solve(po_model)
+    po_status = _run_solver(po_solver, po_model, control, 'playoffs', iteration, placed_vars)
     _progress(f"Phase 2 status: {ctx['status_names'].get(po_status, po_status)}")
 
     if po_status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
