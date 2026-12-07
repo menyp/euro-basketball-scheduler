@@ -302,6 +302,10 @@ BUGS = [
        "        setField('minGamesPerTeam', String(DEFAULT_MIN_GAMES_PER_TEAM));")], ['page-unit']),
     ('GP12', "A schedule from the fallback scheduler keeps the last solver schedule's note", 'index.html',
      [('    gamesPerTeamCheck = null;   // no server rule check for this schedule (#108)\n', '')], ['page-unit']),
+    # Removing a team on Setup (#110).
+    ('RT1', 'The x on Setup leaves the removed team in its group', 'index.html',
+     [('        if (at !== -1) { groups[gi].splice(at, 1); break; }\n', '        if (at !== -1) { break; }\n')],
+     ['page-unit']),
 ]
 
 

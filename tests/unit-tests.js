@@ -1364,6 +1364,73 @@ async function runGamesPerTeamTests() {
   dom.window.close();
 }
 
+// ── Removing a team on Setup (#110) ───────────────────────────────────────────
+async function runRemoveTeamTests() {
+  section('REMOVE A TEAM — the × on Setup also takes it out of its group (#110)');
+  const { window, document, dom } = await bootApp();
+  const fn = window._testExports;
+  function teams(prefix, n) {
+    const t = [];
+    for (let i = 1; i <= n; i++) t.push(prefix + ' ' + i);
+    return t.join(', ');
+  }
+  document.getElementById('pasteBox').value = ['U14 BOYS: ' + teams('Boys', 12), 'U16 GIRLS: ' + teams('Girls', 8)].join('\n');
+  document.getElementById('parseBtn').click();
+  await tick();
+  window._setSched({});
+  document.getElementById('tab-groups').click();   // makes the groups
+  await tick();
+
+  function boys() { return fn.buildSnapshot().divisions.find(function(d) { return d.name === 'U14 BOYS'; }); }
+  const before = {};
+  boys().manualGroups.forEach(function(g, gi) { g.forEach(function(t) { before[t] = gi; }); });
+  const groupCount = boys().manualGroups.length;
+
+  // The organiser removes 3 teams with the × on Setup.
+  const removed = ['Boys 3', 'Boys 7', 'Boys 12'];
+  removed.forEach(function(name) {
+    const di = fn.buildSnapshot().divisions.indexOf(boys());
+    const ti = boys().teams.indexOf(name);
+    const x = document.querySelector('#divList .trm[data-rdi="' + di + '"][data-rti="' + ti + '"]');
+    if (x) x.click();
+  });
+  await tick();
+
+  const d = boys();
+  const inGroups = [].concat.apply([], d.manualGroups);
+  check('Setup lists 9 teams', d.teams.length === 9, d.teams.length + ' teams');
+  check('The groups hold exactly the same 9 teams as the team list',
+    JSON.stringify(inGroups.slice().sort()) === JSON.stringify(d.teams.slice().sort()), inGroups.length + ' in groups');
+  check('No removed team is left in a group', removed.every(function(t) { return inGroups.indexOf(t) === -1; }));
+  check('Nothing else moves: same number of groups, every other team in its group',
+    d.manualGroups.length === groupCount &&
+    d.manualGroups.every(function(g, gi) { return g.every(function(t) { return before[t] === gi; }); }),
+    d.manualGroups.map(function(g) { return g.length; }).join(' + '));
+  const girls = fn.buildSnapshot().divisions.find(function(x) { return x.name === 'U16 GIRLS'; });
+  check('The other division is untouched', girls.teams.length === 8 && [].concat.apply([], girls.manualGroups).length === 8);
+
+  document.getElementById('tab-groups').click();
+  await tick();
+  const shown = document.getElementById('groupsOut').textContent;
+  check('The Groups tab no longer shows the removed teams',
+    removed.every(function(t) { return shown.indexOf(t) === -1; }) && shown.indexOf('Boys 4') !== -1);
+  const notes = document.querySelectorAll('#groupsOut .div-blocked').length;
+  check('The red note names the division only if its new split cannot be scheduled (#106)',
+    notes === fn.findUnsupportedDivisions().length, notes + ' note(s)');
+
+  // Generate is no longer stopped by the teams/groups mismatch.
+  document.getElementById('genBtn').click();
+  await tick(200);
+  const modal = document.getElementById('appConfirmModal');
+  for (let i = 0; i < 5 && modal.classList.contains('active'); i++) {
+    document.getElementById('appConfirmOk').click();
+    await tick(200);
+  }
+  const toasts = document.getElementById('toast-stack').textContent;
+  check('Generate does not stop with "Division Data Inconsistent"', toasts.indexOf('Division Data Inconsistent') === -1);
+  dom.window.close();
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 (async function main() {
   console.log('=======================================================');
@@ -1379,6 +1446,7 @@ async function runGamesPerTeamTests() {
   try { await runSupportedSplitTests(); } catch (e) { console.error('Split tests crashed:', e.message, e.stack); failed++; }
   try { await runShowCourtTests(); } catch (e) { console.error('Show court tests crashed:', e.message, e.stack); failed++; }
   try { await runGamesPerTeamTests(); } catch (e) { console.error('Games per team tests crashed:', e.message, e.stack); failed++; }
+  try { await runRemoveTeamTests(); } catch (e) { console.error('Remove team tests crashed:', e.message, e.stack); failed++; }
 
   console.log('\n═══════════════════════════════════════════════════════');
   console.log(' Results: ' + passed + ' passed, ' + failed + ' failed');

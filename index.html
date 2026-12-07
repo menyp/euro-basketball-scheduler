@@ -1226,7 +1226,14 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     }
     if (el.classList.contains('trm')) {
       var di = parseInt(el.dataset.rdi), ti = parseInt(el.dataset.rti);
-      divisions[di].teams.splice(ti, 1);
+      var gone = divisions[di].teams.splice(ti, 1)[0];
+      // Take the team out of its group too, so the Groups tab matches the
+      // team list. Nothing else moves: no regrouping (#110).
+      var groups = divisions[di].manualGroups || [];
+      for (var gi = 0; gi < groups.length; gi++) {
+        var at = (groups[gi] || []).indexOf(gone);
+        if (at !== -1) { groups[gi].splice(at, 1); break; }
+      }
       if (!divisions[di].teams.length) divisions.splice(di, 1);
       renderDivisions();
       return;
