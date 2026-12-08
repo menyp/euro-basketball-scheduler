@@ -8,7 +8,11 @@ them to fail. The repo itself is never changed.
 Usage (from the repo root, after `npm ci` in tests/):
     python tools/bug_drill.py               # every bug
     python tools/bug_drill.py M5 P3         # only these
+    python tools/bug_drill.py --shard 2/4   # every 4th bug, from the 2nd: part 2 of 4
     python tools/bug_drill.py --list
+
+The night run plays the drill in 4 parts at the same time (--shard 1/4 to 4/4):
+in one piece it takes longer than a job may run.
 
 Each result is one of:
     CAUGHT   a suite failed, as it should
@@ -498,11 +502,15 @@ def _first_failure(output):
     return ''
 
 
-def drill(bug_ids=None, log=print):
+def drill(bug_ids=None, log=print, shard=None):
     work = pathlib.Path(tempfile.mkdtemp(prefix='bug-drill-'))
     try:
         _copy_repo(work)
         bugs = [b for b in BUGS if not bug_ids or b[0] in bug_ids]
+        if shard:
+            # Every n-th bug, so the slow solver bugs are spread over the parts.
+            k, n = shard
+            bugs = bugs[k - 1::n]
         needed = sorted({s for b in bugs for s in b[4]})
         for suite in needed:
             code, out = _run(suite, work)
@@ -549,20 +557,41 @@ def markdown(results):
     return '\n'.join(lines)
 
 
+def parse_shard(text):
+    """'2/4' -> (2, 4): part 2 of 4. Anything else stops the drill with a message."""
+    try:
+        k, n = (int(x) for x in text.split('/'))
+    except ValueError:
+        raise SystemExit('--shard wants a part like 2/4, not %r' % text)
+    if not 1 <= k <= n:
+        raise SystemExit('--shard %s: the part must be from 1 to %d' % (text, n))
+    return k, n
+
+
 def main(argv=None):
-    args = sys.argv[1:] if argv is None else argv
+    args = list(sys.argv[1:] if argv is None else argv)
     if '--list' in args:
         for bug_id, what, rel, _edits, suites in BUGS:
             print('%-4s %-60s %-13s %s' % (bug_id, what, rel, ', '.join(suites)))
         return 0
-    results, code = drill(set(args) or None)
+    shard = None
+    for i, a in enumerate(args):
+        if a == '--shard' or a.startswith('--shard='):
+            value = a.split('=', 1)[1] if '=' in a else (args[i + 1] if i + 1 < len(args) else '')
+            shard = parse_shard(value)
+            del args[i:i + (1 if '=' in a else 2)]
+            break
+    # Each result is printed as soon as it is known, so a run that is stopped
+    # (a job's time limit) still shows how far it got.
+    results, code = drill(set(args) or None, log=lambda line: print(line, flush=True), shard=shard)
     if results:
         caught = sum(1 for r in results if r[2] == 'CAUGHT')
-        print('\n%d of %d planted bugs caught' % (caught, len(results)))
+        part = ' (part %d of %d)' % shard if shard else ''
+        print('\n%d of %d planted bugs caught%s' % (caught, len(results), part))
         summary = os.environ.get('GITHUB_STEP_SUMMARY')
         if summary:
             with open(summary, 'a', encoding='utf-8') as f:
-                f.write('\n### Bug drill: %d of %d caught\n\n%s\n' % (caught, len(results), markdown(results)))
+                f.write('\n### Bug drill%s: %d of %d caught\n\n%s\n' % (part, caught, len(results), markdown(results)))
     return code
 
 
