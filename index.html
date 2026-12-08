@@ -9358,7 +9358,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + 'margin-bottom:14px;font-size:12px;line-height:1.6">'
       // All clean: one green line, which already says when it was checked.
       + (good ? '' : '<div style="' + titleCss + ';color:var(--g);margin-bottom:8px">Rule check'
-        + (st.kind === 'checked' || st.kind === 'failed' ? ' · checked when the schedule was made' : '') + '</div>')
+        + (st.kind === 'checked' ? ' · checked when the schedule was made' : '') + '</div>')
       + parts.join('<div style="border-top:1px solid rgba(255,255,255,.1);margin:10px 0"></div>')
       + '</div>';
   }

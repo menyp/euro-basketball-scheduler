@@ -1585,7 +1585,7 @@ async function runRuleCheckBoxTests() {
   await tick();
   check('A check that could not run says so, and what to do instead', state() === 'failed' &&
     firstLines()[0] === 'The rule check could not run (boom). Press 🔍 Audit Schedule to check the schedule.' &&
-    !/rules kept/.test(text(box())), firstLines().join(' | '));
+    !/rules kept|checked when/.test(text(box())), text(box()));
   const noCheck = JSON.parse(JSON.stringify(saved));
   delete noCheck.check;
   fn.importSolverResult(noCheck);
