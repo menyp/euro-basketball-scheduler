@@ -1,7 +1,8 @@
 name: Nightly
 
 # The checks that are too slow for every pull request:
-#   * bug drill   - plant known bugs one at a time; the tests must catch each (tools/bug_drill.py)
+#   * bug drill   - plant known bugs one at a time; the tests must catch each (tools/bug_drill.py),
+#                   in 4 parts at the same time: in one piece it outgrew a job's time limit (#124)
 #   * real setups - long solves of the big test setups with several seeds (tools/nightly.py real)
 #   * random      - random tournaments, solved and checked by the referee (tools/nightly.py random)
 #   * quality     - quality scores of the test setups against the stored baseline
@@ -9,7 +10,8 @@ name: Nightly
 #                   june-2026 is left to the real-setup job (see quality_scores.py).
 #                   Every run keeps its scores as the "quality-scores" file: that file
 #                   is the new baseline when a change makes the scores better.
-# When the night fails, an issue labelled "nightly-failure" is opened, or the
+# When the night fails, or a job runs out of time (GitHub calls that "cancelled",
+# not "failed": #124), an issue labelled "nightly-failure" is opened, or the
 # open one gets a comment, with a link to the run.
 #
 # Pull requests that change these tools, the engine (scheduler.py, referee.py,
@@ -43,9 +45,13 @@ concurrency:
 
 jobs:
   bug-drill:
-    name: Bug drill (planted bugs must be caught)
+    name: Bug drill, part ${{ matrix.part }} of 4 (planted bugs must be caught)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -65,7 +71,7 @@ jobs:
           pip install -r requirements-dev.txt
           npm ci --prefix tests --no-audit --no-fund
       - name: Plant each bug and run the tests
-        run: python tools/bug_drill.py
+        run: python tools/bug_drill.py --shard ${{ matrix.part }}/4
 
   real:
     name: Real setup ${{ matrix.setup }}, seed ${{ matrix.seed }}
@@ -151,7 +157,9 @@ jobs:
   open-issue:
     name: Open an issue when the night fails
     needs: [bug-drill, real, random, quality]
-    if: ${{ !cancelled() && contains(needs.*.result, 'failure') && github.event_name != 'pull_request' }}
+    # always(): a job that ran out of time ends "cancelled", and must still be
+    # reported. A run stopped by hand reports too; that is rare, and harmless.
+    if: ${{ always() && github.event_name != 'pull_request' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -164,7 +172,7 @@ jobs:
           RESULTS: "bug drill: ${{ needs.bug-drill.result }}, real setups: ${{ needs.real.result }}, random setups: ${{ needs.random.result }}, quality scores: ${{ needs.quality.result }}"
         run: |
           gh label create nightly-failure --color B60205 --description "Opened by the nightly run" 2>/dev/null || true
-          body=$(printf 'The nightly run on %s failed.\n\n%s\n\nWhat failed, and the failing setups to download: %s\n' \
+          body=$(printf 'The nightly run on %s failed or ran out of time ("cancelled").\n\n%s\n\nWhat failed, and the failing setups to download: %s\n' \
             "$(date -u +%Y-%m-%d)" "$RESULTS" "$RUN_URL")
           open=$(gh issue list --label nightly-failure --state open --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
