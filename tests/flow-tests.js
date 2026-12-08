@@ -598,6 +598,158 @@ async function pageZeroD() {
   p.win.close();
 }
 
+async function pageZeroE() {
+  section('FLOW 0e — Progress you can see, on every tab and from another browser tab (#54)');
+  const p = await openPage();
+  // A browser that can show pop-up notifications; the organiser has not chosen yet.
+  const popups = [];
+  let permission = 'default', asked = 0;
+  function FakeNotification(title, opts) { popups.push({ title, body: opts && opts.body }); this.close = function() {}; }
+  Object.defineProperty(FakeNotification, 'permission', { get: () => permission });
+  FakeNotification.requestPermission = () => { asked++; permission = 'granted'; return Promise.resolve('granted'); };
+  p.win.Notification = FakeNotification;
+  // Where the organiser is looking: this page, or another browser tab.
+  let away = false;
+  Object.defineProperty(p.doc, 'hidden', { configurable: true, get: () => away });
+  p.doc.hasFocus = () => !away;
+  const comeBack = () => { away = false; p.doc.dispatchEvent(new p.win.Event('visibilitychange')); };
+  const NORMAL = 'Euro Youth Basketball Cup - Scheduler';
+  const bar = p.doc.getElementById('solveBar');
+  const barShown = () => !!bar && bar.style.display !== 'none';
+  const barText = () => p.doc.getElementById('solveBarText').textContent;
+  const genText = () => p.doc.getElementById('genBtn').textContent;
+  const leaving = () => { const e = new p.win.Event('beforeunload', { cancelable: true }); p.win.dispatchEvent(e); return e.defaultPrevented; };
+
+  await loadSample(p);
+  await until(() => p.requests.some((r) => r.url === '/api/health'), 2000);
+  await tick(50);
+  check('Before Generate: no bar, the usual title, and closing the page asks nothing',
+    !barShown() && p.doc.title === NORMAL && !leaving(), p.doc.title);
+  const base = { step: 'group', iteration: 1, elapsed: 30, stepElapsed: 30, found: true, lastBetterAt: 26,
+    betterCount: 3, placed: null, total: 108, askAfter: 900, kept: false, keptAt: null, betterSinceKept: 3,
+    question: null, withdrawn: 0, stopping: false, cancelled: false };
+  let ctl = Object.assign({}, base);
+  const answers = [];
+  p.fetchRoutes['/api/progress'] = () => ({ active: true, control: ctl });
+  p.fetchRoutes['/api/solve-control'] = (body) => { answers.push(body); return { ok: true, control: ctl }; };
+  p.routes['/api/generate'] = () => 'hold';
+  p.doc.getElementById('genBtn').click();
+  await acceptDialogs(p, 400);
+  await until(() => /best so far found at 26s/.test(genText()), 4000);
+  check('On Setup the Generate button shows the progress, so the bar stays hidden',
+    !barShown() && /OPTIMIZING SCHEDULE/.test(genText()));
+
+  // 1. On any other tab, the bar shows that Generate runs.
+  const shownOn = ['groups', 'schedule', 'standings', 'bracket'].filter((t) => {
+    p.doc.getElementById('tab-' + t).click();
+    return barShown();
+  });
+  check('Every other tab shows the bar', shownOn.length === 4, shownOn.join(', '));
+  await tick(1100);
+  check('It shows the same progress as the Generate button',
+    /^⏳ Generating · \d+s · Step 1 of 2: group games · best so far found at 26s$/.test(barText()), barText());
+  check('… with "Use the best so far" and "Cancel"', p.doc.getElementById('solveBarUse').style.display !== 'none' &&
+    p.doc.getElementById('solveBarCancel').style.display !== 'none');
+  // Between the solver's steps the Generate button shows only the phase: so does the bar.
+  p.fetchRoutes['/api/progress'] = () => ({ active: true, iteration: 1, max_iterations: 4,
+    phase: 'Phase 2: placing 74 PO games...', control: Object.assign({}, base, { step: null, found: false }) });
+  await until(() => /Phase 2: placing 74 PO games/.test(barText()), 5000);
+  check('Between steps the bar shows the phase, as the Generate button does',
+    /^⏳ Generating · \d+s · Iteration 1\/4 • Phase 2: placing 74 PO games\.\.\.$/.test(barText()) &&
+      /Phase 2: placing 74 PO games/.test(genText()), barText());
+  p.fetchRoutes['/api/progress'] = () => ({ active: true, control: ctl });
+  await until(() => /best so far found at 26s$/.test(barText()), 5000);
+  p.doc.getElementById('tab-setup').click();
+  check('Back on Setup the bar hides again', !barShown());
+  p.doc.getElementById('tab-schedule').click();
+  // 2. Changes made now are not in this schedule.
+  check('The bar says changes made now are not in this schedule, and to keep the page open',
+    p.doc.querySelector('#solveBar .solve-bar-note').firstChild.textContent ===
+      'Changes you make now are not in this schedule. Keep this page open.');
+  check('The browser tab title says it runs', /^⏳ \d+s · EYBC Scheduler$/.test(p.doc.title), p.doc.title);
+  // The bar's buttons ask the same questions as the Generate button's.
+  p.doc.getElementById('solveBarUse').click();
+  let d = dialog(p);
+  check('The bar’s "Use the best so far" asks first, as the Generate button’s does',
+    d && d.title === 'Use the best schedule so far?', d ? d.title : 'no dialog');
+  d.cancel.click();
+  p.doc.getElementById('solveBarCancel').click();
+  d = dialog(p);
+  check('The bar’s "Cancel" asks first too', d && d.title === 'Cancel generation?', d ? d.title : 'no dialog');
+  d.cancel.click();
+  await tick(20);
+  check('Nothing was sent to the server for either', answers.length === 0, JSON.stringify(answers));
+
+  // 3. "Notify me": the browser asks once; the page never asks by itself.
+  const notify = p.doc.getElementById('solveBarNotify');
+  check('The page has not asked for notifications by itself', asked === 0 && notify.textContent === '🔔 Notify me');
+  notify.click();
+  await tick(20);
+  check('"Notify me" lets the browser ask, once', asked === 1 && /^🔔 Notifications on/.test(notify.textContent), notify.textContent);
+
+  // 3. The organiser works in another browser tab; the question comes.
+  away = true;
+  ctl = Object.assign({}, base, { elapsed: 1900, lastBetterAt: 984, question: { id: 1, kind: 'quiet' } });
+  await until(() => dialog(p), 4000);
+  d = dialog(p);
+  check('A waiting question shows in the browser tab title', p.doc.title === '❓ Your answer is needed · EYBC Scheduler', p.doc.title);
+  check('… and as a pop-up', popups.length === 1 && popups[0].title === 'The scheduler is asking you a question' &&
+    popups[0].body === (d && d.title), JSON.stringify(popups));
+  ctl = Object.assign({}, ctl, { question: null, kept: true });
+  d.cancel.click();
+  await until(() => /^⏳/.test(p.doc.title), 3000);
+  check('Once answered, the title shows the time again', /^⏳ \d+[sm] · EYBC Scheduler$/.test(p.doc.title), p.doc.title);
+
+  // 4. Closing the page during Generate asks first.
+  check('Closing or reloading the page during Generate asks first', leaving());
+
+  // 5. The schedule arrives while the organiser is away.
+  p.release(200, plain(savedResult));
+  await until(() => p.win._testExports.getSched().gameDays);
+  await tick(50);
+  check('The schedule is ready: the title says so', p.doc.title === '✅ Schedule ready · EYBC Scheduler', p.doc.title);
+  check('… and a pop-up says so', popups.length === 2 && popups[1].title === 'Schedule ready');
+  check('The bar is gone and closing the page asks nothing', !barShown() && !leaving());
+  comeBack();
+  check('Coming back to the page puts the usual title back', p.doc.title === NORMAL, p.doc.title);
+
+  // No schedule while away: the title says so too.
+  p.routes['/api/generate'] = () => [422, { error: 'RR phase INFEASIBLE.', status: 'INFEASIBLE', groupGames: 108, groupSlots: 90 }];
+  away = true;
+  p.doc.getElementById('genBtn').click();
+  const msg = await stopMessage(p);
+  check('No schedule while away: the title and a pop-up say so', !!msg && p.doc.title === '⚠️ No schedule · EYBC Scheduler' &&
+    popups.length === 3 && popups[2].title === 'No schedule was made', p.doc.title);
+  p.doc.getElementById('appConfirmOk').click();
+  comeBack();
+  check('… until the organiser comes back', p.doc.title === NORMAL, p.doc.title);
+
+  // An organiser who is looking gets no pop-up, and the title stays the usual one.
+  p.routes['/api/generate'] = () => [200, plain(savedResult)];
+  p.doc.getElementById('genBtn').click();
+  await acceptDialogs(p, 400);
+  await until(() => !p.doc.getElementById('_cancelGenBtn'), 3000);
+  await tick(50);
+  check('A schedule that arrives while the organiser looks: no pop-up, the usual title',
+    popups.length === 3 && p.doc.title === NORMAL, p.doc.title);
+
+  // Cancel: no outcome in the title.
+  p.routes['/api/generate'] = () => 'hold';
+  p.doc.getElementById('genBtn').click();
+  await acceptDialogs(p, 400);
+  away = true;
+  p.doc.getElementById('tab-groups').click();
+  p.doc.getElementById('solveBarCancel').click();
+  d = dialog(p);
+  d.ok.click();
+  await tick(50);
+  check('After Cancel: no bar, the usual title, no pop-up', !barShown() && p.doc.title === NORMAL && popups.length === 3, p.doc.title);
+  p.held.length = 0;
+  away = false;
+  check('No script errors on page 0e', p.pageErrors.length === 0, p.pageErrors.join(' | '));
+  p.win.close();
+}
+
 // ── Page 1 ───────────────────────────────────────────────────────────────────
 async function pageOne() {
   section('FLOW 1 — Generate: the page receives a real solver result');
@@ -878,6 +1030,7 @@ async function pageTwo(savedText, beforeSave) {
   await pageZero();
   await pageZeroB();
   await pageZeroD();
+  await pageZeroE();
   const { savedText, beforeSave } = await pageOne();
   await pageTwo(savedText, beforeSave);
   console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + knownCount + ' known issues');
