@@ -890,9 +890,15 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   var DEFAULT_MAX_GAMES_PER_TEAM = RULE_NUMBERS.maxGamesPerTeam;
   var GAMES_PER_TEAM_LIMIT = 10;
   // The server's rule check of the last solver schedule, games per team only
-  // ({ breaks: [...], more: n }), for the note on the Schedule tab. Null when
-  // the schedule did not come from the solver.
+  // ({ breaks: [...], more: n }), for the RULE CHECK box on the Schedule tab.
+  // Null when the schedule did not come from the solver.
   var gamesPerTeamCheck = null;
+  // Everything the server said about the schedule it made (#49), shown in the
+  // RULE CHECK box: { check, unmatchedRules, warnings, setupKey }. `check` is
+  // the referee's verdict (or { error } when it could not run), `setupKey` a
+  // fingerprint of the setup it was checked with. Saved with the schedule.
+  // Null for a schedule from the backup scheduler or an older file.
+  var ruleCheck = null;
   // Which scheduler made the current schedule (#48): 'solver' (the full
   // scheduler on the server), 'fallback' (the simple backup in this page),
   // 'unknown' (a saved file from before this was recorded) or null (none).
@@ -966,6 +972,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     gamesPerTeamDefaults: function() { return { min: DEFAULT_MIN_GAMES_PER_TEAM, max: DEFAULT_MAX_GAMES_PER_TEAM }; },
     readGamesPerTeam: function() { return readGamesPerTeam(); },
     getGamesPerTeamCheck: function() { return gamesPerTeamCheck; },
+    getRuleCheck: function() { return ruleCheck; },
+    renderSched: function() { renderSched(); },
+    ruleCheckState: function() { return ruleCheckState(); },
+    setupKey: function() { return _setupKey(); },
     importSolverResult: function(data) { return _importSolverResult(data); },
     getSchedEngine: function() { return schedEngine; },
     countScheduleWork: function() { return countScheduleWork(); },
@@ -1083,6 +1093,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     document.getElementById('tab-' + id).classList.add('active');
     document.getElementById('page-' + id).classList.add('active');
     if (id === 'standings') renderStandings();
+    // A Setup or Groups change since the rule check shows on the way back (#49).
+    if (id === 'schedule') refreshRuleCheckBox();
     window.scrollTo(0, 0);
   }
   document.getElementById('tab-setup').addEventListener('click', function () { switchTab('setup'); });
@@ -5102,6 +5114,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           }, function(ok) {
             if (!ok) return;
             sched.trainingGames.splice(idx, 1);
+            _markEditedByHand();
             renderSched();
             showToast('Training game deleted', '', 'success');
           });
@@ -5232,6 +5245,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     }
     var idx = unscheduledGames.indexOf(g);
     if (idx !== -1) unscheduledGames.splice(idx, 1);
+    _markEditedByHand();
     document.getElementById('addGameModal').classList.remove('active');
     _agPending = null; _agSelected = null;
     renderSched();
@@ -5410,6 +5424,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     _mgGameRef.court = tgt.court;
     _mgGameRef.loc = tgt.loc;
     _mgGameRef.manualOverride = true;
+    _markEditedByHand();
     if (isOverride) _mgGameRef.manualConflictOverride = true;
     if (_mgGameRef.dayLabel !== undefined) _mgGameRef.dayLabel = 'Day ' + (tgt.dayIdx + 1);
     // Insert into new position
@@ -5709,7 +5724,11 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
                  + '<br><br>Make a draft anyway?',
       okLabel:     'Make a draft',
       cancelLabel: 'Cancel'
-    }, function(ok) { if (ok) _runGreedyGenerate(); });
+    }, function(ok) {
+      if (!ok) return;
+      ruleCheck = null;   // the backup's schedule is not checked (#49)
+      _runGreedyGenerate();
+    });
   }
 
   // Assembles the config object the backend expects. /api/generate and
@@ -5772,6 +5791,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   function _runCPSatGenerate() {
     // Collect config for the solver
     var config = _buildSolverConfig();
+    // The setup the rule check will be made with (#49).
+    var checkedSetupKey = _setupKey(config);
     // No time limit is sent: the server sets how long the solver may run, and
     // the organiser decides when to stop (#47).
 
@@ -6057,7 +6078,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           _lastSolveDurationSec = Math.floor((Date.now() - _solveStart) / 1000);
           try { window.localStorage.setItem(_LAST_SOLVE_KEY, String(_lastSolveDurationSec)); } catch (e) {}
           // Import the solver's result
-          _importSolverResult(data);
+          _importSolverResult(data, checkedSetupKey);
         } catch(e) {
           _showNoSchedule('No schedule was made: unexpected answer',
             'The scheduler answered something the page could not read.',
@@ -6152,11 +6173,63 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     return { breaks: breaks, more: Math.max(0, total - breaks.length) };
   }
 
-  function _importSolverResult(data) {
+  // A short fingerprint of a text (djb2), for _setupKey.
+  function _hashText(s) {
+    var h = 5381;
+    for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+    return h.toString(36) + '.' + s.length.toString(36);
+  }
+  // A fingerprint of everything Generate sends to the solver (#49): when it
+  // differs from the one the rule check was made with, the setup changed
+  // after the check. A division's team list is taken in name order: Load
+  // JSON rebuilds it from the groups, which the solver gets on their own.
+  // '' when the setup can't be read.
+  function _setupKey(config) {
+    try {
+      var c = JSON.parse(JSON.stringify(config || _buildSolverConfig()));
+      (c.divisions || []).forEach(function(d) { if (Array.isArray(d.teams)) d.teams.sort(); });
+      return _hashText(JSON.stringify(c));
+    } catch (e) { return ''; }
+  }
+
+  // What the server said about a schedule it made (#49), as kept with it.
+  // Also reads a saved file's copy, so anything odd in it is dropped.
+  function _ruleCheckFrom(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    function texts(a) { return Array.isArray(a) ? a.filter(function(t) { return t != null; }).map(String) : []; }
+    return {
+      check: raw.check && typeof raw.check === 'object' ? raw.check : null,
+      unmatchedRules: texts(raw.unmatchedRules),
+      warnings: texts(raw.warnings),
+      setupKey: typeof raw.setupKey === 'string' ? raw.setupKey : ''
+    };
+  }
+
+  // Each game left out gets the rule check's answer to "was there a free
+  // slot for it?" (#49), for its line in the red banner. The check tries the
+  // games in the order the server listed them, so the answers line up; the
+  // answer travels with the game when one is placed by hand or saved.
+  function _attachFreeSlotChecks(list, check) {
+    var answers = ((check && Array.isArray(check.breaks)) ? check.breaks : [])
+      .filter(function(b) { return b && b.rule === 'not_placed'; });
+    (list || []).forEach(function(u, i) {
+      var b = answers[i];
+      if (!u || typeof u !== 'object' || !b) return;
+      u.freeSlotCheck = {
+        freeSlot: b.freeSlot && typeof b.freeSlot === 'object' ? b.freeSlot : null,
+        tried: typeof b.freeSlotsTried === 'number' ? b.freeSlotsTried : null
+      };
+    });
+  }
+
+  function _importSolverResult(data, setupKey) {
     // Load solver output into the app state
     sched = data.sched;
     window.sched = sched;
     unscheduledGames = data.unscheduledGames || [];
+    ruleCheck = _ruleCheckFrom({ check: data.check || null, unmatchedRules: data.unmatchedRules,
+                                 warnings: data.warnings, setupKey: setupKey || _setupKey() });
+    _attachFreeSlotChecks(unscheduledGames, ruleCheck.check);
     gamesPerTeamCheck = _gamesPerTeamFromCheck(data.check);
     schedEngine = 'solver';
     // Expose result for smoke tests
@@ -6254,6 +6327,12 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     });
     ((sched && sched.trainingGames) || []).forEach(look);
     return { scores: scores, moved: moved };
+  }
+  // A game moved, added, deleted or given an opponent by hand, or the
+  // schedule edited in Excel (#49): the rule check made with the schedule
+  // may be out of date. Kept on the schedule, so a saved file keeps it.
+  function _markEditedByHand() {
+    if (sched && sched.gameDays) sched.editedByHand = true;
   }
   function _scheduleWorkPhrase(work) {
     var parts = [];
@@ -8688,6 +8767,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         isTraining: true,
         isManual:   true
       });
+      _markEditedByHand();
       // Free-text host gets a teamZones entry only when the admin set a zone.
       // Keeps the shuttle-balance + zone-venue rules in scope for this team.
       if (isFreeText && zone && (zone === 'white' || zone === 'black')) {
@@ -8717,6 +8797,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       skipTrainingIdx: tgIdx
     }, function(team) {
       sched.trainingGames[tgIdx].t2 = team;
+      _markEditedByHand();
       renderSched();
       showToast('Opponent set',
         escHtml(tg.t1) + ' will play <strong>' + escHtml(team) + '</strong> as a training game on Day ' + (tg.day + 1) + '.',
@@ -9073,12 +9154,12 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<thead>' + hdr1 + hdr2 + '</thead><tbody>' + rows + '</tbody></table></div>';
   }
 
-  // The yellow note on the Schedule tab for the group places that play fewer
-  // games than "At least" or more than "At most" (story 3.8c, #108). It shows
-  // the server's rule check of the generated schedule (referee.py), so the rule
-  // is written in one place only. Returns '' when there is nothing to show.
-  function gamesPerTeamNoteHtml() {
-    var c = gamesPerTeamCheck;
+  // The group places that play fewer games than "At least" or more than "At
+  // most" (story 3.8c, #108), under that rule in the RULE CHECK box (#49).
+  // It shows the server's rule check of the generated schedule (referee.py),
+  // so the rule is written in one place only. Returns '' when there is
+  // nothing to show.
+  function gamesPerTeamLinesHtml(c) {
     if (!c || !c.breaks || (!c.breaks.length && !c.more)) return '';
     function ordinal(n) {
       var s = (n % 100 >= 11 && n % 100 <= 13) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th');
@@ -9117,13 +9198,202 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         + list.map(line).join('');
     }
     var other = c.breaks.filter(function(b) { return b.kind !== 'under' && b.kind !== 'over'; });
-    return '<div class="games-per-team-note" style="background:rgba(255,200,0,.10);border:1px solid rgba(255,200,0,.45);'
-      + 'border-radius:8px;padding:12px 16px;margin-bottom:14px;font-size:12px;line-height:1.6">'
+    return '<div class="games-per-team-note" style="margin:4px 0 2px 16px">'
       + section('under', 'fewer than') + section('over', 'more than')
       + other.map(line).join('')
       + (c.more ? '<div>… and ' + c.more + ' more.</div>' : '')
       + '<div style="color:var(--g);margin-top:6px">Games per team are set under Setup → Games per team (whole tournament).</div>'
       + '</div>';
+  }
+
+  // ── The RULE CHECK box (#49) ───────────────────────────────────────────────
+  // What the box can say about the schedule on screen. null: no schedule.
+  // kind 'backup': the backup scheduler made it, so it was not checked;
+  // 'none': no check was kept with it (a file saved before #49); 'failed':
+  // the check could not run; 'checked': the check is there. `moved` (edited
+  // by hand since) and `setupChanged` (Setup differs from the setup checked)
+  // say it may be out of date.
+  function ruleCheckState() {
+    if (!sched || !sched.gameDays) return null;
+    if (schedEngine === 'fallback') return { kind: 'backup' };
+    if (!ruleCheck) return { kind: 'none' };
+    var c = ruleCheck.check;
+    var key = ruleCheck.setupKey ? _setupKey() : '';
+    var st = {
+      kind: c && !c.error && Array.isArray(c.rules) ? 'checked' : 'failed',
+      moved: !!sched.editedByHand || countScheduleWork().moved > 0,
+      setupChanged: !!(key && key !== ruleCheck.setupKey)
+    };
+    if (st.kind === 'failed') {
+      st.reason = !c ? 'the server sent no rule check'
+        : c.error ? String(c.error).replace(/^The rule check could not run:\s*/, '')
+        : 'the server’s answer lists no rules';
+    }
+    return st;
+  }
+
+  // The rules the check found broken: [{ id, title, n }], in the check's order.
+  function _brokenRules(c) {
+    return ((c && c.rules) || []).filter(function(r) { return r && r.breaks > 0; })
+      .map(function(r) { return { id: r.id, title: _ruleTitle(r), n: r.breaks }; });
+  }
+  // The referee's title, without the setting names meant for developers.
+  function _ruleTitle(r) {
+    return String(r.title || r.id || '').replace(/ \(At least \/ At most, [^)]*\)$/, '');
+  }
+  // "2 games", "1 team", "3 problems": what a rule's breaks count.
+  function _ruleCountText(id, n) {
+    var unit = (id === 'not_placed' || id === 'all_group_games') ? 'game'
+      : (id === 'games_per_team' || id === 'main_venue_group_game') ? 'team' : 'problem';
+    return n + ' ' + unit + (n === 1 ? '' : 's');
+  }
+
+  var RULE_CHECK_SHOWN = 5;   // breaks listed under a broken rule; the rest are counted
+
+  function ruleCheckBoxHtml() {
+    var st = ruleCheckState();
+    if (!st) return '';
+    var rc = ruleCheck || {};
+    var c = rc.check || {};
+    var rules = Array.isArray(c.rules) ? c.rules : [];
+    var broken = st.kind === 'checked' ? _brokenRules(c) : [];
+    var stale = !!(st.moved || st.setupChanged);
+    var titleCss = 'font-family:Montserrat,sans-serif;font-weight:800;font-size:10px;text-transform:uppercase;letter-spacing:1.5px';
+    var parts = [];
+
+    // The first line: when the check does not cover the schedule as it is.
+    var first = [];
+    if (st.kind === 'backup') {
+      first.push('Not checked: the simple backup scheduler made this schedule, and it is not for the event.');
+    } else if (st.kind === 'none') {
+      first.push('Not checked: this file was saved before the rule check was kept with the schedule. Generate again to check it.');
+    } else {
+      if (st.kind === 'failed') {
+        first.push('The rule check could not run (' + escHtml(st.reason) + '). Press 🔍 Audit Schedule to check the schedule.');
+      }
+      if (st.moved) {
+        first.push('⚠️ You moved games after this check, so it may be out of date. '
+          + 'Press 🔍 Audit Schedule to check the schedule as it is now.');
+      }
+      if (st.setupChanged) {
+        first.push('⚠️ You changed the setup after this check. Generate again to check the new setup.');
+      }
+    }
+    var firstHtml = first.map(function(t) {
+      return '<div class="rule-check-first" style="font-weight:700;color:#fbbf24;margin-bottom:6px">' + t + '</div>';
+    }).join('');
+
+    // Show all rules, each with its result.
+    var allRules = rules.length
+      ? '<details class="rule-check-all" style="margin-top:6px"><summary style="cursor:pointer;color:var(--g);font-weight:700">'
+        + 'Show all ' + rules.length + ' rules</summary><ul style="margin:6px 0 0;padding-left:20px">'
+        + rules.map(function(r) {
+            return '<li>' + (r.breaks > 0 ? '❌ ' : '✅ ') + escHtml(_ruleTitle(r))
+              + (r.breaks > 0 ? ': ' + _ruleCountText(r.id, r.breaks) : '') + '</li>';
+          }).join('')
+        + '</ul></details>'
+      : '';
+
+    var verdict = '';
+    if (st.kind === 'checked' && !broken.length) {
+      verdict = '<div class="rule-check-verdict" style="color:#10B981;font-weight:700">✅ All ' + rules.length
+        + ' rules kept · checked when the schedule was made</div>' + allRules;
+    } else if (st.kind === 'checked') {
+      var shown = c.breaks || [];
+      verdict = '<div class="rule-check-verdict" style="color:#ff8080;font-weight:700;margin-bottom:6px">❌ '
+        + broken.length + ' rule' + (broken.length === 1 ? ' is' : 's are')
+        + ' broken. Fix ' + (broken.length === 1 ? 'it' : 'them') + ' before you publish the schedule.</div>'
+        + '<ul class="rule-check-broken" style="margin:0 0 6px;padding-left:20px">'
+        + broken.map(function(r) {
+            var mine = shown.filter(function(b) { return b && b.rule === r.id; });
+            var more = '';
+            var detail = '';
+            if (r.id === 'not_placed') {
+              detail = unscheduledGames.length
+                ? '<div>' + (r.n === 1 ? 'It is' : 'They are') + ' listed in the red banner below.</div>' : '';
+            } else if (r.id === 'games_per_team') {
+              detail = gamesPerTeamLinesHtml(_gamesPerTeamFromCheck(c));
+            } else {
+              detail = mine.slice(0, RULE_CHECK_SHOWN).map(function(b) {
+                return '<div>' + escHtml(b.message || '') + '</div>';
+              }).join('');
+              if (r.n > Math.min(mine.length, RULE_CHECK_SHOWN)) {
+                more = '<div>… and ' + (r.n - Math.min(mine.length, RULE_CHECK_SHOWN)) + ' more.</div>';
+              }
+            }
+            return '<li data-rule="' + escHtml(r.id) + '" style="margin-bottom:6px"><strong>' + escHtml(r.title) + ':</strong> '
+              + _ruleCountText(r.id, r.n) + '.'
+              + '<div style="font-size:11px;color:#e2e8f0;margin-top:2px">' + detail + more + '</div></li>';
+          }).join('')
+        + '</ul>'
+        + '<div style="color:#10B981">✅ ' + (rules.length - broken.length) + ' other rule'
+        + (rules.length - broken.length === 1 ? '' : 's') + ' kept</div>' + allRules;
+    }
+    if (verdict && stale) verdict = '<div class="rule-check-stale" style="opacity:.55">' + verdict + '</div>';
+    parts.push(firstHtml + verdict);
+
+    // Rules in the setup that match nothing, and a step after the solve that failed.
+    var unmatched = st.kind === 'backup' ? [] : (rc.unmatchedRules || []);
+    if (unmatched.length) {
+      parts.push('<div class="rule-check-unmatched">'
+        + '<div style="font-weight:700;color:#fbbf24">⚠️ ' + unmatched.length + ' rule'
+        + (unmatched.length === 1 ? ' in your setup does' : 's in your setup do') + ' nothing</div>'
+        + '<ul style="margin:4px 0;padding-left:20px">'
+        + unmatched.map(function(t) { return '<li>' + escHtml(t) + '</li>'; }).join('') + '</ul>'
+        + '<div style="color:var(--g)">Fix ' + (unmatched.length === 1 ? 'it' : 'them') + ' in Setup, then Generate again.</div></div>');
+    }
+    var failedSteps = st.kind === 'backup' ? [] : (rc.warnings || []);
+    if (failedSteps.length) {
+      parts.push('<div class="rule-check-warnings">' + failedSteps.map(function(t) {
+        return '<div style="color:#fbbf24">⚠️ ' + escHtml(t) + '</div>';
+      }).join('') + '</div>');
+    }
+
+    var bad = broken.length > 0;
+    var good = st.kind === 'checked' && !bad && !stale && parts.length === 1;
+    var border = bad ? 'rgba(255,60,60,.45)' : good ? 'rgba(16,185,129,.35)' : 'rgba(251,191,36,.45)';
+    var bg = bad ? 'rgba(255,50,50,.06)' : good ? 'rgba(16,185,129,.06)' : 'rgba(251,191,36,.06)';
+    return '<div id="ruleCheckBox" data-state="' + st.kind + (st.moved ? ' moved' : '') + (st.setupChanged ? ' setup' : '') + '"'
+      + ' style="background:' + bg + ';border:1px solid ' + border + ';border-radius:8px;padding:12px 18px;'
+      + 'margin-bottom:14px;font-size:12px;line-height:1.6">'
+      // All clean: one green line, which already says when it was checked.
+      + (good ? '' : '<div style="' + titleCss + ';color:var(--g);margin-bottom:8px">Rule check'
+        + (st.kind === 'checked' || st.kind === 'failed' ? ' · checked when the schedule was made' : '') + '</div>')
+      + parts.join('<div style="border-top:1px solid rgba(255,255,255,.1);margin:10px 0"></div>')
+      + '</div>';
+  }
+  // A game left out, in the red banner (#49): was there a free slot that
+  // keeps every rule? If there was, the scheduler missed it.
+  function _freeSlotLineHtml(u) {
+    var fc = u && u.freeSlotCheck;
+    if (!fc) return '';
+    var text, missed = false;
+    if (fc.freeSlot) {
+      var f = fc.freeSlot;
+      missed = true;
+      text = 'A free slot would have taken it (Day ' + ((+f.day || 0) + 1) + ', ' + escHtml(f.time) + ', '
+        + escHtml(f.court) + ', ' + escHtml(f.venue) + '). The scheduler missed it: please tell the developer.';
+    } else if (fc.tried > 0) {
+      text = 'No free slot keeps every rule (' + fc.tried + ' free slot' + (fc.tried === 1 ? '' : 's') + ' tried).';
+    } else if (fc.tried === 0) {
+      text = 'There is no free slot (court and time) at all.';
+    } else {
+      text = 'The rule check did not try it in the free slots.';
+    }
+    return '<div class="sched-alert-freeslot' + (missed ? ' missed' : '') + '" style="font-size:11px;margin:2px 0 0 20px;'
+      + (missed ? 'color:#fbbf24;font-weight:700' : 'color:#e2e8f0;opacity:.8') + '">' + text + '</div>';
+  }
+
+  // The box again, when only the state around it changed (a tab switch after
+  // a Setup change): the rest of the Schedule tab stays as it is.
+  function refreshRuleCheckBox() {
+    var box = document.getElementById('ruleCheckBox');
+    if (!box) return;
+    var html = ruleCheckBoxHtml();
+    if (!html) { box.parentNode.removeChild(box); return; }
+    var tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    box.parentNode.replaceChild(tmp.firstChild, box);
   }
 
   function renderSched() {
@@ -9194,6 +9464,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           : '')
       + '</div>';
 
+    // ── Rule check (#49): what the server's check found, and whether it is
+    // still about the schedule as it is. Games per team (#108) is in it. ──
+    h += ruleCheckBoxHtml();
+
     // ── Show courts (#107): a ticked Final that is not on a show court ──
     var _scMisses = findShowCourtMisses();
     if (_scMisses.length) {
@@ -9205,9 +9479,6 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         + '<div style="color:var(--g);margin-top:6px">You can move a Final in Edit Mode, or change the ticked divisions under Setup \u2192 Show courts.</div>'
         + '</div>';
     }
-
-    // \u2500\u2500 Games per team (#108): a group place outside "At least" / "At most" \u2500\u2500
-    h += gamesPerTeamNoteHtml();
 
     // ── Daily Game Distribution warnings ──────────────────
     // High Priority mode may produce a schedule where some teams have a blank
@@ -9409,7 +9680,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
             +   '<span class="x">\u274C</span>'
             +   '<span class="sched-alert-gamename">' + gameLabel + '</span>'
             + '</div>'
-            + '<div class="sched-alert-reason">' + u.reason + '</div>';
+            + '<div class="sched-alert-reason">' + u.reason + '</div>'
+            + _freeSlotLineHtml(u);
         });
         h += '</div>';
       });
@@ -9668,7 +9940,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var viewListBtn  = document.getElementById('viewListBtn');
     var viewGridBtn  = document.getElementById('viewGridBtn');
     if (csvBtn)       csvBtn.onclick      = exportScheduleToCSV;
-    if (xlsxBtn)      xlsxBtn.onclick     = exportScheduleToXLSX;
+    if (xlsxBtn)      xlsxBtn.onclick     = function() { askBeforeExcel(exportScheduleToXLSX); };
     if (shuttleBtn)   shuttleBtn.onclick  = exportShuttleReportToXLSX;
     if (printGridBtn) printGridBtn.onclick = printCourtGrid;
     if (printDivBtn)  printDivBtn.onclick  = printByDivision;
@@ -10293,6 +10565,27 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
 
     // Set column widths: Team is wide; Zone + PAX narrower.
     ws['!cols'] = [{ wch: 36 }, { wch: 10 }, { wch: 8 }];
+  }
+
+  // Excel asks first when the rule check found broken rules (#49; the
+  // owner's answer of 7 December 2026). Enter cancels. CSV, print and Save
+  // JSON do not ask.
+  function askBeforeExcel(go) {
+    var st = ruleCheckState();
+    var broken = st && st.kind === 'checked' ? _brokenRules(ruleCheck.check) : [];
+    if (!broken.length) { go(); return; }
+    var n = broken.length;
+    appConfirm({
+      title:       'Export with broken rules?',
+      message:     '⚠️ ' + n + ' rule' + (n === 1 ? ' is' : 's are') + ' broken in this schedule: '
+                 + broken.map(function(r) { return escHtml(r.title) + ' (' + _ruleCountText(r.id, r.n) + ')'; }).join(', ') + '.'
+                 + (st.moved || st.setupChanged
+                     ? '<br><br>The rule check found this when the schedule was made, and you changed things since.' : '')
+                 + '<br><br>Export anyway?',
+      okLabel:     'Export anyway',
+      cancelLabel: 'Cancel',
+      focusCancel: true
+    }, function(ok) { if (ok) go(); });
   }
 
   function exportScheduleToXLSX() {
@@ -11193,8 +11486,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       teamPax: teamPax,
       shuttleConfig: shuttleConfig,
       unscheduledGames: unscheduledGames,
-      // The server's rule check, games per team only (#108), for the note.
-      gamesPerTeamCheck: gamesPerTeamCheck,
+      // What the server said about the schedule it made (#49): the rule
+      // check, rules that do nothing, a failed step after the solve.
+      ruleCheck: schedEngine === 'solver' ? ruleCheck : null,
       // Which scheduler made the schedule (#48).
       engine: schedEngine,
       sites: sites,
@@ -11507,12 +11801,14 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           ? sf.minGamesPerTeam : String(DEFAULT_MIN_GAMES_PER_TEAM));
         setField('maxGamesPerTeam', sf.maxGamesPerTeam != null && sf.maxGamesPerTeam !== ''
           ? sf.maxGamesPerTeam : String(DEFAULT_MAX_GAMES_PER_TEAM));
-        gamesPerTeamCheck = (data.gamesPerTeamCheck && Array.isArray(data.gamesPerTeamCheck.breaks))
-          ? data.gamesPerTeamCheck : null;
         // Which scheduler made it (#48). A file from before this was recorded
         // says "not recorded"; a file with no schedule has no label.
         schedEngine = (data.engine === 'solver' || data.engine === 'fallback') ? data.engine
           : (data.sched && data.sched.gameDays ? 'unknown' : null);
+        // The rule check comes back with the schedule (#49). A file saved
+        // before it was kept has none: the box says "Not checked".
+        ruleCheck = schedEngine === 'solver' ? _ruleCheckFrom(data.ruleCheck) : null;
+        gamesPerTeamCheck = ruleCheck ? _gamesPerTeamFromCheck(ruleCheck.check) : null;
         setField('lS',      sf.lS);
         setField('lE',      sf.lE);
         // finalTimes is set AFTER the day-hours block below so the dropdown
@@ -11850,6 +12146,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       var originalGames = _flattenGamesForValidate(sched);
       // Show the rebuilt schedule so the admin sees exactly what is validated.
       sched = rebuilt.sched;
+      _markEditedByHand();   // edited in Excel: the rule check is of the old schedule (#49)
       renderSched();
       switchTab('schedule');
       if (rebuilt.skipped) {
@@ -11899,6 +12196,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     scheduleWarnings = [];
     unscheduledGames = [];
     gamesPerTeamCheck = null;
+    ruleCheck        = null;
     schedEngine      = null;
     _agPending       = null;
     _agSelected      = null;
@@ -11917,6 +12215,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     scheduleWarnings = [];
     unscheduledGames = [];
     gamesPerTeamCheck = null;
+    ruleCheck        = null;
     schedEngine      = null;
     venueRules       = [];
     venueBlackouts   = [];

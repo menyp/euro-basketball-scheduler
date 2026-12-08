@@ -22,7 +22,7 @@ The saved solver run lives in `tests/fixtures/results/`. Re-save it with `python
 - `/api/generate`, `/api/validate` and `/api/health-report` send `unmatchedRules`: one plain sentence for every rule that matches nothing in the setup (a venue, team, division, group or day it does not have), so it does nothing.
 - Every unplaced game is tried in every free slot (a court free at one of the day's start times), with the whole referee run again each time. Its `not_placed` break says either that no free slot keeps every rule, or the first slot that does: then the solver missed it. The break carries `freeSlot` (day, time, court, venue, or nothing) and `freeSlotsTried`. Each game is tried on its own, so two unplaced games can name the same free slot. Preferences such as show courts (#107) are not rules, so they are not part of this check. At most 40 unplaced games are tried; the rest are listed.
 - The referee also checks the playoff order: a Final, 3rd place or placement game starts only after the semi-finals that decide its teams have finished.
-- Since story 3.8 (#51) it also checks that a bracket's semi-finals are on the same day, that a training game for a group place ("3rd Group A") starts only after that group's last game, and that every team plays 4 to 5 games, training games included, whatever place it finishes in (`minGamesPerTeam` and `maxGamesPerTeam` in the setup, Setup's "At least" and "At most" since story 3.8c; 4 and 5 when not set). Each such break names the place for the page's note on the Schedule tab: `group`, `place`, `kind` (`under` or `over`), `games` and `limit`.
+- Since story 3.8 (#51) it also checks that a bracket's semi-finals are on the same day, that a training game for a group place ("3rd Group A") starts only after that group's last game, and that every team plays 4 to 5 games, training games included, whatever place it finishes in (`minGamesPerTeam` and `maxGamesPerTeam` in the setup, Setup's "At least" and "At most" since story 3.8c; 4 and 5 when not set). Each such break names the place for the RULE CHECK box on the Schedule tab (#49): `group`, `place`, `kind` (`under` or `over`), `games` and `limit`.
 
 The page does not show these yet; that part of story 3.6 waits for an approved sketch.
 
@@ -32,7 +32,7 @@ A pull request that changes the engine (`scheduler.py`, `referee.py`), the solve
 
 | Job | What it does |
 | --- | --- |
-| **Bug drill** (`tools/bug_drill.py`) | Plants 147 known bugs, one at a time, in a scratch copy, and checks the tests catch each. A `MISSED` bug means the tests have a gap. A `STALE` bug means the code it changes was rewritten: update its entry |
+| **Bug drill** (`tools/bug_drill.py`) | Plants 162 known bugs, one at a time, in a scratch copy, and checks the tests catch each. A `MISSED` bug means the tests have a gap. A `STALE` bug means the code it changes was rewritten: update its entry |
 | **Real setups** | Solves June 2026, the page's sample and the 57-team awkward setup with seeds 1, 2 and 3, up to 10 minutes per solver phase. The referee checks every schedule |
 | **Random setups** | Ten random tournaments, checked by the referee. The summary names the seed; rerun one with `python tools/nightly.py random --seed <seed> --only <n>` |
 | **Quality scores** (`tools/quality_scores.py --nightly`) | The three quick setups plus the 57-team awkward setup and the page's sample, solved repeatably; no score may get worse. June 2026 is left to the real-setup job: with one worker it finds no schedule in a usable budget |

@@ -1339,7 +1339,7 @@ async function runGamesPerTeamTests() {
   setBoxes('3', '6');
   const snap = JSON.parse(JSON.stringify(fn.buildSnapshot()));
   check('Save JSON keeps both numbers and the rule check', snap.setupFields.minGamesPerTeam === '3' &&
-    snap.setupFields.maxGamesPerTeam === '6' && snap.gamesPerTeamCheck && snap.gamesPerTeamCheck.breaks.length === 2);
+    snap.setupFields.maxGamesPerTeam === '6' && snap.ruleCheck && snap.ruleCheck.check.breaks.length === 2);
   async function loadJson(obj) {
     const was = fn.getSched();
     const input = document.getElementById('jsonImportInput');
@@ -1358,7 +1358,7 @@ async function runGamesPerTeamTests() {
   const old = JSON.parse(JSON.stringify(file));
   delete old.setupFields.minGamesPerTeam;
   delete old.setupFields.maxGamesPerTeam;
-  delete old.gamesPerTeamCheck;
+  delete old.ruleCheck;
   await loadJson(old);
   check('A file saved before this setting existed gets 4 and 5, and no note',
     minBox().value === '4' && maxBox().value === '5' && !note() && fn.getGamesPerTeamCheck() === null,
@@ -1371,6 +1371,237 @@ async function runGamesPerTeamTests() {
   await tick(200);
   for (let i = 0; i < 5 && modal.classList.contains('active'); i++) { document.getElementById('appConfirmOk').click(); await tick(200); }
   check('The fallback scheduler leaves no stale note', !note() && fn.getGamesPerTeamCheck() === null);
+  dom.window.close();
+}
+
+// ── The RULE CHECK box (#49) ──────────────────────────────────────────────────
+async function runRuleCheckBoxTests() {
+  section('RULE CHECK — every result checked before you see it (#49)');
+  const fixtures = path.resolve(__dirname, 'fixtures');
+  const { window, document, dom } = await bootApp();   // a draft from the backup scheduler
+  const fn = window._testExports;
+  const modal = document.getElementById('appConfirmModal');
+  const cancelBtn = document.getElementById('appConfirmCancel');
+  const box = () => document.getElementById('ruleCheckBox');
+  // The words as read on screen: lines are separated by a space.
+  const text = (el) => {
+    if (!el) return '';
+    const walk = el.ownerDocument.createTreeWalker(el, 4);
+    const out = [];
+    while (walk.nextNode()) out.push(walk.currentNode.nodeValue);
+    return out.join(' ').replace(/\s+/g, ' ').replace(/ ([.,:)])/g, '$1').trim();
+  };
+  const state = () => box() ? box().getAttribute('data-state') : '';
+  const firstLines = () => Array.from(document.querySelectorAll('#ruleCheckBox .rule-check-first')).map(text);
+  const MOVED = '⚠️ You moved games after this check, so it may be out of date. '
+    + 'Press 🔍 Audit Schedule to check the schedule as it is now.';
+  const SETUP = '⚠️ You changed the setup after this check. Generate again to check the new setup.';
+  const NONE = 'Not checked: this file was saved before the rule check was kept with the schedule. Generate again to check it.';
+  const BACKUP = 'Not checked: the simple backup scheduler made this schedule, and it is not for the event.';
+  async function dismissDialogs() {
+    for (let i = 0; i < 5 && modal.classList.contains('active'); i++) {
+      document.getElementById('appConfirmOk').click();
+      await tick(200);
+    }
+  }
+
+  // 6. A schedule from the backup scheduler never says "All rules kept".
+  check('A schedule from the backup scheduler says "Not checked"', state() === 'backup' &&
+    firstLines().length === 1 && firstLines()[0] === BACKUP && !/rules kept/.test(text(box())), text(box()));
+
+  // A clean schedule from the solver: one green line.
+  const saved = JSON.parse(fs.readFileSync(path.join(fixtures, 'results', 'sample-default.result.json'), 'utf8'));
+  fn.importSolverResult(JSON.parse(JSON.stringify(saved)));
+  await tick();
+  check('A clean schedule from the solver: one green line, "All 22 rules kept"', state() === 'checked' &&
+    firstLines().length === 0 && text(box()).indexOf('✅ All 22 rules kept · checked when the schedule was made') === 0 &&
+    !box().querySelector('.rule-check-broken'), text(box()).slice(0, 120));
+  check('… with every rule one click away', !!box().querySelector('details.rule-check-all') &&
+    text(box().querySelector('details.rule-check-all summary')) === 'Show all 22 rules' &&
+    box().querySelectorAll('details.rule-check-all li').length === 22);
+  check('The box sits right under the Scheduling Status card',
+    /Scheduling Status/.test(text(box().previousElementSibling)));
+
+  // Broken rules, rules that do nothing, a failed step after the solve.
+  const rules = saved.check.rules.map((r) => Object.assign({}, r, { breaks: 0 }));
+  const count = { not_placed: 2, team_double_booked: 7, games_per_team: 1 };
+  rules.forEach((r) => { r.breaks = count[r.id] || 0; });
+  const groups = {};
+  fn.buildSolverConfig().divisions.forEach((d) => { groups[d.name] = d.manualGroups; });
+  const clashes = Array.from({ length: 7 }, (_, i) => ({
+    rule: 'team_double_booked', title: 'No team is in two games at once', message: 'Clash ' + (i + 1) + ' <b>here</b>' }));
+  const broken = JSON.parse(JSON.stringify(saved));
+  broken.unscheduledGames = [
+    { divName: 'U12 MIXED', lbl: '9th/10th', t1: '5th Group A', t2: '5th Group B', reason: 'No court left.' },
+    { divName: 'U14 BOYS', lbl: '3rd Place', t1: 'Loser SF1', t2: 'Loser SF2', reason: 'No court left.' }
+  ];
+  broken.check = { ok: false, rules: rules, moreBreaks: 0, notes: [], breaks: clashes.concat([
+    { rule: 'games_per_team', div: 'U16 GIRLS', group: 'B', place: 3, kind: 'under', games: 3, limit: 4,
+      teams: groups['U16 GIRLS'][1].slice(), message: 'U16 GIRLS, Group B: ...', title: 'Every team plays ...' },
+    { rule: 'not_placed', message: 'Not placed: 9th/10th.', freeSlot: null, freeSlotsTried: 37 },
+    { rule: 'not_placed', message: 'Not placed: 3rd Place.', freeSlotsTried: 12,
+      freeSlot: { day: 2, time: '15:00', court: 'Court 4', venue: 'Blanes' } }
+  ]) };
+  broken.unmatchedRules = ['Blackout for "pineda": no venue has exactly that name (did you mean "Pineda"?), so the blackout does nothing.',
+    'Team venue rule: "<i>Nobody</i>" is not a team of U12 MIXED, so the rule does nothing for that entry.'];
+  broken.warnings = ['The steps after the solve (training games, days without a game) failed: boom. '
+    + 'The schedule is shown as the solver made it, without training games.'];
+  fn.importSolverResult(JSON.parse(JSON.stringify(broken)));
+  await tick();
+  const all = text(box());
+  const items = Array.from(box().querySelectorAll('.rule-check-broken > li')).map(text);
+  check('Broken rules: how many, and what to do', state() === 'checked' &&
+    all.indexOf('Rule check · checked when the schedule was made ❌ 3 rules are broken. Fix them before you publish the schedule.') === 0, all.slice(0, 140));
+  check('Each broken rule is named with how often, in the check\'s order', items.length === 3 &&
+    items[0] === 'Nothing is left unplaced: 2 games. They are listed in the red banner below.' &&
+    items[1].indexOf('No team is in two games at once: 7 problems. Clash 1 <b>here</b>') === 0 &&
+    items[2].indexOf('Every team plays the games per team set in Setup, training games included: 1 team.') === 0, items.join(' | ').slice(0, 300));
+  check('A long list shows 5 and counts the rest; server text is shown as text',
+    (items[1].match(/Clash \d/g) || []).length === 5 && /… and 2 more\.$/.test(items[1]) && !box().querySelector('b, i'));
+  check('The other rules are counted as kept', /✅ 19 other rules kept/.test(all) &&
+    box().querySelectorAll('details.rule-check-all li').length === 22 &&
+    Array.from(box().querySelectorAll('details.rule-check-all li')).filter((li) => /^❌/.test(text(li))).length === 3);
+  // 5. The games-per-team problem is said once, inside the box.
+  const gptNotes = document.querySelectorAll('.games-per-team-note');
+  check('The games-per-team problem shows once, inside the box', gptNotes.length === 1 && box().contains(gptNotes[0]) &&
+    /U16 GIRLS, 3rd of Group B: 3 games\./.test(text(gptNotes[0])) &&
+    /The schedule has no training game for it\. You can add one by hand in Edit Mode\./.test(text(gptNotes[0])), text(gptNotes[0]).slice(0, 200));
+  check('Rules in the setup that do nothing are listed, with what to do',
+    text(box().querySelector('.rule-check-unmatched')) === '⚠️ 2 rules in your setup do nothing ' + broken.unmatchedRules.join(' ')
+      + ' Fix them in Setup, then Generate again.', text(box().querySelector('.rule-check-unmatched')));
+  check('A failed step after the solve is said', text(box().querySelector('.rule-check-warnings')) === '⚠️ ' + broken.warnings[0]);
+  // 7. A game left out says whether a free slot would have taken it.
+  const slots = Array.from(document.querySelectorAll('#schedAlert .sched-alert-freeslot'));
+  check('A game left out with no free slot says so', slots.length === 2 &&
+    text(slots[0]) === 'No free slot keeps every rule (37 free slots tried).' && !slots[0].classList.contains('missed'),
+    slots.map(text).join(' | '));
+  check('A game left out that a free slot would have taken names the slot, and says to tell the developer',
+    text(slots[1]) === 'A free slot would have taken it (Day 3, 15:00, Court 4, Blanes). The scheduler missed it: please tell the developer.' &&
+    slots[1].classList.contains('missed'));
+
+  // 4. Excel asks first when rules are broken; Enter (the default) cancels.
+  const toasts = () => text(document.getElementById('toast-stack'));
+  const noLib = typeof window.XLSX === 'undefined';   // in the tests, an export that starts says the library is missing
+  document.getElementById('exportXLSXBtn').click();
+  await tick();
+  check('Excel asks first when rules are broken', modal.classList.contains('active') &&
+    text(document.getElementById('appConfirmTitle')) === 'Export with broken rules?' &&
+    text(document.getElementById('appConfirmBody')) === '⚠️ 3 rules are broken in this schedule: Nothing is left unplaced (2 games), '
+      + 'No team is in two games at once (7 problems), Every team plays the games per team set in Setup, training games included (1 team). Export anyway?' &&
+    document.getElementById('appConfirmOk').textContent === 'Export anyway' && cancelBtn.textContent === 'Cancel',
+    text(document.getElementById('appConfirmBody')));
+  check('… and Cancel is the default (Enter cancels)', document.activeElement === cancelBtn);
+  cancelBtn.click();
+  await tick();
+  check('Cancel exports nothing', noLib && !/Excel library failed to load/.test(toasts()));
+  document.getElementById('exportXLSXBtn').click();
+  await tick();
+  document.getElementById('appConfirmOk').click();
+  await tick();
+  check('"Export anyway" exports', /Excel library failed to load/.test(toasts()));
+
+  // 1. Games moved by hand: the check may be out of date, and says so.
+  const moved = fn.getSched().gameDays[0].divs[0];
+  moved.groups[Object.keys(moved.groups)[0]].games[0].manualOverride = true;
+  fn.renderSched();
+  await tick();
+  check('After a game is moved by hand, the box says the check may be out of date', /moved/.test(state()) &&
+    firstLines().length === 1 && firstLines()[0] === MOVED, firstLines().join(' | '));
+  check('… and the old verdict stays visible, greyed', !!box().querySelector('.rule-check-stale .rule-check-verdict'));
+  document.getElementById('exportXLSXBtn').click();
+  await tick();
+  check('Excel still asks, and says things changed since the check', modal.classList.contains('active') &&
+    /The rule check found this when the schedule was made, and you changed things since\./.test(text(document.getElementById('appConfirmBody'))));
+  cancelBtn.click();
+  await tick();
+
+  // 2. A Setup change after Generate: Generate again to check it.
+  fn.importSolverResult(JSON.parse(JSON.stringify(broken)));
+  await tick();
+  const gpd = document.getElementById('maxGPD');
+  const was = gpd.value;
+  gpd.value = was === '3' ? '2' : '3';
+  document.getElementById('tab-setup').click();
+  document.getElementById('tab-schedule').click();
+  check('After a Setup change, the box says to Generate again', /setup/.test(state()) &&
+    firstLines().length === 1 && firstLines()[0] === SETUP, firstLines().join(' | '));
+  gpd.value = was;
+  document.getElementById('tab-schedule').click();
+  check('Setting it back clears the line', state() === 'checked' && firstLines().length === 0, firstLines().join(' | '));
+
+  // Picking the opponent of a "TBD" training game is a change by hand too:
+  // no game moves, so only the page's own mark can tell.
+  const host = groups['U12 MIXED'][0][0];
+  const tbd = JSON.parse(JSON.stringify(broken));
+  tbd.sched.trainingGames = (tbd.sched.trainingGames || []).concat([{ day: 1, time: '09:00', court: 'Court 1', loc: 'Blanes',
+    divName: 'U12 MIXED', t1: host, t2: 'TBD', isTraining: true }]);
+  fn.importSolverResult(tbd);
+  await tick();
+  check('A "TBD" training game from the solver leaves the check up to date', state() === 'checked' && firstLines().length === 0);
+  const chip = document.querySelector('#schedOut .tg-tbd-btn');
+  if (chip) chip.click();
+  await tick();
+  const row = document.querySelector('#tbdPickerList .tbd-pick-row:not([disabled])');
+  if (row) row.click();
+  await tick();
+  const picked = fn.getSched().trainingGames.filter((t) => t.t1 === host && t.day === 1 && t.time === '09:00')[0];
+  check('Picking its opponent makes the check out of date', !!chip && !!row && !!picked && picked.t2 !== 'TBD' &&
+    /moved/.test(state()) && firstLines()[0] === MOVED, (picked ? picked.t2 : 'no game') + ' / ' + state());
+  fn.importSolverResult(JSON.parse(JSON.stringify(broken)));
+  await tick();
+
+  // 3. Save JSON keeps the check; Load brings it back. An older file says "Not checked".
+  async function loadJson(obj) {
+    const prev = fn.getSched();
+    const input = document.getElementById('jsonImportInput');
+    const file = new window.File([JSON.stringify(obj)], 'saved.json', { type: 'application/json' });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new window.Event('change', { bubbles: true }));
+    for (let i = 0; i < 30 && fn.getSched() === prev; i++) await tick(100);
+    await tick(100);
+    await dismissDialogs();
+  }
+  const before = text(box());
+  const snap = JSON.parse(JSON.stringify(fn.buildSnapshot()));
+  check('Save JSON keeps the rule check with the schedule', !!snap.ruleCheck && snap.ruleCheck.check.breaks.length === 10 &&
+    snap.ruleCheck.unmatchedRules.length === 2 && snap.ruleCheck.warnings.length === 1 && !!snap.ruleCheck.setupKey &&
+    snap.unscheduledGames[1].freeSlotCheck.freeSlot.court === 'Court 4');
+  window._setSched({});
+  await loadJson(snap);
+  check('Load JSON brings the same box back', state() === 'checked' && text(box()) === before, text(box()).slice(0, 120));
+  check('… with the free-slot answers in the banner',
+    Array.from(document.querySelectorAll('#schedAlert .sched-alert-freeslot')).map(text).join(' | ') === slots.map(text).join(' | '));
+  const older = JSON.parse(JSON.stringify(snap));
+  delete older.ruleCheck;
+  await loadJson(older);
+  check('A file saved before this change says "Not checked"', state() === 'none' &&
+    firstLines().length === 1 && firstLines()[0] === NONE && !box().querySelector('.rule-check-verdict'), text(box()));
+  document.getElementById('exportXLSXBtn').click();
+  await tick();
+  check('… and Excel does not ask (there is no check to go by)', !modal.classList.contains('active'));
+
+  // The check could not run, or never came.
+  fn.importSolverResult(Object.assign(JSON.parse(JSON.stringify(saved)), { check: { error: 'The rule check could not run: boom' } }));
+  await tick();
+  check('A check that could not run says so, and what to do instead', state() === 'failed' &&
+    firstLines()[0] === 'The rule check could not run (boom). Press 🔍 Audit Schedule to check the schedule.' &&
+    !/rules kept/.test(text(box())), firstLines().join(' | '));
+  const noCheck = JSON.parse(JSON.stringify(saved));
+  delete noCheck.check;
+  fn.importSolverResult(noCheck);
+  await tick();
+  check('An answer with no check says so', state() === 'failed' &&
+    firstLines()[0] === 'The rule check could not run (the server sent no rule check). Press 🔍 Audit Schedule to check the schedule.');
+
+  // The backup scheduler after a solver schedule: no stale verdict.
+  fn.importSolverResult(JSON.parse(JSON.stringify(broken)));
+  await tick();
+  document.getElementById('genBtn').click();
+  await tick(200);
+  await dismissDialogs();
+  check('A new backup schedule drops the old check', fn.getSchedEngine() === 'fallback' && fn.getRuleCheck() === null &&
+    state() === 'backup' && firstLines()[0] === BACKUP && !box().querySelector('.rule-check-unmatched, .rule-check-warnings'));
+  check('… and Save JSON keeps no check for it', fn.buildSnapshot().ruleCheck === null);
   dom.window.close();
 }
 
@@ -1864,6 +2095,7 @@ async function runSolveQuestionTests() {
   try { await runSupportedSplitTests(); } catch (e) { console.error('Split tests crashed:', e.message, e.stack); failed++; }
   try { await runShowCourtTests(); } catch (e) { console.error('Show court tests crashed:', e.message, e.stack); failed++; }
   try { await runGamesPerTeamTests(); } catch (e) { console.error('Games per team tests crashed:', e.message, e.stack); failed++; }
+  try { await runRuleCheckBoxTests(); } catch (e) { console.error('Rule check box tests crashed:', e.message, e.stack); failed++; }
   try { await runRemoveTeamTests(); } catch (e) { console.error('Remove team tests crashed:', e.message, e.stack); failed++; }
   try { await runNoSilentFallbackTests(); } catch (e) { console.error('Backup scheduler tests crashed:', e.message, e.stack); failed++; }
   try { await runSafeGenerateTests(); } catch (e) { console.error('Safe Generate tests crashed:', e.message, e.stack); failed++; }

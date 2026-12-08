@@ -629,6 +629,11 @@ async function pageOne() {
   const gpt = p.win._testExports.getGamesPerTeamCheck();
   check('The server\'s rule check is kept, and every team plays 4 to 5 games: no note (#108)',
     !!gpt && gpt.breaks.length === 0 && gpt.more === 0 && !p.doc.querySelector('.games-per-team-note'));
+  const ruleBox = () => p.doc.getElementById('ruleCheckBox');
+  const ruleBoxText = () => ruleBox() ? ruleBox().textContent.replace(/\s+/g, ' ').trim() : '';
+  check('The Schedule tab says every rule was kept, from the server’s check (#49)',
+    !!ruleBox() && ruleBox().getAttribute('data-state') === 'checked' &&
+    ruleBoxText().indexOf('✅ All 22 rules kept · checked when the schedule was made') === 0, ruleBoxText().slice(0, 80));
   const sched = p.win._testExports.getSched();
   check('The page holds the solver result unchanged', canon(plain(sched)) === canon(savedResult.sched));
   const cards = p.doc.querySelectorAll('#schedOut .gc').length;
@@ -788,6 +793,12 @@ async function pageOne() {
     const clash = after.filter((x) => x.g !== moving && x.day === moved.day && x.g.time === moving.time &&
       ([x.g.t1, x.g.t2].includes(moving.t1) || [x.g.t1, x.g.t2].includes(moving.t2) || x.g.court === moving.court));
     check('The move does not double-book a team or a court', clash.length === 0);
+    const box = p.doc.getElementById('ruleCheckBox');
+    const first = box ? Array.from(box.querySelectorAll('.rule-check-first')).map((e) => e.textContent) : [];
+    check('After the move, the rule check says it may be out of date (#49)',
+      !!box && box.getAttribute('data-state') === 'checked moved' && first.length === 1 &&
+      first[0] === '⚠️ You moved games after this check, so it may be out of date. Press 🔍 Audit Schedule to check the schedule as it is now.',
+      first.join(' | '));
   }
   check('No script errors on page 1', p.pageErrors.length === 0, p.pageErrors.join(' | '));
   p.win.close();
@@ -808,6 +819,10 @@ async function pageTwo(savedText, beforeSave) {
     diff.length ? diff.map((k) => firstDiff(setupData(beforeSave)[k], setupData(afterLoad)[k], k)).join('; ')
                 : 'all ' + Object.keys(beforeSave).length + ' parts (team order aside)');
   const loadedSetup = plain(p.win._testExports.buildSolverConfig());
+  const box = p.doc.getElementById('ruleCheckBox');
+  check('The rule check comes back with the file, still about this setup (#49)',
+    !!box && box.getAttribute('data-state') === (JSON.parse(savedText).sched.editedByHand ? 'checked moved' : 'checked'),
+    box ? box.getAttribute('data-state') : 'no box');
   check('The loaded page sends the same setup to the server', canon(setupData(loadedSetup)) === canon(setupData(config)),
     firstDiff(setupData(config), setupData(loadedSetup)) || '');
 
@@ -842,6 +857,9 @@ async function pageTwo(savedText, beforeSave) {
     firstDiff(setupData(config), setupData(req.config)) || '');
   await until(() => p.doc.getElementById('auditModal').classList.contains('active'), 2000);
   check('The validator report is shown', p.doc.getElementById('auditModal').classList.contains('active'));
+  const vbox = p.doc.getElementById('ruleCheckBox');
+  check('The schedule from the Excel file is no longer the one the rule check saw, and the box says so (#49)',
+    !!vbox && vbox.getAttribute('data-state') === 'checked moved', vbox ? vbox.getAttribute('data-state') : 'no box');
   // The server tests (story 2.8) post this exact request to the real /api/validate.
   const canonReq = JSON.stringify(req, null, 1) + '\n';
   if (UPDATE || !fs.existsSync(VALIDATE_REQUEST)) {
