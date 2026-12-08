@@ -394,6 +394,56 @@ def test_the_default_is_4_to_5_games():
     assert (setup.min_games, setup.max_games) == (4, 5)
 
 
+# ── story 3.8e (#113): each team's games, for the Edit Mode opponent picker ──
+
+def per_team(report):
+    return {t['team']: (t['fewest'], t['most']) for t in report['teams']}
+
+
+def test_games_per_team_counts_group_games_and_the_playoff_games_of_each_place():
+    # 2 group games each; 1st and 2nd play the Final, 3rd does not.
+    report = referee.games_per_team(config(), schedule())
+    assert per_team(report) == {A1: (2, 3), A2: (2, 3), A3: (2, 3)}
+    assert all(t['div'] == DIV for t in report['teams'])
+
+
+def test_games_per_team_counts_a_named_training_game_for_that_team_only():
+    training = [{'day': 1, 'divName': DIV, 't1': A1, 't2': 'TBD', 'time': '16:00',
+                 'court': 'Blanes Court 2', 'loc': 'Blanes'}]
+    assert per_team(referee.games_per_team(config(), schedule(training=training))) == \
+        {A1: (3, 4), A2: (2, 3), A3: (2, 3)}
+
+
+def test_games_per_team_counts_a_training_game_of_a_place_for_whoever_finishes_there():
+    training = [{'day': 1, 'divName': DIV, 't1': '3rd Group A', 't2': 'TBD', 'time': '16:00',
+                 'court': 'Blanes Court 2', 'loc': 'Blanes'}]
+    assert per_team(referee.games_per_team(config(), schedule(training=training))) == \
+        {A1: (3, 3), A2: (3, 3), A3: (3, 3)}
+
+
+def test_games_per_team_gives_the_setup_limits():
+    report = referee.games_per_team(config(minGamesPerTeam=3, maxGamesPerTeam=6), schedule())
+    assert (report['min'], report['max']) == (3, 6)
+
+
+def test_games_per_team_counts_a_group_with_a_game_missing():
+    # A hand-edited schedule may be on its way to complete: still counted.
+    day1 = [game(A1, A2, '09:00'), game(A1, A3, '12:00')]
+    assert per_team(referee.games_per_team(config(), schedule(day1=day1))) == \
+        {A1: (2, 3), A2: (1, 2), A3: (1, 2)}
+
+
+def test_games_per_team_and_the_rule_check_agree():
+    # The picker's count and the games_per_team rule are one count (#113):
+    # every team whose most is above "At most" is a break, and only those.
+    training = [{'day': 1, 'divName': DIV, 't1': A1, 't2': 'TBD', 'time': '16:00',
+                 'court': 'Blanes Court 2', 'loc': 'Blanes'}]
+    cfg, s = config(maxGamesPerTeam=3), schedule(training=training)
+    over = {t['team'] for t in referee.games_per_team(cfg, s)['teams'] if t['most'] > 3}
+    broken = {team for b in referee.check(cfg, s)['breaks'] if b['rule'] == 'games_per_team' for team in b['teams']}
+    assert over == broken == {A1}
+
+
 def test_a_training_game_for_a_place_before_its_group_has_finished_is_caught():
     training = [{'day': 0, 'divName': DIV, 't1': '3rd Group A', 't2': 'TBD', 'time': '10:30',
                  'court': 'Blanes Court 2', 'loc': 'Blanes'}]

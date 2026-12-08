@@ -475,6 +475,28 @@ def check(config, sched, unscheduled=None):
     }
 
 
+def games_per_team(config, sched):
+    """Each team's games over the whole tournament, training games included:
+    the fewest and the most it can play, whatever place it finishes in its
+    group. The same count as the games_per_team rule. The page's Edit Mode
+    opponent picker greys out a team that already plays "At most" (#113).
+    A group with a game missing is counted too: a hand-edited schedule may
+    be on its way to complete."""
+    setup = Setup(config)
+    games, _court_venue = _games(sched or {})
+    tokens = _resolve_sides(games, setup, [])
+    teams = {}
+    for div, _letter, _place, team, lo, hi in _team_game_ranges(setup, games, tokens, complete_only=False):
+        was = teams.get((div, team))
+        teams[(div, team)] = (min(was[0], lo), max(was[1], hi)) if was else (lo, hi)
+    return {
+        'min': setup.min_games,
+        'max': setup.max_games,
+        'teams': [{'div': div, 'team': team, 'fewest': lo, 'most': hi}
+                  for (div, team), (lo, hi) in sorted(teams.items())],
+    }
+
+
 def _hard_rules(setup, games, court_venue):
     """Every hard rule except "nothing unplaced": (breaks, notes)."""
     breaks, notes = [], []
@@ -830,15 +852,16 @@ def _check_semis_same_day(games, tokens, breaks):
                    % (div, gs[0]['desc'], gs[0]['day'] + 1, gs[-1]['desc'], gs[-1]['day'] + 1))
 
 
-def _check_games_per_team(setup, games, tokens, breaks):
-    """Every team plays between setup.min_games and setup.max_games games,
-    training games included, whatever place it finishes in its group.
+def _team_game_ranges(setup, games, tokens, complete_only=True):
+    """(div, letter, place, team, fewest, most) for every team and every place
+    it may finish in its group: how many games it plays in the tournament,
+    training games included.
 
     A team plays the games that name it (its group games, a named training
     game) plus the games of the place it finishes in. A semi-final leads to
     one more game either way (win: Final, lose: 3rd place), so the count is
-    taken along every possible win/loss path. A group with a game missing is
-    left out: all_group_games reports that.
+    taken along every possible win/loss path. With complete_only, a group with
+    a game missing is left out (all_group_games reports that).
     """
     named = Counter()
     chains = defaultdict(list)                   # (div, letter, place) -> [path]
@@ -854,20 +877,28 @@ def _check_games_per_team(setup, games, tokens, breaks):
                     seen.add(tok[1])
             else:
                 chains[(g['div'], tok[1], tok[2])].append(tok[3])
-    issues = defaultdict(list)                   # (div, letter, place, under/over, games) -> [team]
     for (div, letter), members in sorted(setup.groups.items()):
-        if not all(frozenset((a, b)) in pairs[div] for i, a in enumerate(members) for b in members[i + 1:]):
+        if complete_only and not all(frozenset((a, b)) in pairs[div]
+                                     for i, a in enumerate(members) for b in members[i + 1:]):
             continue
         for place in range(1, len(members) + 1):
             paths = chains.get((div, letter, place), [])
             leaves = [p for p in paths if not any(len(q) > len(p) and q[:len(p)] == p for q in paths)] or [()]
             per_path = [sum(1 for q in paths if p[:len(q)] == q) for p in leaves]
             for team in members:
-                lo, hi = named[(div, team)] + min(per_path), named[(div, team)] + max(per_path)
-                if lo < setup.min_games:
-                    issues[(div, letter, place, 'under', lo)].append(team)
-                if hi > setup.max_games:
-                    issues[(div, letter, place, 'over', hi)].append(team)
+                yield div, letter, place, team, named[(div, team)] + min(per_path), named[(div, team)] + max(per_path)
+
+
+def _check_games_per_team(setup, games, tokens, breaks):
+    """Every team plays between setup.min_games and setup.max_games games,
+    training games included, whatever place it finishes in its group
+    (counted by _team_game_ranges)."""
+    issues = defaultdict(list)                   # (div, letter, place, under/over, games) -> [team]
+    for div, letter, place, team, lo, hi in _team_game_ranges(setup, games, tokens):
+        if lo < setup.min_games:
+            issues[(div, letter, place, 'under', lo)].append(team)
+        if hi > setup.max_games:
+            issues[(div, letter, place, 'over', hi)].append(team)
     for (div, letter, place, kind, n), teams in sorted(issues.items()):
         limit = ('fewer than %d' % setup.min_games) if kind == 'under' else ('more than %d' % setup.max_games)
         who = teams[0] if len(teams) == 1 else '%d teams (%s)' % (len(teams), ', '.join(teams))

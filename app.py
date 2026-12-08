@@ -122,6 +122,26 @@ def validate():
         return jsonify({'error': str(e)}), 500
 
 
+@app.route('/api/games-per-team', methods=['POST'])
+def games_per_team():
+    """Each team's games over the tournament, for the Edit Mode opponent
+    picker (#113): a team that already plays "At most" can't be picked.
+
+    Body: {config, sched}: the setup as /api/generate receives it and the
+    schedule on the page. The count is the rule checker's (referee.py), so
+    the rule is counted in one place only.
+    """
+    body = request.get_json(silent=True) or {}
+    if not isinstance(body.get('config'), dict) or not isinstance(body.get('sched'), dict):
+        return jsonify({'error': 'Expected JSON body with {config, sched}'}), 400
+    try:
+        return jsonify(referee.games_per_team(body['config'], body['sched']))
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
+
+
 @app.route('/api/health-report', methods=['POST'])
 def health_report():
     """
