@@ -750,6 +750,133 @@ async function pageZeroE() {
   p.win.close();
 }
 
+async function pageZeroF() {
+  section('FLOW 0f — The opponent picker greys out a team that already plays "At most" (#113)');
+  const p = await openPage();
+  await loadSample(p);
+  await until(() => p.requests.some((r) => r.url === '/api/health'), 2000);
+  await tick(50);
+  p.doc.getElementById('genBtn').click();
+  await acceptDialogs(p, 400);
+  await until(() => (p.win._testExports.getSched().gameDays || []).length > 0, 3000);
+  const fn = p.win._testExports;
+  const div = fn.buildSolverConfig().divisions.slice().sort((a, b) => b.teams.length - a.teams.length)[0];
+  const host = div.teams[0];
+  // A training game whose opponent is still open ("TBD").
+  const sched = fn.getSched();
+  sched.trainingGames = (sched.trainingGames || []).concat([{ day: 0, time: '09:00', court: 'Court 99', loc: 'Blanes',
+    divName: div.name, t1: host, t2: 'TBD', isTraining: true }]);
+  fn.renderSched();
+  const tgIdx = sched.trainingGames.length - 1;
+  // The test server's count: `full` already plays "At most", `over` one more,
+  // `free` one fewer. "At most" is what the page sent.
+  const asked = () => p.requests.filter((r) => r.url === '/api/games-per-team');
+  function answer(body) {
+    const max = Number(body.config.setupFields.maxGamesPerTeam);
+    return { min: 4, max, teams: div.teams.map((t) => ({ div: div.name, team: t, fewest: 4,
+      most: t === full ? 5 : t === over ? 6 : 4 })) };
+  }
+  p.routes['/api/games-per-team'] = () => 'hold';
+  const open = async () => {
+    p.doc.querySelector('#schedOut .tg-tbd-btn[data-tg-idx="' + tgIdx + '"]').click();
+    await tick(20);
+  };
+  const rows = () => [...p.doc.querySelectorAll('#tbdPickerList .tbd-pick-row')];
+  const row = (t) => rows().find((b) => b.dataset.team === t);
+  const reason = (t) => row(t).lastElementChild.textContent;
+  const note = () => (p.doc.querySelector('#tbdPickerSub .tbd-gpt-note') || {}).textContent || '';
+  const close = () => p.doc.getElementById('tbdPickerCancel').click();
+  // Three teams the other rules (daily limit, rest, venue) let play this game.
+  fn.setServerAvailable(false);
+  let allowed = [];
+  for (let d = 0; d < sched.gameDays.length && allowed.length < 3; d++) {
+    sched.trainingGames[tgIdx].day = d;
+    fn.renderSched();
+    await open();
+    allowed = rows().filter((b) => !b.disabled).map((b) => b.dataset.team);
+    close();
+  }
+  const [full, over, free] = allowed;
+  fn.setServerAvailable(true);
+  check('Test setup: three teams the other rules allow', !!(full && over && free), [full, over, free].join(', '));
+
+  await open();
+  const req = asked()[0];
+  check('The picker asks the server for each team’s games, with the schedule on screen and Setup’s "At most"',
+    asked().length === 1 && req.body.sched.trainingGames.some((t) => t.t1 === host && t.t2 === 'TBD') &&
+      Number(req.body.config.setupFields.maxGamesPerTeam) === 5);
+  // 2. Clicking before the count arrives.
+  check('Until the server answers, no team can be picked', rows().length > 0 && rows().every((b) => b.disabled) &&
+    /Checking each team/.test(note()), note());
+  row(free).click();
+  check('… a click on a team does nothing', p.doc.getElementById('tbdPickerModal').classList.contains('active') &&
+    fn.getSched().trainingGames[tgIdx].t2 === 'TBD');
+  p.release(200, answer(req.body));
+  await tick(20);
+  // 1. A team already at "At most".
+  check('A team that already plays "At most" is greyed out, with the reason', row(full).disabled &&
+    reason(full) === 'already plays 5 games, the most allowed (Setup → At most)', reason(full));
+  check('A team above it says so', row(over).disabled && reason(over) === 'already plays 6 games, above At most (5)', reason(over));
+  check('A team below it can be picked', !row(free).disabled);
+  check('The picker says which teams are disabled', note() === 'Teams that already play 5 games (Setup → At most) are disabled.', note());
+  check('Greyed-out teams are listed after the ones that can be picked',
+    rows().indexOf(row(full)) > rows().indexOf(row(free)) && rows().indexOf(row(over)) > rows().indexOf(row(free)));
+  row(full).click();
+  check('Clicking a greyed-out team does nothing', fn.getSched().trainingGames[tgIdx].t2 === 'TBD');
+  close();
+
+  // An answer for a picker that was closed is not used by the next one.
+  await open();
+  close();
+  await open();
+  p.release(200, { min: 4, max: 5, teams: div.teams.map((t) => ({ div: div.name, team: t, fewest: 4, most: 5 })) });
+  await tick(20);
+  check('An answer for a closed picker is ignored', /Checking each team/.test(note()) && rows().every((b) => b.disabled), note());
+  p.release(200, answer(asked()[asked().length - 1].body));
+  await tick(20);
+  check('… the open picker uses its own answer', !row(free).disabled && row(full).disabled);
+  close();
+
+  // 4. Raising "At most" in Setup makes the team pickable.
+  p.doc.getElementById('maxGamesPerTeam').value = '6';
+  await open();
+  check('The picker sends the new "At most"', Number(asked()[asked().length - 1].body.config.setupFields.maxGamesPerTeam) === 6);
+  p.release(200, answer(asked()[asked().length - 1].body));
+  await tick(20);
+  check('With "At most" raised to 6, the team with 5 games can be picked; the one with 6 cannot',
+    !row(full).disabled && row(over).disabled && reason(over) === 'already plays 6 games, the most allowed (Setup → At most)',
+    reason(over));
+  row(full).click();
+  await tick(20);
+  check('Picking it sets the opponent', fn.getSched().trainingGames[tgIdx].t2 === full);
+  p.doc.getElementById('maxGamesPerTeam').value = '5';
+  fn.getSched().trainingGames[tgIdx].t2 = 'TBD';
+  fn.renderSched();
+
+  // 3. No server: the picker says games per team were not checked.
+  const before = asked().length;
+  p.routes['/api/games-per-team'] = () => [500, { error: 'boom' }];
+  await open();
+  await tick(20);
+  check('A server error: the picker says games per team were not checked, and teams can be picked',
+    /^Games per team were not checked \(the server could not count them\)/.test(note()) && !row(full).disabled, note());
+  close();
+  fn.setServerAvailable(false);
+  await open();
+  check('No server: it says so at once, asks nothing, and teams can be picked',
+    /^Games per team were not checked \(no server\)/.test(note()) && asked().length === before + 1 && !row(full).disabled, note());
+  close();
+  fn.setServerAvailable(true);
+  p.doc.getElementById('maxGamesPerTeam').value = '';
+  await open();
+  check('"At most" not filled in: not checked, and it says to fix Setup first',
+    /first fix “Games per team” in Setup/.test(note()) && asked().length === before + 1, note());
+  close();
+  p.doc.getElementById('maxGamesPerTeam').value = '5';
+  check('No script errors on page 0f', p.pageErrors.length === 0, p.pageErrors.join(' | '));
+  p.win.close();
+}
+
 // ── Page 1 ───────────────────────────────────────────────────────────────────
 async function pageOne() {
   section('FLOW 1 — Generate: the page receives a real solver result');
@@ -1031,6 +1158,7 @@ async function pageTwo(savedText, beforeSave) {
   await pageZeroB();
   await pageZeroD();
   await pageZeroE();
+  await pageZeroF();
   const { savedText, beforeSave } = await pageOne();
   await pageTwo(savedText, beforeSave);
   console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + knownCount + ' known issues');

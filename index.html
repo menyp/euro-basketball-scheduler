@@ -8733,28 +8733,44 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       });
     });
 
+    // Games per team over the tournament (#113): the server's rule checker
+    // counts them. gpt is 'checking' until it answers, then { max, most } or
+    // { notChecked: why }. Until then no team can be picked.
+    var gpt = _cpSatAvailable ? 'checking' : { notChecked: 'no server' };
+    var gptSetup = readGamesPerTeam();
+    if (gptSetup.problems.length) gpt = { notChecked: 'first fix “Games per team” in Setup' };
+    function _gamesOf(c) {
+      return (gpt && gpt.most && typeof gpt.most[c.team] === 'number') ? gpt.most[c.team] : null;
+    }
+    function _atMost(c) {
+      var n = _gamesOf(c);
+      return n !== null && n >= gpt.max;
+    }
+
     // Tier the candidates so the best choices float to the top and within
     // each tier we sort by rest gap descending (more rest = better, even
     // among teams that are below the threshold).
     //   0 = viable (green / white) — rest OK, not at gpd, not blocked
     //   1 = PO-pending (yellow)
     //   2 = below rest threshold (yellow)
-    //   3 = at GPD / same slot / venue-blocked — disabled (red)
+    //   3 = at GPD / same slot / venue-blocked / at "At most" — disabled (red)
     function _tier(c) {
-      if (c.sameSlot || c.atGPD || c.blocked) return 3;
+      if (c.sameSlot || c.atGPD || c.blocked || _atMost(c)) return 3;
       if (c.poPending) return 1;
       if (!c.restOK) return 2;
       return 0;
     }
-    candidates.sort(function(a, b) {
-      var ta = _tier(a), tb = _tier(b);
-      if (ta !== tb) return ta - tb;
-      // Larger gap first (Infinity = free day = best). Falls through to
-      // alphabetical for teams whose gaps are equal (notably the poPending
-      // tier where everyone has Infinity).
-      if (a.gap !== b.gap) return b.gap - a.gap;
-      return a.team.localeCompare(b.team);
-    });
+    function _sortCandidates() {
+      candidates.sort(function(a, b) {
+        var ta = _tier(a), tb = _tier(b);
+        if (ta !== tb) return ta - tb;
+        // Larger gap first (Infinity = free day = best). Falls through to
+        // alphabetical for teams whose gaps are equal (notably the poPending
+        // tier where everyone has Infinity).
+        if (a.gap !== b.gap) return b.gap - a.gap;
+        return a.team.localeCompare(b.team);
+      });
+    }
 
     function fmtGap(g) {
       if (!isFinite(g)) return 'free on Day ' + (day + 1);
@@ -8775,6 +8791,12 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       } else if (c.blocked) {
         reason = 'blocked from ' + (loc || 'this venue');
         color = '#fca5a5'; bg = 'rgba(239,68,68,.12)'; disabled = ' disabled';
+      } else if (_atMost(c)) {
+        var n = _gamesOf(c);
+        reason = n > gpt.max
+          ? 'already plays ' + n + ' games, above At most (' + gpt.max + ')'
+          : 'already plays ' + n + ' games, the most allowed (Setup → At most)';
+        color = '#fca5a5'; bg = 'rgba(239,68,68,.12)'; disabled = ' disabled';
       } else if (c.poPending) {
         reason = 'PO games pending — set RR scores first';
         color = '#fcd34d'; bg = 'rgba(245,158,11,.12)';
@@ -8788,37 +8810,91 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         reason = fmtGap(c.gap);
         color = '#cbd5e0'; bg = 'rgba(255,255,255,.04)';
       }
+      if (gpt === 'checking') disabled = ' disabled';   // not before the count is known
       return '<button class="tbd-pick-row" data-team="' + escHtml(c.team) + '"' + disabled
            + ' style="display:flex;justify-content:space-between;align-items:center;width:100%;'
-           +   'padding:8px 12px;margin:3px 0;border:1px solid rgba(255,255,255,.08);'
+           +   'gap:12px;padding:8px 12px;margin:3px 0;border:1px solid rgba(255,255,255,.08);'
            +   'border-radius:6px;background:' + bg + ';color:#fff;text-align:left;font-size:13px;'
            +   'cursor:' + (disabled ? 'not-allowed;opacity:.5' : 'pointer') + ';font-family:inherit">'
            + '<span style="font-weight:600">' + escHtml(c.team) + '</span>'
-           + '<span style="font-size:11px;color:' + color + ';font-weight:600">' + reason + '</span>'
+           + '<span style="font-size:11px;color:' + color + ';font-weight:600;text-align:right">' + reason + '</span>'
            + '</button>';
     }
 
-    var listHtml = candidates.length
-      ? candidates.map(rowHtml).join('')
-      : '<div style="padding:14px;opacity:.65;font-style:italic;text-align:center">No same-division teams available.</div>';
-
     var modal = document.getElementById('tbdPickerModal');
     document.getElementById('tbdPickerTitle').textContent = opts.title || 'Pick opponent';
-    document.getElementById('tbdPickerSub').innerHTML =
-      'Day ' + (day + 1) + ' &middot; ' + escHtml(time) + ' &middot; '
-      + escHtml(court) + ' (' + escHtml(loc) + ') &middot; ' + escHtml(divName)
-      + '<br><span style="opacity:.7">Free-day teams first; teams that would break the rest rule are disabled.</span>';
-    document.getElementById('tbdPickerList').innerHTML = listHtml;
+    function render() {
+      _sortCandidates();
+      var gptLine;
+      if (gpt === 'checking') {
+        gptLine = '<span class="tbd-gpt-note" style="opacity:.7">Checking each team’s games in the tournament…</span>';
+      } else if (gpt.notChecked) {
+        gptLine = '<span class="tbd-gpt-note" style="color:#fcd34d">Games per team were not checked ('
+          + escHtml(gpt.notChecked) + '): make sure no team plays more than “At most” in Setup.</span>';
+      } else {
+        gptLine = '<span class="tbd-gpt-note" style="opacity:.7">Teams that already play ' + gpt.max
+          + ' games (Setup → At most) are disabled.</span>';
+      }
+      document.getElementById('tbdPickerSub').innerHTML =
+        'Day ' + (day + 1) + ' &middot; ' + escHtml(time) + ' &middot; '
+        + escHtml(court) + ' (' + escHtml(loc) + ') &middot; ' + escHtml(divName)
+        + '<br><span style="opacity:.7">Free-day teams first; teams that would break the rest rule are disabled.</span>'
+        + '<br>' + gptLine;
+      var list = document.getElementById('tbdPickerList');
+      list.innerHTML = candidates.length
+        ? candidates.map(rowHtml).join('')
+        : '<div style="padding:14px;opacity:.65;font-style:italic;text-align:center">No same-division teams available.</div>';
+      list.querySelectorAll('.tbd-pick-row').forEach(function(btn) {
+        btn.onclick = function() {
+          if (btn.disabled) return;
+          modal.classList.remove('active');
+          onPick(btn.dataset.team);
+        };
+      });
+    }
+    render();
     modal.classList.add('active');
-
-    var list = document.getElementById('tbdPickerList');
-    list.querySelectorAll('.tbd-pick-row').forEach(function(btn) {
-      btn.onclick = function() {
-        if (btn.disabled) return;
-        modal.classList.remove('active');
-        onPick(btn.dataset.team);
-      };
+    if (gpt !== 'checking') return;
+    var ask = ++_gptAsked;
+    _fetchGamesPerTeam(divName, function(answer, why) {
+      // A picker closed or opened again since: this answer is not for it.
+      if (ask !== _gptAsked || !modal.classList.contains('active')) return;
+      gpt = answer || { notChecked: why || 'the server did not answer' };
+      render();
     });
+  }
+
+  // Each team's games over the whole tournament, from the server's rule
+  // checker (/api/games-per-team, #113), for the division's teams:
+  // cb({ max, most: { team: n } }) or cb(null, why) when it could not count.
+  var _gptAsked = 0;
+  function _fetchGamesPerTeam(divName, cb) {
+    var done = false;
+    function finish(answer, why) {
+      if (done) return;
+      done = true;
+      cb(answer, why);
+    }
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/games-per-team', true);
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.timeout = 20000;
+    xhr.onload = function() {
+      var data = null;
+      try { data = JSON.parse(xhr.responseText); } catch (e) { /* not JSON */ }
+      if (xhr.status !== 200 || !data || data.error || !Array.isArray(data.teams) || typeof data.max !== 'number') {
+        finish(null, 'the server could not count them');
+        return;
+      }
+      var most = {};
+      data.teams.forEach(function(t) { if (t.div === divName) most[t.team] = t.most; });
+      finish({ max: data.max, most: most });
+    };
+    xhr.onerror = function() { finish(null, 'the server did not answer'); };
+    xhr.ontimeout = function() { finish(null, 'the server did not answer in time'); };
+    try {
+      xhr.send(JSON.stringify({ config: _buildSolverConfig(), sched: sched }));
+    } catch (e) { finish(null, 'the server did not answer'); }
   }
 
   // Manual "Add Training Game" flow — opens the t1 modal pre-filled with the

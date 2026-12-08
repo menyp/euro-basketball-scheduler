@@ -33,6 +33,28 @@ def test_validate_requires_config_and_games(client):
     assert "error" in resp.get_json()
 
 
+def test_games_per_team_requires_config_and_sched(client):
+    resp = client.post("/api/games-per-team", json={"config": {}})  # missing 'sched'
+    assert resp.status_code == 400
+    assert "error" in resp.get_json()
+
+
+def test_games_per_team_counts_each_team(client):
+    # #113: the Edit Mode opponent picker asks this before it opens.
+    teams = ["T1", "T2", "T3", "T4"]
+    cfg = {"divisions": [{"name": "U14 BOYS", "teams": teams, "manualGroups": [teams]}],
+           "setupFields": {"maxGamesPerTeam": 5}}
+    pairs = [(a, b) for i, a in enumerate(teams) for b in teams[i + 1:]]
+    sched = {"gameDays": [{"label": "Day 1", "divs": [{"name": "U14 BOYS", "groups": {"U14 BOYS Group A": {
+        "games": [{"t1": a, "t2": b, "time": "09:00", "court": "Court %d" % i} for i, (a, b) in enumerate(pairs)]}}}]}],
+        "trainingGames": [{"day": 0, "divName": "U14 BOYS", "t1": "T1", "t2": "TBD", "time": "12:00", "court": "Court 1"}]}
+    resp = client.post("/api/games-per-team", json={"config": cfg, "sched": sched})
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data["max"] == 5
+    assert {t["team"]: t["most"] for t in data["teams"]} == {"T1": 4, "T2": 3, "T3": 3, "T4": 3}
+
+
 def test_health_report_requires_config_and_games(client):
     resp = client.post("/api/health-report", json={"games": []})  # missing 'config'
     assert resp.status_code == 400
