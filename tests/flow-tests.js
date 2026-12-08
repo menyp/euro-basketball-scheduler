@@ -873,6 +873,65 @@ async function pageZeroF() {
     /first fix “Games per team” in Setup/.test(note()) && asked().length === before + 1, note());
   close();
   p.doc.getElementById('maxGamesPerTeam').value = '5';
+
+  // #128: "Add Training Game" — the first team follows "At most" too.
+  section('FLOW 0f — Add Training Game: the first team follows "At most" too (#128)');
+  const slot = { dayIdx: sched.trainingGames[tgIdx].day, time: '09:00', court: 'Court 98', loc: 'Blanes' };
+  const atg = p.doc.getElementById('addTrainingGameModal');
+  const hostSel = p.doc.getElementById('atgTournamentTeam');
+  const opt = (t) => [...hostSel.options].find((o) => o.value === div.name + '\x00' + t);
+  const atgNote = () => p.doc.getElementById('atgGptNote').textContent;
+  const closeAtg = () => p.doc.getElementById('atgCancel').click();
+  p.routes['/api/games-per-team'] = () => 'hold';
+  const n0 = asked().length;
+  fn.openAddTrainingGame(slot);
+  await tick(20);
+  check('Opening it asks the server for each team’s games', asked().length === n0 + 1);
+  check('Until the answer comes, no team can be chosen', hostSel.disabled && /Checking each team/.test(atgNote()), atgNote());
+  p.release(200, answer(asked()[asked().length - 1].body));
+  await tick(20);
+  check('A team that already plays "At most" can’t be chosen, with the reason', opt(full).disabled &&
+    / — already plays 5 games, the most allowed \(Setup → At most\)$/.test(opt(full).textContent), opt(full).textContent);
+  check('A team above it says so', opt(over).disabled && / — already plays 6 games, above At most \(5\)$/.test(opt(over).textContent),
+    opt(over).textContent);
+  check('A team below it can be chosen, and its name is unchanged',
+    !hostSel.disabled && !opt(free).disabled && opt(free).textContent === '[' + div.name + ']  ' + free);
+  check('The window says which teams can’t be chosen', atgNote() === 'Teams that already play 5 games (Setup → At most) can’t be chosen.', atgNote());
+  // Even if a full team ends up chosen, Next refuses it.
+  hostSel.value = div.name + '\x00' + full;
+  const shown = toastsSaying(p, /Pick another team/);
+  p.doc.getElementById('atgNext').click();
+  await tick(20);
+  check('"Pick opponent" refuses a team already at "At most"', toastsSaying(p, /Pick another team/) === shown + 1 &&
+    atg.classList.contains('active') && !p.doc.getElementById('tbdPickerModal').classList.contains('active'));
+  hostSel.value = div.name + '\x00' + free;
+  p.doc.getElementById('atgNext').click();
+  await tick(20);
+  check('With a team below it, the opponent picker opens', !atg.classList.contains('active') &&
+    p.doc.getElementById('tbdPickerModal').classList.contains('active'));
+  p.release(200, answer(asked()[asked().length - 1].body));
+  await tick(20);
+  close();
+  // An answer that comes after the window was closed is not used.
+  fn.openAddTrainingGame(slot);
+  await tick(20);
+  closeAtg();
+  fn.openAddTrainingGame(slot);
+  await tick(20);
+  p.release(200, { min: 4, max: 5, teams: [] });
+  await tick(20);
+  check('An answer for a closed window is ignored', hostSel.disabled && /Checking each team/.test(atgNote()), atgNote());
+  p.release(200, answer(asked()[asked().length - 1].body));
+  await tick(20);
+  closeAtg();
+  fn.setServerAvailable(false);
+  const n1 = asked().length;
+  fn.openAddTrainingGame(slot);
+  check('No server: it says games per team were not checked, and every team can be chosen',
+    /^Games per team were not checked \(no server\)/.test(atgNote()) && !hostSel.disabled && !opt(full).disabled &&
+      asked().length === n1, atgNote());
+  closeAtg();
+  fn.setServerAvailable(true);
   check('No script errors on page 0f', p.pageErrors.length === 0, p.pageErrors.join(' | '));
   p.win.close();
 }

@@ -817,6 +817,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       <select id="atgTournamentTeam" style="width:100%;padding:8px 10px;background:rgba(255,255,255,.06);color:#fff;border:1px solid rgba(255,255,255,.12);border-radius:6px;font-family:inherit;font-size:13px">
         <option value="">— select a team —</option>
       </select>
+      <div id="atgGptNote" style="font-size:11px;margin-top:6px;line-height:1.5"></div>
     </div>
     <div id="atgTabExternal" style="margin-bottom:14px;display:none">
       <div style="font-size:11px;color:#94a3b8;margin-bottom:6px">Team name (non-tournament):</div>
@@ -1013,7 +1014,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     runScheduleAudit: function() { return runScheduleAudit(); },
     auditHtml: function() { renderAuditReport(runScheduleAudit()); return document.getElementById('auditContent').innerHTML; },
     moveWarnings: function(t1, t2, dayIdx, time, loc) { return WarningService.check(t1, t2, dayIdx, time, loc); },
-    getSched: function() { return sched; }
+    getSched: function() { return sched; },
+    // Edit Mode's "+ Training Game" on an empty slot (#128).
+    openAddTrainingGame: function(slot) { openAddTrainingGameModal(slot); }
   };
   var sched = {};
   var scheduleWarnings = [];  // amber / soft warnings (club conflicts etc.)
@@ -8736,11 +8739,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     // Games per team over the tournament (#113): the server's rule checker
     // counts them. gpt is 'checking' until it answers, then { max, most } or
     // { notChecked: why }. Until then no team can be picked.
-    var gpt = _cpSatAvailable ? 'checking' : { notChecked: 'no server' };
-    var gptSetup = readGamesPerTeam();
-    if (gptSetup.problems.length) gpt = { notChecked: 'first fix “Games per team” in Setup' };
+    var gpt = _gptStart();
     function _gamesOf(c) {
-      return (gpt && gpt.most && typeof gpt.most[c.team] === 'number') ? gpt.most[c.team] : null;
+      var k = divName + '\x00' + c.team;
+      return (gpt && gpt.most && typeof gpt.most[k] === 'number') ? gpt.most[k] : null;
     }
     function _atMost(c) {
       var n = _gamesOf(c);
@@ -8856,7 +8858,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     modal.classList.add('active');
     if (gpt !== 'checking') return;
     var ask = ++_gptAsked;
-    _fetchGamesPerTeam(divName, function(answer, why) {
+    _fetchGamesPerTeam(function(answer, why) {
       // A picker closed or opened again since: this answer is not for it.
       if (ask !== _gptAsked || !modal.classList.contains('active')) return;
       gpt = answer || { notChecked: why || 'the server did not answer' };
@@ -8865,10 +8867,15 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   }
 
   // Each team's games over the whole tournament, from the server's rule
-  // checker (/api/games-per-team, #113), for the division's teams:
-  // cb({ max, most: { team: n } }) or cb(null, why) when it could not count.
+  // checker (/api/games-per-team, #113): cb({ max, most: { div + '\x00' +
+  // team: n } }) or cb(null, why) when it could not count.
   var _gptAsked = 0;
-  function _fetchGamesPerTeam(divName, cb) {
+  // Where a count starts: 'checking' (ask the server), or { notChecked: why }.
+  function _gptStart() {
+    if (readGamesPerTeam().problems.length) return { notChecked: 'first fix “Games per team” in Setup' };
+    return _cpSatAvailable ? 'checking' : { notChecked: 'no server' };
+  }
+  function _fetchGamesPerTeam(cb) {
     var done = false;
     function finish(answer, why) {
       if (done) return;
@@ -8887,7 +8894,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         return;
       }
       var most = {};
-      data.teams.forEach(function(t) { if (t.div === divName) most[t.team] = t.most; });
+      data.teams.forEach(function(t) { most[t.div + '\x00' + t.team] = t.most; });
       finish({ max: data.max, most: most });
     };
     xhr.onerror = function() { finish(null, 'the server did not answer'); };
@@ -8902,6 +8909,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // runOpponentPicker fires for t2; on confirm we append a new training game
   // and (if free-text + zone) a teamZones entry.
   var _atgPending = null; // { dayIdx, time, court, loc }
+  var _atgGpt = null;     // the host list's games per team (#128): see _gptStart
   function openAddTrainingGameModal(slot) {
     _atgPending = slot;
     document.getElementById('atgContext').innerHTML =
@@ -8934,7 +8942,57 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var noneRadio = document.querySelector('input[name=atgZone][value=""]');
     if (noneRadio) noneRadio.checked = true;
     _atgShowTab('tournament');
-    document.getElementById('addTrainingGameModal').classList.add('active');
+    // A team that already plays "At most" can't be the host either (#128):
+    // the same count and words as the opponent picker (#113).
+    _atgGpt = _gptStart();
+    _atgRenderGpt();
+    var atgModal = document.getElementById('addTrainingGameModal');
+    atgModal.classList.add('active');
+    if (_atgGpt !== 'checking') return;
+    var ask = ++_gptAsked;
+    _fetchGamesPerTeam(function(answer, why) {
+      if (ask !== _gptAsked || !atgModal.classList.contains('active')) return;
+      _atgGpt = answer || { notChecked: why || 'the server did not answer' };
+      _atgRenderGpt();
+    });
+  }
+  // The games a host team ('div\x00team') already plays, when counted.
+  function _atgGames(key) {
+    var g = _atgGpt;
+    return (g && g.most && typeof g.most[key] === 'number') ? g.most[key] : null;
+  }
+  function _atgFull(key) {
+    var n = _atgGames(key);
+    return n !== null && n >= _atgGpt.max;
+  }
+  function _atgRenderGpt() {
+    var tSel = document.getElementById('atgTournamentTeam');
+    var g = _atgGpt;
+    Array.prototype.forEach.call(tSel.options, function(opt) {
+      if (!opt.value) return;
+      var sep = opt.value.indexOf('\x00');
+      var label = '[' + opt.value.substring(0, sep) + ']  ' + opt.value.substring(sep + 1);
+      var n = _atgGames(opt.value);
+      opt.disabled = _atgFull(opt.value);
+      opt.textContent = !opt.disabled ? label : label + ' — ' + (n > g.max
+        ? 'already plays ' + n + ' games, above At most (' + g.max + ')'
+        : 'already plays ' + n + ' games, the most allowed (Setup → At most)');
+    });
+    if (tSel.value && _atgFull(tSel.value)) tSel.value = '';
+    // Not before the count is known.
+    tSel.disabled = g === 'checking';
+    var note = document.getElementById('atgGptNote');
+    if (g === 'checking') {
+      note.style.color = '#94a3b8';
+      note.textContent = 'Checking each team’s games in the tournament…';
+    } else if (g.notChecked) {
+      note.style.color = '#fcd34d';
+      note.textContent = 'Games per team were not checked (' + g.notChecked
+        + '): make sure no team plays more than “At most” in Setup.';
+    } else {
+      note.style.color = '#94a3b8';
+      note.textContent = 'Teams that already play ' + g.max + ' games (Setup → At most) can’t be chosen.';
+    }
   }
   function _atgShowTab(name) {
     document.querySelectorAll('#addTrainingGameModal .atg-tab').forEach(function(btn) {
@@ -8965,6 +9023,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       if (!raw) {
         showToast('Pick a team',
           'Select a tournament team or switch to External.', 'warn');
+        return;
+      }
+      if (_atgFull(raw)) {
+        showToast('Pick another team', 'This team already plays the most games allowed (Setup → At most).', 'warn');
         return;
       }
       var sep = raw.indexOf('\x00');

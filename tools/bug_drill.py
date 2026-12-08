@@ -539,10 +539,10 @@ BUGS = [
     ('AM5', 'The picker uses 5 instead of Setup\'s "At most"', 'index.html',
      [('      finish({ max: data.max, most: most });', '      finish({ max: 5, most: most });')], ['page-flow']),
     ('AM6', 'With no server the picker does not say games per team were not checked', 'index.html',
-     [("    var gpt = _cpSatAvailable ? 'checking' : { notChecked: 'no server' };",
-       "    var gpt = _cpSatAvailable ? 'checking' : { max: 99, most: {} };")], ['page-flow']),
+     [("    return _cpSatAvailable ? 'checking' : { notChecked: 'no server' };",
+       "    return _cpSatAvailable ? 'checking' : { max: 99, most: {} };")], ['page-flow']),
     ('AM7', 'A broken "At most" in Setup is counted anyway', 'index.html',
-     [("    if (gptSetup.problems.length) gpt = { notChecked: 'first fix “Games per team” in Setup' };", '')],
+     [("    if (readGamesPerTeam().problems.length) return { notChecked: 'first fix “Games per team” in Setup' };", '')],
      ['page-flow']),
     ('AM8', 'The count leaves out a group with a game missing', 'referee.py',
      [('_team_game_ranges(setup, games, tokens, complete_only=False)',
@@ -552,6 +552,18 @@ BUGS = [
     ('AM10', 'The games-per-team endpoint ignores the schedule', 'app.py',
      [("referee.games_per_team(body['config'], body['sched'])", "referee.games_per_team(body['config'], {})")],
      ['python']),
+    # Add Training Game: the first team follows "At most" too (#128).
+    ('AT1', 'Add Training Game lets a team at "At most" be the first team', 'index.html',
+     [('      opt.disabled = _atgFull(opt.value);', '      opt.disabled = false;')], ['page-flow']),
+    ('AT2', '"Pick opponent" accepts a first team already at "At most"', 'index.html',
+     [('      if (_atgFull(raw)) {', '      if (false) {')], ['page-flow']),
+    ('AT3', 'The first team can be chosen before the count arrives', 'index.html',
+     [("    tSel.disabled = g === 'checking';", '    tSel.disabled = false;')], ['page-flow']),
+    ('AT4', 'An answer for a closed Add Training Game window is used by the next one', 'index.html',
+     [("      if (ask !== _gptAsked || !atgModal.classList.contains('active')) return;",
+       "      if (!atgModal.classList.contains('active')) return;")], ['page-flow']),
+    ('AT5', 'Add Training Game greys out only teams above "At most" (off by one)', 'index.html',
+     [('    return n !== null && n >= _atgGpt.max;', '    return n !== null && n > _atgGpt.max;')], ['page-flow']),
 ]
 
 
