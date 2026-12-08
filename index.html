@@ -20,6 +20,16 @@ header img:hover{filter:drop-shadow(0 0 14px rgba(255,107,0,0.9))}
 .sticky-top{position:sticky;top:0;z-index:100}
 .tabs-bar{background:var(--n3);display:flex;align-items:stretch;border-bottom:2px solid var(--b)}
 .tabs{display:flex;overflow-x:auto;flex:1}
+.solve-bar{background:#2a1a10;border-bottom:1px solid rgba(255,107,0,.55);padding:7px 22px;font-size:12px;line-height:1.5;color:#fff}
+.solve-bar-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.solve-bar-text{font-family:'Montserrat',sans-serif;font-weight:700}
+.solve-bar-label{text-transform:uppercase;letter-spacing:1px;color:#FF6B00}
+.solve-bar-actions{display:flex;gap:8px}
+.solve-bar-btn{border-radius:6px;cursor:pointer;font-weight:700;font-size:11px;padding:4px 12px;font-family:'Montserrat',sans-serif;letter-spacing:.5px}
+.solve-bar-use{background:rgba(255,107,0,.18);color:#FFB37A;border:1px solid rgba(255,107,0,.55)}
+.solve-bar-cancel{background:rgba(239,68,68,.12);color:#fca5a5;border:1px solid rgba(239,68,68,.4)}
+.solve-bar-note{font-size:11px;color:var(--g);margin-top:2px}
+.solve-bar-notify{margin-left:14px;color:#FFB37A;text-decoration:none;font-weight:700}
 .tab{padding:13px 22px;font-family:'Montserrat',sans-serif;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:var(--g);cursor:pointer;border:none;background:none;border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap;transition:all .2s}
 .tab.active{color:var(--o);border-bottom-color:var(--o);background:rgba(255,107,0,.08)}
 .main{max-width:760px;margin:0 auto;padding:22px 16px}
@@ -325,6 +335,17 @@ footer span{color:var(--o)}
       <button class="settings-item settings-item-danger" id="resetFullBtn"><span class="settings-item-icon">&#x26A0;&#xFE0F;</span>Full Reset</button>
     </div>
   </div>
+  </div>
+  <!-- While Generate runs (#54): the same progress as the Generate button, on every tab but Setup. -->
+  <div class="solve-bar" id="solveBar" role="status" style="display:none">
+    <div class="solve-bar-row">
+      <span class="solve-bar-text" id="solveBarText"></span>
+      <span class="solve-bar-actions">
+        <button type="button" class="solve-bar-btn solve-bar-use" id="solveBarUse" style="display:none">&#10003; Use the best so far</button>
+        <button type="button" class="solve-bar-btn solve-bar-cancel" id="solveBarCancel">&#10005; Cancel</button>
+      </span>
+    </div>
+    <div class="solve-bar-note">Changes you make now are not in this schedule. Keep this page open.<a href="#" class="solve-bar-notify" id="solveBarNotify" style="display:none"></a></div>
   </div>
 </div>
 
@@ -1095,6 +1116,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     if (id === 'standings') renderStandings();
     // A Setup or Groups change since the rule check shows on the way back (#49).
     if (id === 'schedule') refreshRuleCheckBox();
+    // A running Generate shows under the tabs, except on Setup (#54).
+    _renderSolveBar();
     window.scrollTo(0, 0);
   }
   document.getElementById('tab-setup').addEventListener('click', function () { switchTab('setup'); });
@@ -5567,10 +5590,131 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   }
   _checkServer(2000);
 
+  // ── Progress you can see (#54) ───────────────────────────────────────────
+  // While Generate runs: a slim bar under the tabs (on every tab but Setup,
+  // where the Generate button shows the same), the browser tab's title, and
+  // pop-up notifications if the organiser turned them on. Closing or
+  // reloading the page asks first.
+  var APP_TITLE = document.title;
+  var SHORT_TITLE = 'EYBC Scheduler';
+  var _solveUi = null;     // while Generate runs: { elapsed, step, canUse, asking }
+  var _notifyOn = false;   // pop-up notifications: only when the organiser turns them on
+  var _awayTitle = '';     // how Generate ended, in the title until the organiser comes back
+
+  // The organiser is not looking: another browser tab, or another window.
+  function _pageAway() {
+    return !!document.hidden || (typeof document.hasFocus === 'function' && !document.hasFocus());
+  }
+  function _shortElapsed(secs) {
+    secs = Math.max(0, Math.floor(secs || 0));
+    return secs < 60 ? secs + 's' : Math.floor(secs / 60) + 'm';
+  }
+  function _refreshTitle() {
+    var t = _solveUi
+      ? (_solveUi.asking ? '❓ Your answer is needed' : '⏳ ' + _shortElapsed(_solveUi.elapsed))
+      : _awayTitle;
+    document.title = t ? t + ' · ' + SHORT_TITLE : APP_TITLE;
+  }
+  function _renderSolveBar() {
+    var bar = document.getElementById('solveBar');
+    if (!bar) return;
+    var setupTab = document.getElementById('tab-setup');
+    var onSetup = !!(setupTab && setupTab.classList.contains('active'));
+    bar.style.display = _solveUi && !onSetup ? '' : 'none';
+    var notify = document.getElementById('solveBarNotify');
+    if (notify) {
+      notify.style.display = window.Notification ? '' : 'none';
+      notify.textContent = _notifyOn ? '🔔 Notifications on (click to turn off)' : '🔔 Notify me';
+    }
+    if (!_solveUi) return;
+    document.getElementById('solveBarText').innerHTML = '<span class="solve-bar-label">⏳ Generating</span> · '
+      + _fmtMMSS(_solveUi.elapsed) + (_solveUi.step ? ' · ' + escHtml(_solveUi.step) : '');
+    document.getElementById('solveBarUse').style.display = _solveUi.canUse ? '' : 'none';
+  }
+  // Generate is running: what it shows now.
+  function solveUiShow(state) {
+    _solveUi = state;
+    _awayTitle = '';
+    _renderSolveBar();
+    _refreshTitle();
+  }
+  // Generate stopped: no bar, the usual title.
+  function solveUiStop() {
+    _solveUi = null;
+    _renderSolveBar();
+    _refreshTitle();
+  }
+  // How it ended: 'ready' or 'none'. An organiser who is away sees it in the
+  // title (and a pop-up, if turned on) until they come back.
+  function solveUiOutcome(kind) {
+    _awayTitle = _pageAway() ? (kind === 'ready' ? '✅ Schedule ready' : '⚠️ No schedule') : '';
+    _refreshTitle();
+    if (kind === 'ready') _notify('Schedule ready', 'The new schedule is on the Schedule tab.');
+    else _notify('No schedule was made', 'Open the scheduler to see why.');
+  }
+  function _notify(title, body) {
+    var N = window.Notification;
+    if (!_notifyOn || !N || N.permission !== 'granted' || !_pageAway()) return;
+    try {
+      var n = new N(title, { body: body, tag: 'eybc-generate' });
+      n.onclick = function() { try { window.focus(); n.close(); } catch (e) {} };
+    } catch (e) { /* some browsers only notify from a service worker */ }
+  }
+  // "🔔 Notify me": the browser asks for permission once. The page never asks by itself.
+  function _toggleNotifications() {
+    var N = window.Notification;
+    if (!N) return;
+    if (_notifyOn) { _notifyOn = false; _renderSolveBar(); return; }
+    if (N.permission === 'denied') {
+      showToast('Notifications are blocked',
+        'This browser blocks notifications from this page. You can allow them in the browser’s site settings.', 'warn');
+      return;
+    }
+    var answered = false;
+    function done(result) {
+      if (answered) return;
+      answered = true;
+      if (result === 'granted') {
+        _notifyOn = true;
+        showToast('Notifications on',
+          'You get a pop-up when the scheduler asks you something or the schedule is ready, while you are on another page.', 'success');
+      }
+      _renderSolveBar();
+    }
+    if (N.permission === 'granted') { done('granted'); return; }
+    var asked = N.requestPermission(done);   // older browsers answer through the callback
+    if (asked && typeof asked.then === 'function') asked.then(done);
+  }
+  (function() {
+    var use = document.getElementById('solveBarUse');
+    var cancel = document.getElementById('solveBarCancel');
+    var notify = document.getElementById('solveBarNotify');
+    // The bar's buttons do what the Generate button's do, with the same questions.
+    if (use) use.onclick = function() { var b = document.getElementById('_useBestBtn'); if (b) b.click(); };
+    if (cancel) cancel.onclick = function() { var b = document.getElementById('_cancelGenBtn'); if (b) b.click(); };
+    if (notify) notify.onclick = function(e) { e.preventDefault(); _toggleNotifications(); };
+    _renderSolveBar();
+  }());
+  // The organiser comes back: the title is the usual one again.
+  function _cameBack() {
+    if (_awayTitle && !_pageAway()) { _awayTitle = ''; _refreshTitle(); }
+  }
+  document.addEventListener('visibilitychange', _cameBack);
+  window.addEventListener('focus', _cameBack);
+  // Closing or reloading the page while Generate runs: the browser asks first
+  // (in its own words; a page cannot choose them).
+  window.addEventListener('beforeunload', function(e) {
+    if (!_solveUi) return;
+    e.preventDefault();
+    e.returnValue = '';
+    return '';
+  });
+
   // A Generate that made no schedule (#48): one message, OK only, in plain
   // words. Nothing falls back to the backup scheduler, and the schedule on
   // screen (if any) stays as it was.
   function _showNoSchedule(title, reasonHtml, whatHtml) {
+    solveUiOutcome('none');
     appConfirm({
       title:      '\u26D4 ' + title,
       message:    '<div class="no-schedule-msg">' + reasonHtml
@@ -5887,6 +6031,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           + '<div style="background:rgba(255,255,255,.15);border-radius:4px;height:6px;margin-top:6px;overflow:hidden">'
           + '<div style="background:#FF6B00;height:100%;width:' + Math.min(elapsed / _denom * 100, 95) + '%;border-radius:4px;transition:width .5s"></div>'
           + '</div></div>';
+        _pushSolveUi();
       }, 1000);
       // Poll the server every 2s for live iteration/phase info.
       var _progressPollTimer = setInterval(function() {
@@ -5975,8 +6120,19 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       };
       genBtn.parentNode.insertBefore(useBtn, genBtn.nextSibling);
 
+      // The bar on the other tabs and the browser tab's title (#54). Its step
+      // line is the Generate button's: the solver step, or else the phase
+      // (between steps, the button shows only the phase).
+      function _pushSolveUi() {
+        if (_solveOver || _cancelled) return;
+        solveUiShow({ elapsed: (Date.now() - _solveStart) / 1000, step: _solveControlText || _solveProgressText,
+                      canUse: useBtn.style.display !== 'none', asking: !!_question });
+      }
+      _pushSolveUi();
+
       function _stopSolveTimer() {
         _solveOver = true;
+        solveUiStop();
         clearInterval(_solveTimer);
         clearInterval(_progressPollTimer);
         genBtn.innerHTML = origText;
@@ -6037,6 +6193,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         if (q && !_question && !_answeredIds[q.id] && !c.stopping && !_appConfirmOpen()) {
           _askSolveQuestion(c, q);
         }
+        _pushSolveUi();
       }
 
       function _askSolveQuestion(c, q) {
@@ -6052,8 +6209,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           _answeredIds[q.id] = true;
           _question = null;
           _sendSolveControl(use ? 'use' : 'keep', q.id);
+          _pushSolveUi();
         });
         _question = { id: q.id, handle: handle };
+        _notify('The scheduler is asking you a question', t.title);
       }
 
       var xhr = new XMLHttpRequest();
@@ -6079,6 +6238,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           try { window.localStorage.setItem(_LAST_SOLVE_KEY, String(_lastSolveDurationSec)); } catch (e) {}
           // Import the solver's result
           _importSolverResult(data, checkedSetupKey);
+          solveUiOutcome('ready');
         } catch(e) {
           _showNoSchedule('No schedule was made: unexpected answer',
             'The scheduler answered something the page could not read.',
