@@ -140,7 +140,8 @@ async function openPage() {
     '/api/health': () => [200, { status: 'ok' }],
     '/api/generate': () => [200, plain(savedResult)],
     '/api/validate': () => [200, { checks: [{ rule: 'Test server: request received', passed: true, violations: [] }], notes: [] }],
-    '/api/health-report': () => [200, { metrics: [] }]
+    '/api/health-report': () => [200, { metrics: [] }],
+    '/api/setup-check': () => [200, { leftovers: [] }]
   };
   // fetch: the progress poll and the organiser's answers (#47). A route may
   // return a Promise (one that never settles plays a silent server).
@@ -229,6 +230,124 @@ function gameOfInput(p, el) {
   const d = sched.gameDays[+el.dataset.day].divs.find((x) => x.name === el.dataset.div);
   const gk = el.dataset.gk;
   return gk && d.groups && d.groups[gk] ? d.groups[gk].games[+el.dataset.gi] : (d.games || [])[+el.dataset.gi];
+}
+
+// ── Page 0g ──────────────────────────────────────────────────────────────────
+async function pageZeroG() {
+  section('FLOW 0g — Nothing hidden: what Generate will use, and the old entries it leaves out (#34)');
+  const p = await openPage();
+  await loadSample(p);
+  await until(() => p.requests.some((r) => r.url === '/api/health'), 2000);
+  await tick(50);
+  const fn = p.win._testExports;
+  const panel = () => p.doc.getElementById('setupUsePanel');
+  const warn = () => panel().querySelector('.setup-use-warn');
+  const asked = () => p.requests.filter((r) => r.url === '/api/setup-check');
+  const groups = async () => { p.doc.getElementById('tab-setup').click(); p.doc.getElementById('tab-groups').click(); await tick(250); };
+
+  check('The panel sits just above the Generate button',
+    !!panel() && panel().nextElementSibling === p.doc.getElementById('genBtn'));
+
+  // What Generate will use, in a few lines.
+  await groups();
+  const nTeams = config.divisions.reduce((n, d) => n + d.teams.length, 0);
+  const txt = panel().textContent;
+  check('It says what Generate will use', txt.indexOf(nTeams + ' in ' + config.divisions.length + ' divisions') !== -1
+    && /\d+ venues · \d+ courts · \d+ days · lunch \d\d:\d\d–\d\d:\d\d/.test(txt), txt.slice(0, 220));
+  check('With nothing left over, there is no warning', !warn());
+  const req = asked().pop();
+  check('The check is asked with the setup Generate sends', !!req && canon(req.body.config) === canon(plain(fn.buildSolverConfig())));
+
+  // Old entries the server found: counted, grouped, and each one on request.
+  const leftovers = [];
+  for (let i = 1; i <= 12; i++) {
+    leftovers.push({ kind: 'teamZone', text: 'Shuttle zone: "OLD CLUB ' + i + '" is not a team of U14 BOYS, so that zone setting does nothing.' });
+  }
+  leftovers.push({ kind: 'venueRule', text: 'Venue rule for division "U19 BOYS": there is no division of that name, so the rule does nothing.' });
+  p.routes['/api/setup-check'] = () => [200, { leftovers }];
+  await groups();
+  check('Old entries are listed, and the panel says Generate won’t use them',
+    !!warn() && /13 entries don’t match today’s setup\. Generate won’t use them/.test(warn().textContent),
+    warn() ? warn().textContent.slice(0, 160) : 'no warning');
+  check('Many of one kind are counted in one line',
+    /12 shuttle zones for teams not in your team list/.test(warn().textContent) && !/OLD CLUB 1"/.test(warn().textContent));
+  check('One of a kind is said in full', /Venue rule for division "U19 BOYS"/.test(warn().textContent));
+  panel().querySelector('.setup-use-show').click();
+  await tick(20);
+  check('"show" lists each one', warn().querySelectorAll('ul ul li').length === 12);
+  panel().querySelector('.setup-use-show').click();
+  await tick(20);
+  check('"hide" folds them again', warn().querySelectorAll('ul ul li').length === 0);
+
+  p.routes['/api/setup-check'] = () => [200, { leftovers: [{ kind: 'teamZone', text: '<img src=x onerror="window.__hit=1">' }] }];
+  await groups();
+  check('A name from the setup is shown as text, never as page code',
+    !panel().querySelector('img') && /<img/.test(warn().textContent) && !p.win.__hit);
+
+  // When there is no answer, the panel says so: never an empty "all clear".
+  p.routes['/api/setup-check'] = () => [500, { error: 'boom' }];
+  await groups();
+  check('When the server cannot check, the panel says so',
+    /Old entries were not checked: the server could not check them/.test(panel().textContent) && !warn());
+  fn.setServerAvailable(false);
+  await groups();
+  check('Without a server, the panel says the old entries were not checked',
+    /Old entries were not checked: the scheduler server is not running/.test(panel().textContent));
+  fn.setServerAvailable(true);
+  p.routes['/api/setup-check'] = () => 'hold';
+  await groups();
+  check('While the server checks, the panel says it is checking', /Checking for old entries/.test(panel().textContent));
+  p.routes['/api/setup-check'] = () => [200, { leftovers: [] }];
+  await groups();
+  p.release(200, { leftovers });
+  await tick(30);
+  check('An older answer does not replace a newer one', !warn() && !/Checking/.test(panel().textContent));
+
+  // A rule's own box never shows another name than the one it holds. A saved
+  // file brings old entries back, so the check loads one (a file needs a schedule).
+  p.doc.getElementById('genBtn').click();
+  await acceptDialogs(p, 400);
+  await until(() => (fn.getSched() || {}).gameDays && fn.getSched().gameDays.length > 0, 3000);
+  const snap = plain(fn.buildSnapshot());
+  const realDiv = config.divisions[0].name;
+  snap.venueRules = [{ divName: 'U19 BOYS', venues: ['Blanes', 'Nowhere Hall'], mode: 'mandatory' }];
+  snap.teamVenueRules = [{ teams: [{ div: realDiv, team: 'OLD CLUB (ENG)' }], venues: ['Nowhere Hall'], mode: 'mandatory' }];
+  snap.teamAvailability = [{ teams: [{ div: realDiv, team: 'OLD CLUB (ENG)' }], day: 0, notBefore: '16:00' }];
+  snap.venueBlackouts = [{ venue: 'Nowhere Hall', day: 0, afterTime: '', beforeTime: '12:00' }];
+  chooseFile(p, 'jsonImportInput', new p.win.File([JSON.stringify(snap)], 'old.json', { type: 'application/json' }));
+  await acceptDialogs(p, 400);
+  await until(() => { const el = p.doc.querySelector('.vr-cat'); return !!el && /U19/.test(el.selectedOptions[0].textContent); }, 2000);
+  const vr = p.doc.querySelector('.vr-cat');
+  check('A Venue Priority Rule whose division is gone shows that division, marked',
+    !!vr && vr.selectedOptions[0].textContent === 'U19 BOYS (not in your teams)', vr ? vr.selectedOptions[0].textContent : 'no rule');
+  const noteIn = (id) => ((p.doc.getElementById(id) || {}).textContent || '');
+  check('Its gone venue is named under its venues',
+    /Also in this rule, not in your venue list: Nowhere Hall\. Generate won’t use it\./.test(noteIn('venueRulesList')));
+  check('A Team Venue Block names its gone team and venue',
+    /not in your team list: OLD CLUB \(ENG\) \(/.test(noteIn('teamVenueRulesList')) && /not in your venue list: Nowhere Hall/.test(noteIn('teamVenueRulesList')));
+  check('A late-arrival rule names its gone team', /not in your team list: OLD CLUB \(ENG\) \(/.test(noteIn('teamAvailabilityList')));
+  const vb = p.doc.querySelector('.vb-venue');
+  check('A venue restriction whose venue is gone shows that venue, marked, with a line under it',
+    !!vb && vb.selectedOptions[0].textContent === 'Nowhere Hall (not in your venues)'
+      && /“Nowhere Hall” is not in your venue list\. Generate won’t use this restriction\./.test(noteIn('venueBlackoutList')),
+    vb ? vb.selectedOptions[0].textContent : 'no row');
+  check('Nothing is deleted: the loaded file’s entries are all still there',
+    canon(plain(fn.buildSolverConfig()).teamVenueRules) === canon(snap.teamVenueRules)
+      && canon(plain(fn.buildSolverConfig()).venueBlackouts) === canon(snap.venueBlackouts));
+
+  // Errors and warnings stay until closed; success and info still fade.
+  const delays = [];
+  const realSetTimeout = p.win.setTimeout;
+  p.win.setTimeout = function(f, ms) { delays.push(ms); return realSetTimeout.apply(this, arguments); };
+  fn.showToast('Test error', 'x', 'error');
+  fn.showToast('Test warning', 'x', 'warn');
+  const afterErrors = delays.indexOf(6000) === -1;
+  fn.showToast('Test done', 'x', 'success');
+  p.win.setTimeout = realSetTimeout;
+  check('Errors and warnings stay until closed', afterErrors);
+  check('Success messages still fade after 6 seconds', delays.indexOf(6000) !== -1);
+  check('No script errors on page 0g', p.pageErrors.length === 0, p.pageErrors.join(' | '));
+  p.win.close();
 }
 
 // ── Page 0 ───────────────────────────────────────────────────────────────────
@@ -1218,6 +1337,7 @@ async function pageTwo(savedText, beforeSave) {
   await pageZeroD();
   await pageZeroE();
   await pageZeroF();
+  await pageZeroG();
   const { savedText, beforeSave } = await pageOne();
   await pageTwo(savedText, beforeSave);
   console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + knownCount + ' known issues');

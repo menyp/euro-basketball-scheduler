@@ -172,6 +172,15 @@ footer span{color:var(--o)}
 @media(max-width:500px){.row{flex-direction:column}.hbadge{display:none}.htxt p{display:none}}
 /* ── Duplicate-team toast notifications ── */
 #toast-stack{position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:9999;display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none;min-width:320px;max-width:600px}
+.setup-use{margin-bottom:14px}
+.setup-use-rows{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:13px}
+.setup-use-rows .k{font-family:Montserrat,sans-serif;font-weight:700;color:#94a3b8}
+.setup-use-warn{margin-top:12px;padding:10px 12px;border:1px solid #fbbf24;border-radius:8px;background:rgba(251,191,36,.08);color:#fde68a;font-size:13px}
+.setup-use-warn ul{margin:6px 0 0 18px;padding:0}
+.setup-use-warn ul ul{margin-top:4px;color:#e2e8f0}
+.setup-use-show{background:transparent;border:none;color:#FF6B00;text-decoration:underline;cursor:pointer;font-size:12px;padding:0 2px}
+.setup-use-note{margin-top:10px;font-size:12px;opacity:.75}
+.not-in-setup{font-size:12px;color:#fbbf24;margin-top:4px}
 .toast{pointer-events:all;display:flex;align-items:flex-start;gap:12px;background:#1a1a2e;border:1px solid;border-radius:10px;padding:14px 16px;box-shadow:0 8px 32px rgba(0,0,0,.5);font-family:'Montserrat',sans-serif;font-size:13px;line-height:1.5;animation:toastIn .25s cubic-bezier(.21,1.02,.73,1) both;min-width:320px;max-width:600px}
 .toast.toast-error{border-color:#ef4444;box-shadow:0 8px 32px rgba(239,68,68,.25)}
 .toast.toast-warn{border-color:#f59e0b;box-shadow:0 8px 32px rgba(245,158,11,.2)}
@@ -649,6 +658,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       <p class="help">Review and finalize your groups. You can organize teams into groups, add, remove or move teams between groups. Once groups are finalized, click the button below to generate the schedule.</p>
       <div id="groupsOut"></div>
     </div>
+    <div class="card setup-use" id="setupUsePanel" aria-live="polite"></div>
     <button class="btn-go" id="genBtn">🎯 Generate Tournament Schedule</button>
   </div>
 
@@ -970,6 +980,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   };
   // ── Test exports: pure utility functions for unit-test isolation ─────────────
   window._testExports = {
+    showToast: function(title, msg, type, sticky) { return showToast(title, msg, type, sticky); },
+    refreshSetupUsePanel: function() { refreshSetupUsePanel(); },
+    setupUseState: function() { return _setupUseState; },
     optimalChunkSize: function(n) { return optimalChunkSize(n); },
     chunk: function(arr, size) { return chunk(arr, size); },
     extractCountry: function(name) { return extractCountry(name); },
@@ -2072,7 +2085,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '</div>'
       + '<button class="toast-close" data-tid="' + id + '" title="Dismiss">&times;</button>';
     stack.appendChild(el);
-    if (!sticky) {
+    // Errors and warnings stay until closed (#34): a message that fades can be
+    // missed. Success and info messages still fade.
+    if (!sticky && (type === 'info' || type === 'success')) {
       _toastTimers[id] = setTimeout(function() { dismissToast(id); }, 6000);
     }
     el.querySelector('.toast-close').addEventListener('click', function() {
@@ -3366,6 +3381,157 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     venueRules = out;
   }
 
+  // ── Nothing hidden (#34) ─────────────────────────────────────────────────
+  // A rule's own box never shows something it does not use: names the rule
+  // holds that today's setup does not have are listed plainly, because
+  // Generate leaves them out.
+  function _notInSetupNote(what, names) {
+    if (!names.length) return '';
+    return '<div class="not-in-setup">⚠ Also in this rule, not in your ' + what + ': '
+      + names.map(escHtml).join(', ') + '. Generate won’t use ' + (names.length === 1 ? 'it' : 'them') + '.</div>';
+  }
+  function _teamKeys() {
+    var have = {};
+    divisions.forEach(function(d) { (d.teams || []).forEach(function(t) { have[d.name + '\x00' + t] = true; }); });
+    return have;
+  }
+  function _goneTeams(list) {
+    var have = _teamKeys();
+    return (list || []).filter(function(e) {
+      return e && !have[String(e.div || '').trim() + '\x00' + String(e.team || '').trim()];
+    }).map(function(e) { return (e.team || '?') + ' (' + (e.div || '?') + ')'; });
+  }
+  // Venue names in rules match without case, as in the solver.
+  function _goneVenues(list) {
+    var have = {};
+    sites.forEach(function(st) { if (st.name) have[st.name.toLowerCase()] = true; });
+    return (list || []).filter(function(v) { return v && !have[String(v).toLowerCase()]; });
+  }
+
+  // What Generate will use: a panel above the Generate button with the setup
+  // in a few lines, and the entries that match nothing today (a zone, people
+  // count or rule for a team, division, venue or day the setup does not
+  // have). Generate does not use them. The list is the server's
+  // (/api/setup-check): the same check the RULE CHECK box shows after
+  // Generate, so the two never disagree.
+  var LEFTOVER_GROUPS = {
+    teamZone:      ['shuttle zone', 'shuttle zones', 'for teams not in your team list'],
+    peopleCount:   ['people count', 'people counts', 'for teams not in your team list'],
+    venueRule:     ['Venue Priority Rule note', 'Venue Priority Rule notes', 'about a division or venue not in your setup'],
+    teamVenueRule: ['Team Venue Blocks note', 'Team Venue Blocks notes', 'about a team or venue not in your setup'],
+    zoneVenueRule: ['Zone Venue Blocks note', 'Zone Venue Blocks notes', 'about a zone or venue not in your setup'],
+    closedTime:    ['venue restriction note', 'venue restriction notes', 'about a venue or day not in your setup'],
+    lateArrival:   ['late-arrival note', 'late-arrival notes', 'about a team or day not in your setup'],
+    trainingGame:  ['training game request', 'training game requests', 'that match no team or group']
+  };
+  var _setupUseAsked = 0;
+  var _setupUseTimer = null;
+  var _setupUseState = null;   // null, 'checking', { leftovers: [...] } or { notChecked: why }
+  var _setupUseOpen = {};      // the [show] lists that are open, by kind
+
+  function refreshSetupUsePanel() {
+    if (_setupUseTimer) clearTimeout(_setupUseTimer);
+    _setupUseTimer = setTimeout(_askSetupCheck, 150);
+    _renderSetupUsePanel();
+  }
+  function _askSetupCheck() {
+    _setupUseTimer = null;
+    var ask = ++_setupUseAsked;
+    function finish(state) {
+      if (ask !== _setupUseAsked) return;   // a newer check is on its way
+      _setupUseState = state;
+      _renderSetupUsePanel();
+    }
+    if (!_cpSatAvailable) { finish({ notChecked: 'the scheduler server is not running' }); return; }
+    _setupUseState = 'checking';
+    _renderSetupUsePanel();
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/setup-check', true);
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.timeout = 20000;
+    xhr.onload = function() {
+      var data = null;
+      try { data = JSON.parse(xhr.responseText); } catch (e) { /* not JSON */ }
+      if (xhr.status !== 200 || !data || !Array.isArray(data.leftovers)) {
+        finish({ notChecked: 'the server could not check them' });
+        return;
+      }
+      finish({ leftovers: data.leftovers });
+    };
+    xhr.onerror = function() { finish({ notChecked: 'the server did not answer' }); };
+    xhr.ontimeout = function() { finish({ notChecked: 'the server did not answer in time' }); };
+    try {
+      xhr.send(JSON.stringify({ config: _buildSolverConfig() }));
+    } catch (e) { finish({ notChecked: 'the server did not answer' }); }
+  }
+  function _count(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function _renderSetupUsePanel() {
+    var el = document.getElementById('setupUsePanel');
+    if (!el) return;
+    var cfg = _buildSolverConfig();
+    var sf = cfg.setupFields;
+    var nTeams = 0;
+    cfg.divisions.forEach(function(d) { nTeams += (d.teams || []).length; });
+    var nCourts = 0;
+    cfg.sites.forEach(function(st) { nCourts += parseInt(st.numCourts, 10) || 0; });
+    var have = _teamKeys();
+    function forTeams(list) {
+      return (list || []).filter(function(e) {
+        return e && have[String(e.div || '').trim() + '\x00' + String(e.team || '').trim()];
+      }).length;
+    }
+    var rules = [
+      [cfg.venueRules.length, 'Venue Priority Rule', 'Venue Priority Rules'],
+      [cfg.teamVenueRules.length, 'Team Venue Block', 'Team Venue Blocks'],
+      [cfg.zoneVenueRules.length, 'Zone Venue Block', 'Zone Venue Blocks'],
+      [cfg.venueBlackouts.length, 'venue restriction', 'venue restrictions'],
+      [cfg.teamAvailability.length, 'late-arrival rule', 'late-arrival rules']
+    ].filter(function(r) { return r[0] > 0; }).map(function(r) { return _count(r[0], r[1], r[2]); });
+    var zones = forTeams(cfg.teamZones), pax = forTeams(cfg.teamPax);
+    var rows = [
+      ['Teams', nTeams + ' in ' + _count(cfg.divisions.length, 'division', 'divisions')],
+      ['Venues', _count(cfg.sites.length, 'venue', 'venues') + ' · ' + _count(nCourts, 'court', 'courts')
+        + ' · ' + _count(parseInt(sf.nDays, 10) || 0, 'day', 'days') + ' · lunch ' + sf.lS + '–' + sf.lE],
+      ['Rules', rules.length ? rules.join(' · ') : 'none'],
+      ['Shuttles', (zones || pax) ? _count(zones, 'zone', 'zones') + ' · ' + _count(pax, 'people count', 'people counts') : 'none set']
+    ];
+    var html = '<div class="stitle">What Generate will use</div><div class="setup-use-rows">'
+      + rows.map(function(r) { return '<span class="k">' + r[0] + '</span><span>' + escHtml(r[1]) + '</span>'; }).join('')
+      + '</div>';
+    var st = _setupUseState;
+    if (st === 'checking') {
+      html += '<div class="setup-use-note">Checking for old entries…</div>';
+    } else if (st && st.notChecked) {
+      html += '<div class="setup-use-note">Old entries were not checked: ' + escHtml(st.notChecked) + '.</div>';
+    } else if (st && st.leftovers && st.leftovers.length) {
+      var byKind = {}, order = [];
+      st.leftovers.forEach(function(it) {
+        var k = (it && it.kind) || 'other';
+        if (!byKind[k]) { byKind[k] = []; order.push(k); }
+        byKind[k].push(it && it.text);
+      });
+      var li = function(t) { return '<li>' + escHtml(t) + '</li>'; };
+      var items = order.map(function(k) {
+        var texts = byKind[k], g = LEFTOVER_GROUPS[k];
+        if (texts.length === 1 || !g) return texts.map(li).join('');
+        var open = !!_setupUseOpen[k];
+        return '<li>' + _count(texts.length, g[0], g[1]) + ' ' + g[2]
+          + ' <button type="button" class="setup-use-show" data-kind="' + k + '">' + (open ? 'hide' : 'show') + '</button>'
+          + (open ? '<ul>' + texts.map(li).join('') + '</ul>' : '') + '</li>';
+      }).join('');
+      var n = st.leftovers.length;
+      html += '<div class="setup-use-warn">⚠ ' + _count(n, 'entry doesn’t', 'entries don’t')
+        + ' match today’s setup. Generate won’t use ' + (n === 1 ? 'it' : 'them') + ':<ul>' + items + '</ul></div>';
+    }
+    el.innerHTML = html;
+  }
+  document.getElementById('setupUsePanel').addEventListener('click', function(e) {
+    var b = e.target && e.target.closest ? e.target.closest('.setup-use-show') : null;
+    if (!b) return;
+    _setupUseOpen[b.dataset.kind] = !_setupUseOpen[b.dataset.kind];
+    _renderSetupUsePanel();
+  });
+
   function renderVenueRules() {
     var el = document.getElementById('venueRulesList');
     if (!el) return;
@@ -3379,6 +3545,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     venueRules.forEach(function(rule, idx) {
       // Division dropdown
       var catOpts = '';
+      // A division that is gone shows as itself, not as the first one (#34).
+      if (divisions.length && rule.divName && !divisions.some(function(d) { return d.name === rule.divName; })) {
+        catOpts += '<option value="' + escHtml(rule.divName) + '" selected>' + escHtml(rule.divName) + ' (not in your teams)</option>';
+      }
       if (divisions.length) {
         divisions.forEach(function(d) {
           catOpts += '<option value="' + d.name.replace(/"/g,'&quot;') + '"'
@@ -3420,6 +3590,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         + '</div>'
         + '<div style="font-size:12px;opacity:0.75">Venues (pick at least one):</div>'
         + '<div style="display:flex;flex-wrap:wrap">' + venueChecks + '</div>'
+        + _notInSetupNote('venue list', _goneVenues(venuesList))
         + '<div style="font-size:12px;opacity:0.75">Rule type:</div>'
         + '<div style="display:flex;flex-wrap:wrap">' + modeRadios + '</div>';
       el.appendChild(row);
@@ -3505,6 +3676,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         + '</div>'
         + '<div style="font-size:12px;opacity:0.75">Block these venues:</div>'
         + '<div style="display:flex;flex-wrap:wrap">' + venueChecks + '</div>'
+        + _notInSetupNote('venue list', _goneVenues(venuesList))
         + '<div style="font-size:12px;opacity:0.75">Rule type:</div>'
         + '<div style="display:flex;flex-wrap:wrap">' + modeRadios + '</div>';
       el.appendChild(row);
@@ -3763,6 +3935,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       } else {
         teamPanel = '<div style="opacity:0.6;font-size:12px;padding:6px">Parse teams first to populate this list.</div>';
       }
+      teamPanel += _notInSetupNote('team list', _goneTeams(rule.teams));
 
       // Venue checkboxes (blocked venues)
       var mvNow = (document.getElementById('mainVenue') || {}).value || 'Blanes';
@@ -3810,6 +3983,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         + '</div>'
         + '<div style="font-size:12px;opacity:0.75">Venues to BLOCK for these teams:</div>'
         + '<div style="display:flex;flex-wrap:wrap">' + venueChecks + '</div>'
+        + _notInSetupNote('venue list', _goneVenues(rule.venues))
         + '<div style="font-size:12px;opacity:0.75">Rule type:</div>'
         + '<div style="display:flex;flex-wrap:wrap">' + modeRadios + '</div>';
       el.appendChild(row);
@@ -3951,6 +4125,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       } else {
         teamPanel = '<div style="opacity:0.6;font-size:12px;padding:6px">Parse teams first to populate this list.</div>';
       }
+      teamPanel += _notInSetupNote('team list', _goneTeams(rule.teams));
 
       // Day dropdown
       var dayOpts = '';
@@ -4049,6 +4224,11 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       var venueOpts = sites.map(function(s) {
         return '<option' + (s.name === b.venue ? ' selected' : '') + '>' + s.name + '</option>';
       }).join('');
+      // A venue that is gone shows as itself, not as the first one (#34). The
+      // solver matches these names exactly.
+      if (b.venue && !sites.some(function(s) { return s.name === b.venue; })) {
+        venueOpts = '<option value="' + escHtml(b.venue) + '" selected>' + escHtml(b.venue) + ' (not in your venues)</option>' + venueOpts;
+      }
       // Day dropdown
       var dayOpts = '';
       for (var di = 0; di < nDays; di++) {
@@ -4061,7 +4241,11 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         + '<input type="time" class="vb-before" data-idx="' + idx + '" value="' + (b.beforeTime || '') + '" style="width:110px">'
         + '<label style="font-size:12px;color:#aaa;white-space:nowrap">or at/after</label>'
         + '<input type="time" class="vb-after" data-idx="' + idx + '" value="' + (b.afterTime || '') + '" style="width:110px">'
-        + '<button class="rm-btn vb-del" data-idx="' + idx + '">x</button>';
+        + '<button class="rm-btn vb-del" data-idx="' + idx + '">x</button>'
+        + (b.venue && !sites.some(function(st) { return st.name === b.venue; })
+          ? '<div class="not-in-setup" style="flex-basis:100%">\u26A0 \u201C' + escHtml(b.venue)
+            + '\u201D is not in your venue list. Generate won\u2019t use this restriction.</div>'
+          : '');
       el.appendChild(row);
     });
     el.querySelectorAll('.vb-venue').forEach(function(s) {
@@ -4442,6 +4626,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       card.innerHTML = html;
       out.appendChild(card);
     });
+    refreshSetupUsePanel();
   }
 
   // Group actions: delegate clicks
@@ -5577,6 +5762,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       if (done) return;
       done = true;
       _cpSatAvailable = ok;
+      var pg = document.getElementById('page-groups');
+      if (pg && pg.classList.contains('active')) refreshSetupUsePanel();
       if (typeof cb === 'function') cb(ok);
     }
     xhr.open('GET', '/api/health', true);

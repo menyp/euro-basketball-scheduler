@@ -1235,13 +1235,17 @@ def _apply_no_blank_day_check(assembled, ctx):
     return assembled
 
 
-def _unmatched_rules(config, ctx):
+def _unmatched_items(config, ctx):
     """Plain-language notes for every rule in the setup that matches nothing and
     so does nothing: a venue, division, team, group or day the setup does not
-    have. It follows the matching _build_context uses (venue names in rules
+    have. Each note comes with its kind (venueRule, teamZone, peopleCount...),
+    so the page can group them (#34). It follows the matching _build_context uses (venue names in rules
     without case; blackout venues and team names exactly as written), so a note
     here means the solver really ignored that rule or that part of it."""
     notes = []
+
+    def add(kind, text):
+        notes.append({'kind': kind, 'text': text})
     n_days = ctx['n_days']
     venues = []
     for c in ctx['courts']:
@@ -1279,11 +1283,11 @@ def _unmatched_rules(config, ctx):
         return None
 
     if not ctx['blanes_courts']:
-        notes.append('The main venue "%s" is not one of your venues, so no game counts as played at the '
+        add('mainVenue', 'The main venue "%s" is not one of your venues, so no game counts as played at the '
                      'main venue and Finals cannot be kept there.' % main)
     secondary = ((config.get('setupFields') or {}).get('secondaryVenue') or '').strip()
     if secondary and secondary.lower() not in by_lower:
-        notes.append('The second venue "%s" is not one of your venues, so it is not used.' % secondary)
+        add('secondVenue', 'The second venue "%s" is not one of your venues, so it is not used.' % secondary)
 
     for vr in config.get('venueRules') or []:
         dn = vr.get('divName', '')
@@ -1298,50 +1302,55 @@ def _unmatched_rules(config, ctx):
             else:
                 continue
         if dn not in div_teams:
-            notes.append('Venue rule for division "%s": there is no division of that name, so the rule '
+            add('venueRule', 'Venue rule for division "%s": there is no division of that name, so the rule '
                          'does nothing.' % dn)
             continue
         bad = unknown_venues(names)
         if bad:
             good = [by_lower[v.lower()] for v in names if v.lower() in by_lower]
-            notes.append('Venue rule for %s names %s, which is not one of your venues%s.' % (
+            add('venueRule', 'Venue rule for %s names %s, which is not one of your venues%s.' % (
                 dn, ', '.join('"%s"' % v for v in bad),
                 '; the rule uses only ' + ', '.join(good) if good else ', so the rule does nothing'))
 
     for rule in config.get('teamVenueRules') or []:
         bad = unknown_venues([v for v in rule.get('venues') or [] if v], skip_main=True)
         if bad:
-            notes.append('Team venue rule names %s, which is not one of your venues.'
+            add('teamVenueRule', 'Team venue rule names %s, which is not one of your venues.'
                          % ', '.join('"%s"' % v for v in bad))
         for entry in rule.get('teams') or []:
             why = team_missing(entry) if isinstance(entry, dict) else None
             if why:
-                notes.append('Team venue rule: %s, so the rule does nothing for that entry.' % why)
+                add('teamVenueRule', 'Team venue rule: %s, so the rule does nothing for that entry.' % why)
 
     for rule in config.get('zoneVenueRules') or []:
         zone = (rule.get('zone') or '').strip()
         if zone.lower() not in ('white', 'black'):
-            notes.append('Zone venue rule for zone "%s": only the White and Black zones exist, so the rule '
+            add('zoneVenueRule', 'Zone venue rule for zone "%s": only the White and Black zones exist, so the rule '
                          'does nothing.' % zone)
             continue
         bad = unknown_venues([v for v in rule.get('venues') or [] if v], skip_main=True)
         if bad:
-            notes.append('Zone venue rule for %s names %s, which is not one of your venues.'
+            add('zoneVenueRule', 'Zone venue rule for %s names %s, which is not one of your venues.'
                          % (zone.capitalize(), ', '.join('"%s"' % v for v in bad)))
     for entry in config.get('teamZones') or []:
         why = team_missing(entry) if isinstance(entry, dict) else None
         if why:
-            notes.append('Shuttle zone: %s, so that zone setting does nothing.' % why)
+            add('teamZone', 'Shuttle zone: %s, so that zone setting does nothing.' % why)
+
+    for entry in config.get('teamPax') or []:
+        why = team_missing(entry) if isinstance(entry, dict) else None
+        if why:
+            add('peopleCount', 'People count: %s, so that people count does nothing.' % why)
 
     for bo in config.get('venueBlackouts') or []:
         name = bo.get('venue') or ''
         if name not in venues:
             close = by_lower.get(name.strip().lower())
-            notes.append('Blackout for "%s": no venue has exactly that name%s, so the blackout does nothing.'
+            add('closedTime', 'Blackout for "%s": no venue has exactly that name%s, so the blackout does nothing.'
                          % (name, ' (did you mean "%s"?)' % close if close else ''))
         why = day_text(bo.get('day'))
         if why:
-            notes.append('Blackout for "%s": %s, so the blackout does nothing.' % (name, why))
+            add('closedTime', 'Blackout for "%s": %s, so the blackout does nothing.' % (name, why))
 
     for rule in config.get('teamAvailability') or []:
         nb = rule.get('notBefore')
@@ -1350,30 +1359,35 @@ def _unmatched_rules(config, ctx):
         try:
             _time_to_min(nb)
         except Exception:
-            notes.append('Late arrival: "%s" is not a time, so the rule does nothing.' % nb)
+            add('lateArrival', 'Late arrival: "%s" is not a time, so the rule does nothing.' % nb)
             continue
         why = day_text(rule.get('day', 0))
         if why:
-            notes.append('Late arrival (not before %s): %s, so the rule does nothing.' % (nb, why))
+            add('lateArrival', 'Late arrival (not before %s): %s, so the rule does nothing.' % (nb, why))
         for entry in rule.get('teams') or []:
             why = team_missing(entry) if isinstance(entry, dict) else None
             if why:
-                notes.append('Late arrival (not before %s): %s, so the rule does nothing for that entry.'
+                add('lateArrival', 'Late arrival (not before %s): %s, so the rule does nothing for that entry.'
                              % (nb, why))
 
     for req in ctx.get('required_training_games') or []:
         dn = req['divName']
         if dn not in div_teams:
-            notes.append('Training game asked for %s: there is no division "%s", so it is not placed.'
+            add('trainingGame', 'Training game asked for %s: there is no division "%s", so it is not placed.'
                          % (req['t1'], dn))
             continue
         m = _GROUP_PLACE_RE.match(req['t1'])
         if m and m.group(1) not in div_groups[dn]:
-            notes.append('Training game asked for %s in %s: that division has no Group %s, so it is not '
+            add('trainingGame', 'Training game asked for %s in %s: that division has no Group %s, so it is not '
                          'placed.' % (req['t1'], dn, m.group(1)))
         elif not m and req['t1'] not in div_teams[dn]:
-            notes.append('Training game asked for "%s": not a team of %s, so it is not placed.' % (req['t1'], dn))
+            add('trainingGame', 'Training game asked for "%s": not a team of %s, so it is not placed.' % (req['t1'], dn))
     return notes
+
+
+def _unmatched_rules(config, ctx):
+    """The notes of _unmatched_items, as plain sentences (the rule check box)."""
+    return [n['text'] for n in _unmatched_items(config, ctx)]
 
 
 def _finish(assembled, ctx, config):
@@ -1898,7 +1912,9 @@ def _build_context(config):
         dn = (entry.get('div') or '').strip()
         tn = (entry.get('team') or '').strip()
         zn = (entry.get('zone') or '').strip().lower()
-        if dn and tn and zn in ('white', 'black'):
+        # Only teams in today's setup (#34): a zone left over for a team that
+        # is not playing would still decide which venues need balancing.
+        if dn and tn and zn in ('white', 'black') and (dn, tn) in team_div:
             team_zone[(dn, tn)] = zn
 
     # Per-team PAX (passenger count) — sibling to team_zone. Powers the
@@ -1915,7 +1931,9 @@ def _build_context(config):
             px = int(entry.get('pax'))
         except (TypeError, ValueError):
             continue
-        if dn and tn and px > 0:
+        # Only teams in today's setup (#34): one people count left over for a
+        # team that is not playing would switch the shuttle balance to seats.
+        if dn and tn and px > 0 and (dn, tn) in team_div:
             team_pax[(dn, tn)] = px
 
     # ── Zone-level venue rules (Mandatory or High Priority, RR only) ────────
