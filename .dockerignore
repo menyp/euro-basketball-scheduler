@@ -1,0 +1,14 @@
+# The hosted copy gets only what the server needs (#32).
+# Everything is left out, then each file the server uses is let back in.
+# A test (tests/python/test_server_files.py) starts the server from exactly
+# these files, so a missing one fails CI instead of the release.
+*
+!app.py
+!scheduler.py
+!validator.py
+!referee.py
+!rule_numbers.py
+!rule_numbers.json
+!solve_control.py
+!index.html
+!requirements.txt

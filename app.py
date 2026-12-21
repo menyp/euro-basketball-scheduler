@@ -8,6 +8,11 @@ Usage:
   pip install -r requirements.txt
   python app.py
   Open http://localhost:5000
+
+The server answers only the page and the /api calls; any other address is
+"not found" (#32). Started with `python app.py`, it accepts this computer only;
+set HOST=0.0.0.0 to open it to other devices on the same network. The hosted
+copy (Dockerfile, gunicorn) sets its own address.
 """
 
 from flask import Flask, send_from_directory, request, jsonify
@@ -20,7 +25,10 @@ import scheduler as _scheduler_module
 import os
 import threading
 
-app = Flask(__name__, static_folder='.', static_url_path='')
+# No static folder: the page is the only file the server gives out (#32).
+app = Flask(__name__, static_folder=None)
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
 
 # The longest one solver step (group games, or playoffs) may run when nobody
 # answers the page's question (#47). The server sets it, not the page.
@@ -33,8 +41,9 @@ _runs_lock = threading.Lock()
 
 
 @app.route('/')
+@app.route('/index.html')
 def index():
-    return send_from_directory('.', 'index.html')
+    return send_from_directory(_HERE, 'index.html')
 
 
 @app.route('/api/generate', methods=['POST'])
@@ -241,9 +250,13 @@ def solve_control():
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
+    # This computer only, unless HOST says otherwise (#32).
+    host = os.environ.get('HOST', '127.0.0.1')
     print(f"\n  EYBC Tournament Scheduler")
     print(f"  CP-SAT Optimal Solver")
     print(f"  Open http://localhost:{port}\n")
+    if host != '127.0.0.1':
+        print(f"  Also open to other devices on this network (HOST={host}).\n")
     # threaded=True so /api/progress can be served while /api/generate is
     # running (otherwise the progress poll blocks behind the solver).
-    app.run(host='0.0.0.0', port=port, debug=False, threaded=True)
+    app.run(host=host, port=port, debug=False, threaded=True)

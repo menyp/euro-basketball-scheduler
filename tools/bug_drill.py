@@ -552,6 +552,14 @@ BUGS = [
     ('AM10', 'The games-per-team endpoint ignores the schedule', 'app.py',
      [("referee.games_per_team(body['config'], body['sched'])", "referee.games_per_team(body['config'], {})")],
      ['python']),
+    # The server gives out the page and its calls only (#32).
+    ('AH1', 'The server gives out project files', 'app.py',
+     [("app = Flask(__name__, static_folder=None)", "app = Flask(__name__, static_folder='.', static_url_path='')")],
+     ['python']),
+    ('AH2', 'The laptop server is open to the whole network', 'app.py',
+     [("host = os.environ.get('HOST', '127.0.0.1')", "host = os.environ.get('HOST', '0.0.0.0')")], ['python']),
+    ('AH3', 'The hosted copy leaves out a file the server needs', '.dockerignore',
+     [("!solve_control.py\n", "")], ['python']),
     # Nothing hidden: Generate uses only what today's setup has (#34).
     ('AN1', 'A people count for a team that is not playing switches the shuttle balance', 'scheduler.py',
      [("        if dn and tn and px > 0 and (dn, tn) in team_div:", "        if dn and tn and px > 0:")], ['python']),
