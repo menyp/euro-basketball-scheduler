@@ -13,7 +13,7 @@ A tournament scheduler for the Euro Youth Basketball Cup (EYBC). An organiser pa
 | Checker | `validator.py` | Checks a schedule against the hard rules; health report and comparison |
 | Server | `app.py` (Flask) | Serves `index.html`; `/api/generate`, `/api/validate`, `/api/health-report`, `/api/health`, `/api/progress`, `/api/solve-control`, `/api/games-per-team` |
 
-Without the server (opening `index.html` directly, or GitHub Pages), Generate asks first and can make a draft with the JS fallback, which follows a different and smaller rulebook; its schedule is labelled "not for the event" (#48). The hosted copy is a Docker Hugging Face Space (`Dockerfile`, gunicorn).
+Without the server (opening `index.html` directly), Generate asks first and can make a draft with the JS fallback, which follows a different and smaller rulebook; its schedule is labelled "not for the event" (#48). The hosted copy is a private Docker Hugging Face Space (`Dockerfile`, gunicorn): only the owner, signed in, can open it, and GitHub Pages is off (#32). The server gives out the page and its `/api` calls only (no static folder); `.dockerignore` lists the only files the hosted copy gets, and `python app.py` accepts this computer only unless `HOST` is set.
 
 ## Hard rules
 

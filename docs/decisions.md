@@ -27,6 +27,7 @@ Product and engineering decisions, newest first within each part. Add a line whe
 
 | Date | Decision | Notes |
 | --- | --- | --- |
+| 2026-12-21 | **The hosted copy is private:** only the owner, signed in to Hugging Face, can open it. **The GitHub Pages copy is switched off.** The server gives out the page and its calls only, and a copy started on a laptop accepts that computer only. | #32. If others need the app later, a password is the next step. |
 | 2026-12-03 | **Work the way the registration platform works,** adapted to an internal tool. | The differences are adopted one at a time with the owner. |
 | 2026-12-03 | **Protection on `main` applies to everyone, the owner included:** a pull request, the three CI checks and an up-to-date branch are required; no force-push, no deletion. | In an emergency the owner unticks the rule in GitHub Settings, Branches. |
 | 2026-12-03 | **Claude merges, after the owner's OK for each pull request,** with a merge commit. | Replaces "the owner merges" (2026-12-02). |
@@ -44,6 +45,5 @@ Product and engineering decisions, newest first within each part. Add a line whe
 
 ## Waiting for the owner
 
-- Access to the hosted copy (#32).
 - The March 2027 format (#57).
 - Go or no-go on the combined engine model, by 31 January 2027 (#44).
