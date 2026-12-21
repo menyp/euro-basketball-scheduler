@@ -142,6 +142,28 @@ def games_per_team():
         return jsonify({'error': str(e)}), 500
 
 
+@app.route('/api/setup-check', methods=['POST'])
+def setup_check():
+    """Entries in the setup that match nothing today, for the panel above
+    Generate (#34): a zone, people count or rule for a team, division, venue
+    or day the setup does not have. Generate does not use them.
+
+    Body: {config}: the setup as /api/generate receives it. The notes are the
+    same ones the rule check box shows after Generate (_unmatched_items).
+    """
+    body = request.get_json(silent=True) or {}
+    config = body.get('config')
+    if not isinstance(config, dict):
+        return jsonify({'error': 'Expected JSON body with {config}'}), 400
+    try:
+        ctx = _scheduler_module._build_context(config)
+        return jsonify({'leftovers': _scheduler_module._unmatched_items(config, ctx)})
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
+
+
 @app.route('/api/health-report', methods=['POST'])
 def health_report():
     """
