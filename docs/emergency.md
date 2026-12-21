@@ -21,8 +21,7 @@ One page, in plain words. Keep it open during a tournament.
 The page could not reach the real scheduler, so it made a schedule with a simpler method inside the browser. **Never use that schedule for a real event**: it can break rules the real scheduler keeps.
 
 1. Wait a minute and try again. The live app goes to sleep when nobody has used it for a while, and waking it up can take a few minutes.
-2. Open the app's page on Hugging Face: <https://huggingface.co/spaces/menyp/eybc-scheduler>. If it shows an error or says it is sleeping or paused, use its restart button.
-3. The GitHub Pages preview (`menyp.github.io/...`) only has the simpler method. Never use it for a real schedule.
+2. Open the app's page on Hugging Face, signed in: <https://huggingface.co/spaces/menyp/eybc-scheduler>. It is private, so it says "not found" when you are not signed in. If it shows an error or says it is sleeping or paused, use its restart button.
 
 ## C. A new release broke something
 

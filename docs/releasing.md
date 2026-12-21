@@ -12,7 +12,7 @@ Merging a pull request into `main` does **not** change the live app. The hosted 
    - stops if CI did not pass on that exact commit;
    - writes the tag into the page, so the footer says for example "Version v2026.12.1";
    - pushes to the Space, which rebuilds in a few minutes.
-6. Open the Space and check that the footer shows the new version.
+6. Open the Space (signed in to Hugging Face; it is private) and check that the footer shows the new version.
 7. **Generate one schedule on the live app** with a real setup. If anything looks wrong, put the previous version back (below).
 
 **When not to release:** in the days just before a tournament. There is no test site (a decision of 2026-12-03, see [decisions.md](decisions.md)), so a release is checked on the live app, and that needs calm time.

@@ -13,9 +13,7 @@ short_description: Euro Youth Basketball Cup tournament scheduler
 
 A tournament scheduling web app built for the **Euro Youth Basketball Cup** (Barcelona, Spain 🇪🇸), powered by Google OR-Tools CP-SAT for mathematically optimal placement.
 
-Hosted version: a Hugging Face Space (`menyp/eybc-scheduler`). It updates only when a release is published; see [docs/releasing.md](docs/releasing.md). If something goes wrong, see [docs/emergency.md](docs/emergency.md).
-
-GitHub Pages preview (UI + lower-quality JS-greedy fallback only): https://menyp.github.io/euro-basketball-scheduler/
+Hosted version: a private Hugging Face Space (`menyp/eybc-scheduler`); only the owner, signed in to Hugging Face, can open it. It updates only when a release is published; see [docs/releasing.md](docs/releasing.md). If something goes wrong, see [docs/emergency.md](docs/emergency.md).
 
 ---
 
@@ -54,8 +52,10 @@ python app.py
 # → opens http://localhost:5000
 ```
 
+Only this computer can open it. To open it from another device on the same network, start it with `HOST=0.0.0.0 python app.py`. The server gives out the page and its `/api` calls only.
+
 ### Option 3 — UI-only preview (no Python)
-Open `index.html` directly in a browser, or visit the GitHub Pages link above. The UI works, but the CP-SAT solver needs the Python backend: without it, `Generate Schedule` asks first, then can make a draft with a lower-quality JS-only greedy algorithm, labelled "not for the event".
+Open `index.html` directly in a browser. The UI works, but the CP-SAT solver needs the Python backend: without it, `Generate Schedule` asks first, then can make a draft with a lower-quality JS-only greedy algorithm, labelled "not for the event".
 
 ---
 
@@ -91,15 +91,13 @@ The app loads with sample data pre-filled:
 ### Hugging Face Spaces (free, no card — recommended for public hosting)
 
 1. Sign in at https://huggingface.co with GitHub OAuth.
-2. **+ New Space** → SDK: **Docker** → Hardware: **CPU basic (free)** → public.
+2. **+ New Space** → SDK: **Docker** → Hardware: **CPU basic (free)** → private.
 3. Add a Write-scope HF token as the `HF_TOKEN` secret of this GitHub repo. The workflow `.github/workflows/sync-to-hf.yml` pushes to the Space when a release is published (see [docs/releasing.md](docs/releasing.md)); merging to `main` does not deploy.
-4. The included `Dockerfile` + `app.py` are ready to go. First build takes ~5–10 min.
+4. The included `Dockerfile` + `app.py` are ready to go. `.dockerignore` lists the only files the hosted copy gets. First build takes ~5–10 min.
 
 See `Issue #11` for the full step-by-step.
 
-### GitHub Pages (UI only)
-
-GitHub Pages serves the static `index.html` only — no Python backend, so Generate can only make a labelled draft with the JS-greedy algorithm. Useful as a UI preview but not for production tournament scheduling.
+GitHub Pages is switched off (#32).
 
 ---
 
