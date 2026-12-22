@@ -232,6 +232,126 @@ function gameOfInput(p, el) {
   return gk && d.groups && d.groups[gk] ? d.groups[gk].games[+el.dataset.gi] : (d.games || [])[+el.dataset.gi];
 }
 
+// ── Page 0h ──────────────────────────────────────────────────────────────────
+// The Capacity Check on Setup (#130), clicked as an organiser would. Each
+// check answers "what could the user get wrong here?".
+async function pageZeroH() {
+  section('FLOW 0h — Capacity Check: do the teams fit? (#130)');
+  const p = await openPage();
+  await loadSample(p);
+  await tick(200);
+  const fn = p.win._testExports;
+  const card = () => p.doc.getElementById('capacityCard');
+  const text = () => p.doc.getElementById('capacityOut').textContent;
+  const verdict = () => p.doc.getElementById('capVerdict').textContent;
+  const row = (name) => p.doc.querySelector('#capDivs tr[data-div="' + name + '"]');
+  const cells = (name) => Array.from(row(name).querySelectorAll('td')).map((td) => td.textContent.trim());
+  const checkRow = (i) => Array.from(p.doc.querySelectorAll('#capChecks tr')[i].querySelectorAll('td')).map((td) => td.textContent.trim());
+  async function edit(el, value, type) {
+    el.value = value;
+    el.dispatchEvent(new p.win.Event(type || 'input', { bubbles: true }));
+    await tick(250);
+  }
+
+  // Where it is and what it says.
+  const setup = p.doc.getElementById('page-setup');
+  check('The card is on the Setup tab, after "Tournament Days"', card() && setup.contains(card())
+    && card().previousElementSibling && /Tournament Days/.test(card().previousElementSibling.textContent));
+  // 1. Reads "Fits" as a promise.
+  check('It explains that "Doesn\'t fit" is certain and "Fits" means fits on paper',
+    /“Doesn’t fit” is certain; “Fits” means fits on paper/.test(card().textContent));
+  check('The sample is "Very tight": fits on paper, 18 spare of 200 (9%), rest times may push games out',
+    /Very tight/.test(verdict()) && /fits on paper with 18 spare court slots out of 200 \(9%\)/.test(verdict())
+    && /Rest times and venue rules may push some games out/.test(verdict()), verdict());
+  check('Checks: group games 108 of 140, all games 182 of 200',
+    checkRow(1).join('|') === 'Group games, Days 1–2|108|140|+32 spare' && checkRow(2).join('|') === 'All games, Days 1–3|182|200|+18 spare',
+    checkRow(1).join('|') + ' / ' + checkRow(2).join('|'));
+  // 5. Thinks the training games are free.
+  check('Training games have their own column', /Training/.test(p.doc.querySelector('#capDivs tr').textContent));
+
+  // 2. Types a "what if" number and thinks the team list changed.
+  const sentBefore = canon(fn.buildSolverConfig());
+  const savedBefore = canon(setupData(fn.buildSnapshot()));
+  await edit(row('U14 BOYS').querySelector('.cap-teams'), '4', 'change');
+  check('A "what if" of 4 teams in U14 BOYS: League of 4 + Final, 6 + 1 + 2 training = 9 court slots',
+    cells('U14 BOYS').slice(2).join('|') === 'League of 4 + Final|6|1|2|9', cells('U14 BOYS').join('|'));
+  check('…its row is highlighted and says what the team list has',
+    row('U14 BOYS').classList.contains('cap-whatif') && row('U14 BOYS').querySelector('.cap-teams').title === 'Your team list has 16');
+  check('…the card says the team list and Generate don\'t change, with "Reset to team list"',
+    /Your team list and Generate don’t change/.test(text()) && p.doc.getElementById('capResetWhatIf'));
+  check('…the training game counts in the court slots: all games now need 157', checkRow(2)[1] === '157', checkRow(2).join('|'));
+  check('…what Generate sends is unchanged', canon(fn.buildSolverConfig()) === sentBefore);
+  check('…what Save JSON keeps is unchanged', canon(setupData(fn.buildSnapshot())) === savedBefore,
+    firstDiff(JSON.parse(savedBefore), JSON.parse(canon(setupData(fn.buildSnapshot())))));
+  check('…the team list box still has 16 U14 BOYS teams',
+    fn.buildSolverConfig().divisions.filter((d) => d.name === 'U14 BOYS')[0].teams.length === 16);
+
+  // 3. Misses that Generate would stop for a division.
+  await edit(row('U16 GIRLS').querySelector('.cap-teams'), '3', 'change');
+  const stopText = row('U16 GIRLS').querySelector('.cap-stop').textContent;
+  const genWords = fn.divisionSupportProblem({ name: 'U16 GIRLS', teams: ['a', 'b', 'c'], manualGroups: [['a', 'b', 'c']] }).reason;
+  check('3 teams: the row says Generate would stop, in Generate\'s own words',
+    stopText === '⛔ Generate would stop. ' + genWords, stopText);
+  check('…and the verdict says "Generate would stop for 1 division" and names it',
+    /^⛔ Generate would stop for 1 division\.U16 GIRLS: its row says why\./.test(verdict()), verdict());
+  await edit(row('U14 GIRLS').querySelector('.cap-teams'), '9', 'change');
+  check('9 teams: 3 groups of 3 has no playoff plan; 2 groups (5 + 4) would work',
+    /Groups: 3 \+ 3 \+ 3\. The scheduler has no playoff plan for this split\. 2 groups \(5 \+ 4\) would work\./.test(row('U14 GIRLS').textContent),
+    row('U14 GIRLS').textContent);
+  await edit(p.doc.getElementById('maxGPD'), '1');
+  check('Short of time and two divisions stopping: "Doesn\'t fit", and Generate would also stop for both',
+    /^⛔ Doesn’t fit\./.test(verdict()) && /Generate would also stop for 2 divisions: U14 GIRLS, U16 GIRLS\./.test(verdict()), verdict());
+  await edit(p.doc.getElementById('maxGPD'), '2');
+  p.doc.getElementById('capResetWhatIf').click();
+  await tick(50);
+  check('"Reset to team list" puts every row back', !p.doc.querySelector('#capDivs tr.cap-whatif')
+    && cells('U14 BOYS')[2] === '4 groups of 4 + playoffs' && /Very tight/.test(verdict()));
+
+  // 4. Looks at numbers that no longer match Setup.
+  const pineda = p.doc.querySelectorAll('#siteList .snum')[3];
+  await edit(pineda, '3');
+  check('Pineda 1 → 3 courts: 40 more court slots (240)', checkRow(2)[2] === '240', checkRow(2).join('|'));
+  check('…and now it fits with room: "Fits on paper", 58 spare (24%)',
+    /Fits on paper/.test(verdict()) && /58 spare court slots out of 240 \(24%\)/.test(verdict()), verdict());
+  await edit(pineda, '1');
+  await edit(p.doc.getElementById('lS'), '12:00', 'change');
+  await edit(p.doc.getElementById('lE'), '14:00', 'change');
+  check('Lunch 12:00–14:00: 6 slots on Days 1–2, 5 on Day 3 (170)', checkRow(2)[2] === '170', checkRow(2).join('|'));
+  await edit(p.doc.getElementById('lS'), '13:30', 'change');
+  await edit(p.doc.getElementById('lE'), '14:30', 'change');
+  await edit(p.doc.getElementById('dayEnd_0'), '20:30', 'change');
+  check('Day 1 open until 20:30: 10 more court slots (210)', checkRow(2)[2] === '210', checkRow(2).join('|'));
+  await edit(p.doc.getElementById('dayEnd_0'), '19:00', 'change');
+  p.doc.getElementById('addBlackoutBtn').click();
+  await tick(50);
+  await edit(p.doc.querySelector('#venueBlackoutList .vb-after'), '14:30', 'change');
+  check('A venue restriction (Blanes, Day 1, from 14:30) takes 20 court slots away (180)',
+    checkRow(2)[2] === '180', checkRow(2).join('|') + ' restriction: ' + JSON.stringify(fn.buildSolverConfig().venueBlackouts));
+  check('…2 short: "less than one more day of all your venues"',
+    /Short by 2 court slots, less than one more day of all your venues\./.test(verdict()), verdict());
+  await edit(p.doc.getElementById('maxGPD'), '1');
+  check('1 game a day: "Doesn\'t fit", groups of 4 need 3 days',
+    /Doesn’t fit/.test(verdict()) && /U14 BOYS: each team has 3 group games, but can play only 1 a day over 2 group-game days/.test(verdict()), verdict());
+  await edit(p.doc.getElementById('maxGPD'), '2');
+  await edit(p.doc.getElementById('minGamesPerTeam'), '5');
+  check('"At least" 5: training games appear (U18 GIRLS 2 groups of 4: 4)', cells('U18 GIRLS')[5] === '4', cells('U18 GIRLS').join('|'));
+  await edit(p.doc.getElementById('minGamesPerTeam'), '4');
+  const nDays = p.doc.getElementById('nDays');
+  await edit(nDays, '2', 'change');
+  check('2 days: group games only on Day 1, and it doesn\'t fit',
+    checkRow(1)[0] === 'Group games, Day 1' && /Doesn’t fit/.test(verdict()), checkRow(1).join('|'));
+  check('…the venue table has 2 day columns', p.doc.querySelectorAll('#capVenues tr')[0].querySelectorAll('th').length === 5);
+
+  // A new team list starts the card from it.
+  await edit(nDays, '3', 'change');
+  await edit(row('U12 MIXED').querySelector('.cap-teams'), '6', 'change');
+  p.doc.getElementById('parseBtn').click();
+  await tick(300);
+  check('Parse Teams again: the "what if" is gone', !p.doc.querySelector('#capDivs tr.cap-whatif'));
+  check('No page errors', p.pageErrors.length === 0, p.pageErrors.join(' | '));
+  p.win.close();
+}
+
 // ── Page 0g ──────────────────────────────────────────────────────────────────
 async function pageZeroG() {
   section('FLOW 0g — Nothing hidden: what Generate will use, and the old entries it leaves out (#34)');
@@ -1338,6 +1458,7 @@ async function pageTwo(savedText, beforeSave) {
   await pageZeroE();
   await pageZeroF();
   await pageZeroG();
+  await pageZeroH();
   const { savedText, beforeSave } = await pageOne();
   await pageTwo(savedText, beforeSave);
   console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + knownCount + ' known issues');

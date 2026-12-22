@@ -140,6 +140,24 @@ textarea{resize:vertical;min-height:160px;line-height:1.7;font-size:13px}
 .day-hours-grid{display:grid;grid-template-columns:100px 1fr 1fr;gap:7px 10px;align-items:center;margin-top:10px}
 .day-hours-grid .dh-hdr{font-family:'Montserrat',sans-serif;font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--g)}
 .day-hours-grid .dh-lbl{font-family:'Montserrat',sans-serif;font-weight:700;font-size:12px;color:#fff;white-space:nowrap}
+.cap-tbl{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+.cap-tbl th{font-family:'Montserrat',sans-serif;font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--g);text-align:left;padding:6px 8px;border-bottom:1px solid var(--b);white-space:nowrap}
+.cap-tbl td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:middle}
+.cap-tbl .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cap-tbl tr.cap-total td{font-weight:700;border-top:1px solid var(--b);border-bottom:none}
+.cap-tbl tr.cap-whatif td{background:rgba(255,107,0,.10)}
+.cap-tbl input[type=number]{width:60px;padding:4px 6px;font-size:13px;text-align:center}
+.cap-tbl tr[data-div] td:first-child{white-space:nowrap}
+.cap-tbl td.cap-stop{color:#fca5a5;font-weight:600}
+.cap-status{border-radius:6px;padding:12px 14px;margin:4px 0 6px;font-size:13px;line-height:1.6}
+.cap-status.ok{background:rgba(74,222,128,.08);border:1px solid rgba(74,222,128,.35)}
+.cap-status.tight{background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.4)}
+.cap-status.short{background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.45)}
+.cap-status strong{font-family:'Montserrat',sans-serif}
+.cap-sub{font-family:'Montserrat',sans-serif;font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--g);margin:18px 0 0}
+.cap-note{font-weight:400;text-transform:none;letter-spacing:0;opacity:.75}
+.cap-bad{color:#f87171;font-weight:700}.cap-good{color:#4ade80;font-weight:700}.cap-warn{color:#fbbf24}
+.cap-reset{color:var(--ol);cursor:pointer;text-decoration:underline}
 .final-day-badge{font-size:9px;background:rgba(255,107,0,.15);color:var(--ol);padding:2px 5px;border-radius:3px;vertical-align:middle;margin-left:5px;font-family:'Montserrat',sans-serif;font-weight:700;letter-spacing:.5px}
 .rule-row{display:flex;align-items:flex-start;gap:14px;padding:12px 0;border-bottom:1px solid var(--b)}.rule-row:last-child{border-bottom:none}
 .rule-toggle{position:relative;flex-shrink:0;width:40px;height:22px;margin-top:1px}
@@ -445,6 +463,15 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       <label style="margin-top:18px">Finals Target Time Slot</label>
       <select id="finalTimes" style="width:160px"></select>
       <p class="help" style="margin-top:4px">Finals will be placed as close to this slot as possible. Older brackets (U18) get the slot first when capacity is tight; younger brackets overflow one slot earlier.</p>
+    </div>
+
+    <!-- Capacity Check (#130): a calculator; it only counts -->
+    <div class="card" id="capacityCard" style="margin-top:14px">
+      <div class="stitle">Capacity Check</div>
+      <p class="help" style="margin-top:0">Do your teams fit in your venues, days and hours? It updates as you edit Setup.
+        It counts court time only. Rest times and venue rules can still push games out:
+        “Doesn’t fit” is certain; “Fits” means fits on paper.</p>
+      <div id="capacityOut"></div>
     </div>
 
     <!-- Hidden legacy toggles (not surfaced in UI) -->
@@ -1029,7 +1056,14 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     moveWarnings: function(t1, t2, dayIdx, time, loc) { return WarningService.check(t1, t2, dayIdx, time, loc); },
     getSched: function() { return sched; },
     // Edit Mode's "+ Training Game" on an empty slot (#128).
-    openAddTrainingGame: function(slot) { openAddTrainingGameModal(slot); }
+    openAddTrainingGame: function(slot) { openAddTrainingGameModal(slot); },
+    // Capacity Check (#130)
+    capacityModel: function(cfg) { return capacityModel(cfg); },
+    capacityConfig: function() { return capacityConfig(); },
+    capDefaultSizes: function(n) { return capDefaultSizes(n); },
+    capTrainingDetail: function(sizes, po, minG, maxG) { return capTrainingDetail(sizes, po, minG, maxG); },
+    capWorkingSplit: function(n) { return capWorkingSplit(n); },
+    renderCapacity: function() { renderCapacity(); }
   };
   var sched = {};
   var scheduleWarnings = [];  // amber / soft warnings (club conflicts etc.)
@@ -1287,12 +1321,14 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     if (!parsed.length) { showToast('Could not parse divisions', 'Use the format <code>Boys U12: Team1, Team2</code> — one division per line.', 'error'); return false; }
     divisions = parsed;
     _venueDefaultsDone = {};   // a new team list gets its default venue rules again (#52)
+    capWhatIf = {};            // and the Capacity Check starts from it (#130)
     renderDivisions();
     return true;
   }
   document.getElementById('parseBtn').addEventListener('click', parseTeams);
 
   function renderDivisions() {
+    scheduleCapacityRender();
     var list = document.getElementById('divList');
     var summary = document.getElementById('divSummary');
     if (!divisions.length) { list.innerHTML = ''; summary.innerHTML = ''; renderShowCourtsRow(); return; }
@@ -1658,6 +1694,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       misses.map(_showCourtMissText).join('<br>') + '<br>The Schedule tab shows this too.', 'warn', true);
   }
   function renderSites() {
+    scheduleCapacityRender();
     var el = document.getElementById('siteList');
     el.innerHTML = '';
     sites.forEach(function (s, i) {
@@ -1908,6 +1945,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // Renders the per-day operating hours grid inside #dayHoursContainer.
   // Called on init and whenever nDays changes. Preserves any values already entered.
   function renderDayHours() {
+    scheduleCapacityRender();
     var n = parseInt(document.getElementById('nDays').value) || 3;
     var prev = getDayHours(); // preserve current values before redraw
     var h = '<div class="day-hours-grid">'
@@ -4207,6 +4245,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
 
   // ── Venue Blackout (availability restriction) rendering ──────────────
   function renderVenueBlackouts() {
+    scheduleCapacityRender();
     var el = document.getElementById('venueBlackoutList');
     if (!el) return;
     el.innerHTML = '';
@@ -4491,6 +4530,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
 
   function renderGroups() {
     ensureManualGroups();
+    scheduleCapacityRender();
     var out = document.getElementById('groupsOut');
     out.innerHTML = '';
     divisions.forEach(function(d, di){
@@ -12271,6 +12311,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         zoneVenueRules   = Array.isArray(data.zoneVenueRules) ? data.zoneVenueRules : [];
         teamAvailability = Array.isArray(data.teamAvailability) ? data.teamAvailability : [];
         venueBlackouts   = data.venueBlackouts   || [];
+        capWhatIf        = {};   // "what if" numbers are never saved (#130)
         unscheduledGames = data.unscheduledGames || [];
         if (data.sites && data.sites.length) {
           sites = data.sites;
@@ -12695,6 +12736,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // ── Reset: full factory defaults ─────────────────────
   function resetFull() {
     divisions        = [];
+    capWhatIf        = {};
     _venueDefaultsDone = {};
     sched            = {};
     scheduleWarnings = [];
@@ -13213,6 +13255,375 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // Lunch window changes affect which time slots exist on finals day.
   document.getElementById('lS').addEventListener('change', renderFinalsDropdown);
   document.getElementById('lE').addEventListener('change', renderFinalsDropdown);
+
+  // ── Capacity Check (#130) ─────────────────────────────
+  // A calculator on the Setup tab: do the teams fit in the venues, days and
+  // hours? It only counts. Its "what if" team numbers are not saved and not
+  // sent to the scheduler. It counts the way the scheduler does today (no split
+  // halls yet: #61, #63, #66):
+  // - court slots: each day's slots (buildTimeSlots) x courts, less venue
+  //   restrictions (a slot at or after "after", or before "before"; the venue
+  //   matched by its exact name, as the solver does);
+  // - group games: n(n-1)/2 per group, played on Days 1 to N-1;
+  // - playoff games: getBracketGames (tests/fixtures/brackets.json keeps it
+  //   equal to the server's);
+  // - training games: the server's rule (_games_per_place, _bracket_shortfall
+  //   and the page's own request for a 4+3+3+3 split): a group place that plays
+  //   no semi-final gets one per game it lacks to reach "At least", never above
+  //   "At most". A unit test checks the count against brackets.json.
+  var capWhatIf = {};   // division name -> planned team count (this card only)
+  var _capTimer = null;
+  var _capSizesCache = {};
+  var _CAP_PLACE_RE = /^(\d+)(?:st|nd|rd|th)\s+Group\s+([A-Z])$/;
+
+  // Group sizes of the page's own first split for n teams (ensureManualGroups).
+  function capDefaultSizes(n) {
+    if (!(n > 0)) return [];
+    if (!_capSizesCache[n]) {
+      var t = [];
+      for (var i = 0; i < n; i++) t.push('T' + (i + 1));
+      _capSizesCache[n] = applyNationalMixing(chunk(t, optimalChunkSize(n))).map(function(g) { return g.length; });
+    }
+    return _capSizesCache[n].slice();
+  }
+
+  function _capGroups(sizes) {
+    return sizes.map(function(n, gi) {
+      var g = [];
+      for (var i = 0; i < n; i++) g.push('T' + String.fromCharCode(65 + gi) + (i + 1));
+      return g;
+    });
+  }
+
+  // A split the scheduler takes for n teams, or null (11 teams has none yet).
+  function capWorkingSplit(n) {
+    for (var i = 0; i < SUPPORTED_GROUP_SPLITS.length; i++) {
+      if (_splitTeams(SUPPORTED_GROUP_SPLITS[i]) === n) return SUPPORTED_GROUP_SPLITS[i].slice();
+    }
+    return null;
+  }
+
+  function capSplitText(sizes) {
+    if (sizes.length === 1) return 'one group of ' + sizes[0];
+    var same = sizes.every(function(n) { return n === sizes[0]; });
+    return sizes.length + ' groups ' + (same ? 'of ' + sizes[0] : '(' + sizes.join(' + ') + ')');
+  }
+
+  // {"A|1": games}: what a team finishing in that place plays, group games and
+  // its playoff path (the server's _games_per_place).
+  function capPlaceGames(sizes, po) {
+    var games = {}, fed = {};
+    sizes.forEach(function(n, gi) {
+      for (var p = 1; p <= n; p++) games[String.fromCharCode(65 + gi) + '|' + p] = n - 1;
+    });
+    po.forEach(function(g) { if (!g.t1 && !g.t2) fed[g.bracket] = true; });
+    po.forEach(function(g) {
+      [g.t1, g.t2].forEach(function(side) {
+        var m = _CAP_PLACE_RE.exec(side || '');
+        if (!m) return;
+        var k = m[2] + '|' + parseInt(m[1], 10);
+        if (!(k in games)) return;
+        games[k] += 1;
+        if (/^SF \d+$/.test(g.lbl) && fed[g.bracket]) games[k] += 1;
+      });
+    });
+    return games;
+  }
+
+  // Training games the scheduler adds for these groups and playoff games:
+  // { shortfall, pageAsked, total }. shortfall is the server's
+  // _bracket_shortfall alone (brackets.json records it for every split);
+  // total is what the server places after adding the page's own request.
+  function capTrainingDetail(sizes, po, minG, maxG) {
+    var out = { shortfall: 0, pageAsked: 0, total: 0 };
+    if (!po.length) return out;
+    var games = capPlaceGames(sizes, po), inSemis = {}, asked = {};
+    po.forEach(function(g) {
+      if (!/^SF \d+$/.test(g.lbl)) return;
+      [g.t1, g.t2].forEach(function(side) {
+        var m = _CAP_PLACE_RE.exec(side || '');
+        if (m) inSemis[m[2] + '|' + parseInt(m[1], 10)] = true;
+      });
+    });
+    // The page asks for one for the 4th place of a 4+3+3+3 split
+    // (findAsymmetricDivisions); the server drops it when that place already
+    // plays "At most", and adds its own only where the page asked for fewer.
+    var n4 = sizes.filter(function(n) { return n === 4; }).length;
+    var n3 = sizes.filter(function(n) { return n === 3; }).length;
+    if (sizes.length === 4 && n4 === 1 && n3 === 3) {
+      var ak = String.fromCharCode(65 + sizes.indexOf(4)) + '|4';
+      if ((games[ak] || 0) < maxG) { asked[ak] = 1; out.pageAsked = 1; }
+    }
+    var target = Math.min(minG, maxG);
+    Object.keys(games).forEach(function(k) {
+      var short = inSemis[k] ? 0 : Math.max(0, target - games[k]);
+      out.shortfall += short;
+      out.total += Math.max(short, asked[k] || 0);
+    });
+    return out;
+  }
+
+  function capTrainingGames(sizes, po, minG, maxG) { return capTrainingDetail(sizes, po, minG, maxG).total; }
+
+  // One division's row. dv: { name, teams, manualGroups, nTeams? }.
+  function capDivision(dv, gpt) {
+    var actualN = (dv.teams || []).length;
+    var whatIf = typeof dv.nTeams === 'number' && dv.nTeams !== actualN;
+    var n = whatIf ? dv.nTeams : actualN;
+    var ownGroups = !whatIf && dv.manualGroups && dv.manualGroups.length;
+    var sizes = ownGroups ? dv.manualGroups.map(function(g) { return (g || []).length; }) : capDefaultSizes(n);
+    var groups = _capGroups(sizes);
+    // The same check as Generate (divisionSupportProblem), on the real
+    // division when its groups are the ones Generate will use.
+    var stop = ownGroups ? divisionSupportProblem(dv)
+      : divisionSupportProblem({ name: dv.name, teams: [].concat.apply([], groups), manualGroups: groups });
+    var row = { name: dv.name, n: n, actualN: actualN, whatIf: whatIf, sizes: sizes,
+                rr: 0, po: 0, tr: 0, slots: 0, rrPerTeam: 0, stop: null, label: '' };
+    if (stop) {
+      var splitIssue = stop.sizes.length && /playoff plan|has no teams/.test(stop.reason);
+      var works = capWorkingSplit(n);
+      var tip = '';
+      if (splitIssue) {
+        tip = works ? capSplitText(works) + ' would work' + (ownGroups ? ': move teams on the Groups tab.' : '.')
+          : 'No group split works for ' + n + ' teams yet.';
+      }
+      row.stop = { reason: stop.reason, text: '⛔ Generate would stop. '
+        + (splitIssue ? 'Groups: ' + stop.sizes.join(' + ') + '. ' : '') + stop.reason + (tip ? ' ' + tip : '') };
+      return row;
+    }
+    var po = getBracketGames({ name: dv.name, teams: [].concat.apply([], groups), manualGroups: groups });
+    row.rr = sizes.reduce(function(s, k) { return s + k * (k - 1) / 2; }, 0);
+    row.po = po.length;
+    row.tr = capTrainingGames(sizes, po, gpt.min, gpt.max);
+    row.slots = row.rr + row.po + row.tr;
+    row.rrPerTeam = Math.max.apply(null, sizes) - 1;
+    row.label = sizes.length === 1 ? 'League of ' + sizes[0] + ' + Final' : capSplitText(sizes) + ' + playoffs';
+    return row;
+  }
+
+  // Open court slots per venue per day: [day][site].
+  function capVenueSlots(cfg) {
+    return cfg.dayHours.map(function(dh, d) {
+      var slots = buildTimeSlots(toM(dh.start), toM(dh.end), toM(cfg.lunchS), toM(cfg.lunchE));
+      return cfg.sites.map(function(s) {
+        var courts = Math.max(0, parseInt(s.numCourts, 10) || 0);
+        var bl = (cfg.blackouts || []).filter(function(b) { return b && b.venue === s.name && b.day === d; });
+        var open = slots.filter(function(t) {
+          return !bl.some(function(b) {
+            return (b.afterTime && t >= toM(b.afterTime)) || (b.beforeTime && t < toM(b.beforeTime));
+          });
+        }).length;
+        return courts * open;
+      });
+    });
+  }
+
+  function _capSum(a) { return a.reduce(function(s, x) { return s + x; }, 0); }
+
+  // The whole card's numbers. cfg = { divisions, sites, dayHours, lunchS,
+  // lunchE, blackouts, maxGPD, minGames, maxGames }; a division's nTeams is a
+  // "what if" count.
+  function capacityModel(cfg) {
+    var nDays = cfg.dayHours.length;
+    var venueSlots = capVenueSlots(cfg);
+    var dayTotals = venueSlots.map(_capSum);
+    var groupDays = nDays > 1 ? nDays - 1 : 1;
+    var gpt = { min: cfg.minGames, max: cfg.maxGames };
+    var divs = cfg.divisions.map(function(dv) { return capDivision(dv, gpt); });
+    var sum = { rr: 0, po: 0, tr: 0, slots: 0, n: 0 };
+    divs.forEach(function(d) {
+      sum.n += d.n; sum.rr += d.rr; sum.po += d.po; sum.tr += d.tr; sum.slots += d.slots;
+    });
+    var checks = {
+      group: { need: sum.rr, avail: _capSum(dayTotals.slice(0, groupDays)), days: groupDays },
+      all: { need: sum.slots, avail: _capSum(dayTotals), days: nDays }
+    };
+    [checks.group, checks.all].forEach(function(c) { c.spare = c.avail - c.need; c.fits = c.spare >= 0; });
+    var perDay = [];
+    divs.forEach(function(d) {
+      if (!d.stop && d.rrPerTeam > cfg.maxGPD * groupDays) {
+        perDay.push(d.name + ': each team has ' + d.rrPerTeam + ' group games, but can play only '
+          + cfg.maxGPD + ' a day over ' + groupDays + ' group-game day' + (groupDays === 1 ? '' : 's') + '.');
+      }
+    });
+    var stops = divs.filter(function(d) { return d.stop; });
+    var tightest = [checks.group, checks.all].reduce(function(a, c) {
+      var r = c.avail ? c.spare / c.avail : -1;
+      return (!a || r < a.ratio) ? { check: c, ratio: r } : a;
+    }, null);
+    var status;
+    if (!checks.group.fits || !checks.all.fits || perDay.length || stops.length) status = 'short';
+    else if (tightest.ratio < 0.1) status = 'tight';
+    else status = 'ok';
+    return { nDays: nDays, groupDays: groupDays, venueSlots: venueSlots, dayTotals: dayTotals,
+             divs: divs, sum: sum, checks: checks, perDay: perDay, stops: stops,
+             tightest: tightest.check, status: status };
+  }
+
+  function _capDays(from, to) { return from === to ? 'Day ' + from : 'Days ' + from + '–' + to; }
+  function _capPct(c) { return c.avail ? Math.round(100 * c.spare / c.avail) : 0; }
+
+  // What the card reads from Setup right now ("what if" numbers included).
+  function capacityConfig() {
+    var gpt = readGamesPerTeam();
+    return {
+      divisions: divisions.map(function(d) {
+        return { name: d.name, teams: d.teams, manualGroups: d.manualGroups,
+                 nTeams: Object.prototype.hasOwnProperty.call(capWhatIf, d.name) ? capWhatIf[d.name] : undefined };
+      }),
+      sites: sites, dayHours: getDayHours(),
+      lunchS: getFieldVal('lS') || '13:30', lunchE: getFieldVal('lE') || '14:30',
+      blackouts: venueBlackouts, maxGPD: parseInt(getFieldVal('maxGPD'), 10) || 2,
+      minGames: gpt.problems.length ? 0 : gpt.min, maxGames: gpt.problems.length ? GAMES_PER_TEAM_LIMIT : gpt.max,
+      gptProblem: gpt.problems.length > 0
+    };
+  }
+
+  function renderCapacity() {
+    var out = document.getElementById('capacityOut');
+    if (!out) return;
+    var cfg = capacityConfig();
+    var m = capacityModel(cfg), c = m.checks, N = m.nDays;
+    var h = '', lines = [];
+    if (!divisions.length) {
+      out.innerHTML = '<p class="help" style="margin:0">Add your teams above (Parse Teams) to see whether they fit.</p>';
+      return;
+    }
+    if (m.status === 'short') {
+      var capShort = !c.group.fits || !c.all.fits || m.perDay.length > 0;
+      lines.push(capShort ? '<strong>⛔ Doesn’t fit.</strong>'
+        : '<strong>⛔ Generate would stop for ' + m.stops.length + ' division' + (m.stops.length === 1 ? '' : 's') + '.</strong>');
+      if (!c.group.fits) {
+        lines.push('Group games need <strong>' + c.group.need + '</strong> court slots on ' + _capDays(1, m.groupDays)
+          + ', but there are only <strong>' + c.group.avail + '</strong>.'
+          + (N > 1 ? ' No group games are played on the last day.' : ''));
+      }
+      if (!c.all.fits) {
+        lines.push('All games need <strong>' + c.all.need + '</strong> court slots; there are <strong>' + c.all.avail + '</strong>.');
+      }
+      if (!c.group.fits || !c.all.fits) {
+        var short = Math.max(c.group.need - c.group.avail, c.all.need - c.all.avail);
+        var perDayAvail = c.all.avail / Math.max(1, N);
+        var moreDays = perDayAvail > 0 ? short / perDayAvail : 0;
+        lines.push('Short by <strong>' + short + '</strong> court slot' + (short === 1 ? '' : 's')
+          + (perDayAvail > 0 ? (moreDays < 1 ? ', less than one more day of all your venues'
+            : ', about <strong>' + (Math.round(10 * moreDays) / 10) + '</strong> more days of all your venues') : '')
+          + '. Or fewer teams: the Court slots column shows what each division needs.');
+      }
+      m.perDay.forEach(function(t) { lines.push(escHtml(t)); });
+      if (m.stops.length) {
+        var names = m.stops.map(function(d) { return escHtml(d.name); }).join(', ');
+        lines.push(capShort ? 'Generate would also stop for ' + m.stops.length + ' division' + (m.stops.length === 1 ? '' : 's')
+          + ': ' + names + '. Their rows below say why.'
+          : names + ': ' + (m.stops.length === 1 ? 'its row says' : 'their rows say') + ' why. The other divisions are counted below.');
+      }
+    } else if (m.status === 'tight') {
+      var t = m.tightest;
+      lines.push('<strong>⚠ Very tight.</strong>');
+      lines.push('It fits on paper with <strong>' + t.spare + '</strong> spare court slot' + (t.spare === 1 ? '' : 's')
+        + ' out of ' + t.avail + ' (' + _capPct(t) + '%)' + (t === c.group ? ' for the group games' : '') + '.');
+      lines.push('Rest times and venue rules may push some games out. Aim for at least 10% spare.');
+    } else {
+      lines.push('<strong>✔ Fits on paper.</strong>');
+      lines.push('<strong>' + c.all.spare + '</strong> spare court slots out of ' + c.all.avail + ' (' + _capPct(c.all) + '%).'
+        + ' Rest times and venue rules can still push games out.');
+    }
+    h += '<div class="cap-status ' + m.status + '" id="capVerdict">' + lines.join('<br>') + '</div>';
+    if (cfg.gptProblem) {
+      h += '<p class="help cap-warn" style="margin-top:6px">“Games per team” in Setup can’t be used, so training games are not counted.</p>';
+    }
+
+    function checkRow(label, r) {
+      var res = r.fits ? '<span class="cap-good">+' + r.spare + ' spare</span>'
+        : '<span class="cap-bad">' + (r.need - r.avail) + ' short</span>';
+      return '<tr><td>' + label + '</td><td class="num">' + r.need + '</td><td class="num">' + r.avail
+        + '</td><td class="num">' + res + '</td></tr>';
+    }
+    h += '<div class="cap-sub">Checks <span class="cap-note">(a court slot = one court for one game)</span></div>'
+      + '<table class="cap-tbl" id="capChecks"><tr><th>Check</th><th class="num">Needed</th><th class="num">Available</th><th class="num">Result</th></tr>'
+      + checkRow('Group games, ' + _capDays(1, m.groupDays), c.group)
+      + checkRow('All games, ' + _capDays(1, N), c.all)
+      + '</table>';
+
+    var anyWhatIf = m.divs.some(function(d) { return d.whatIf; });
+    h += '<div class="cap-sub">Divisions</div>';
+    if (anyWhatIf) {
+      h += '<p class="help cap-whatif-note" style="margin:4px 0 0">Highlighted rows use the number you typed, not your team list. '
+        + 'Your team list and Generate don’t change. <span class="cap-reset" id="capResetWhatIf" role="button" tabindex="0">Reset to team list</span></p>';
+    }
+    h += '<table class="cap-tbl" id="capDivs"><tr><th>Division</th><th class="num">Teams</th><th>Format</th>'
+      + '<th class="num">Group</th><th class="num">Playoff</th><th class="num">Training</th><th class="num">Court slots</th></tr>';
+    m.divs.forEach(function(d, di) {
+      h += '<tr' + (d.whatIf ? ' class="cap-whatif"' : '') + ' data-div="' + escHtml(d.name) + '"><td>' + escHtml(d.name) + '</td>'
+        + '<td class="num"><input type="number" class="cap-teams" min="0" max="64" value="' + d.n + '" data-di="' + di + '"'
+        + ' aria-label="Teams in ' + escHtml(d.name) + ' (what if)"'
+        + (d.whatIf ? ' title="Your team list has ' + d.actualN + '"' : '') + '></td>';
+      if (d.stop) {
+        h += '<td colspan="5" class="cap-stop">' + escHtml(d.stop.text) + '</td></tr>';
+      } else {
+        h += '<td>' + escHtml(d.label) + '</td><td class="num">' + d.rr + '</td><td class="num">' + d.po
+          + '</td><td class="num">' + d.tr + '</td><td class="num">' + d.slots + '</td></tr>';
+      }
+    });
+    h += '<tr class="cap-total"><td>Total</td><td class="num">' + m.sum.n + '</td><td></td><td class="num">' + m.sum.rr
+      + '</td><td class="num">' + m.sum.po + '</td><td class="num">' + m.sum.tr + '</td><td class="num">' + m.sum.slots + '</td></tr></table>';
+    h += '<p class="help">Group = group or league games. Playoff = every game after them; a one-group division gets a Final. '
+      + 'Training = the games that bring every team up to “At least” in Setup. They go on the last day when there is room, otherwise on an earlier day.'
+      + (m.stops.length ? ' A division Generate would stop for is not counted.' : '') + '</p>';
+
+    h += '<div class="cap-sub">Venues <span class="cap-note">(court slots per day)</span></div><table class="cap-tbl" id="capVenues"><tr><th>Venue</th><th class="num">Courts</th>';
+    for (var d = 0; d < N; d++) h += '<th class="num">Day ' + (d + 1) + '</th>';
+    h += '<th class="num">Total</th></tr>';
+    cfg.sites.forEach(function(s, si) {
+      var vt = 0;
+      h += '<tr><td>' + escHtml(s.name || 'Unnamed venue') + '</td><td class="num">' + (parseInt(s.numCourts, 10) || 0) + '</td>';
+      m.venueSlots.forEach(function(day) { vt += day[si]; h += '<td class="num">' + day[si] + '</td>'; });
+      h += '<td class="num">' + vt + '</td></tr>';
+    });
+    h += '<tr class="cap-total"><td>Total</td><td class="num">' + _capSum(cfg.sites.map(function(s) { return parseInt(s.numCourts, 10) || 0; })) + '</td>';
+    m.dayTotals.forEach(function(x) { h += '<td class="num">' + x + '</td>'; });
+    h += '<td class="num">' + c.all.avail + '</td></tr></table>';
+    h += '<p class="help">Uses each day’s hours, the lunch break and the venue restrictions in Setup.</p>';
+    out.innerHTML = h;
+  }
+
+  function scheduleCapacityRender() {
+    if (_capTimer) clearTimeout(_capTimer);
+    _capTimer = setTimeout(function() { _capTimer = null; renderCapacity(); }, 120);
+  }
+
+  (function wireCapacity() {
+    var out = document.getElementById('capacityOut');
+    var page = document.getElementById('page-setup');
+    if (!out || !page) return;
+    out.addEventListener('change', function(e) {
+      var t = e.target;
+      if (!t.classList || !t.classList.contains('cap-teams')) return;
+      var div = divisions[+t.dataset.di];
+      if (!div) return;
+      var v = Math.max(0, Math.min(64, parseInt(t.value, 10) || 0));
+      if (v === (div.teams || []).length) delete capWhatIf[div.name];
+      else capWhatIf[div.name] = v;
+      renderCapacity();
+    });
+    function reset(e) {
+      if (!e.target || e.target.id !== 'capResetWhatIf') return;
+      if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+      capWhatIf = {};
+      renderCapacity();
+    }
+    out.addEventListener('click', reset);
+    out.addEventListener('keydown', reset);
+    // Any other Setup edit (teams, venues, days, hours, lunch, games per day,
+    // games per team, restrictions) refreshes the card.
+    function onSetupEdit(e) {
+      if (e.target && e.target.closest && e.target.closest('#capacityCard')) return;
+      scheduleCapacityRender();
+    }
+    page.addEventListener('input', onSetupEdit);
+    page.addEventListener('change', onSetupEdit);
+    page.addEventListener('click', onSetupEdit);
+  }());
 
   // ── Init ──────────────────────────────────────────────
   renderSites();
