@@ -2080,6 +2080,168 @@ async function runSolveQuestionTests() {
   dom.window.close();
 }
 
+// ── Capacity Check (#130): counts the way the scheduler does ─────────────────
+// Boots the page without generating (the card is a Setup calculator).
+async function bootSetupOnly() {
+  const dom = new JSDOM(html, {
+    runScripts: 'dangerously', pretendToBeVisual: true,
+    url: 'file://' + htmlPath.replace(/\\/g, '/'),
+    beforeParse(win) {
+      installOffline(win);
+      win.alert = function() {}; win.confirm = function() { return true; };
+      win.prompt = function() { return ''; }; win.scrollTo = function() {};
+      win.console = { log: function(){}, warn: function(){}, error: function(){} };
+    }
+  });
+  const { window } = dom;
+  await new Promise(function(resolve) {
+    const d = window.document;
+    if (d.readyState !== 'loading') setTimeout(resolve, 80);
+    else d.addEventListener('DOMContentLoaded', function() { setTimeout(resolve, 80); });
+  });
+  window.document.getElementById('parseBtn').click();
+  await tick(250);   // the card waits 120 ms after a change
+  return { window, document: window.document, dom };
+}
+
+function capGroups(sizes) {
+  return sizes.map(function(n, gi) {
+    const g = [];
+    for (let i = 0; i < n; i++) g.push('U14 BOYS ' + String.fromCharCode(65 + gi) + (i + 1));
+    return g;
+  });
+}
+
+async function runCapacityTests() {
+  section('CAPACITY 1 — Training games: the same count as the scheduler, for every split (#130)');
+  const { window, document, dom } = await bootSetupOnly();
+  const fn = window._testExports;
+  const layouts = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixtures', 'brackets.json'), 'utf8')).layouts;
+  const shortBad = [], genBad = [];
+  layouts.forEach(function(l) {
+    const groups = capGroups(l.groups);
+    const po = fn.getBracketGames({ name: 'U14 BOYS', teams: [].concat.apply([], groups), manualGroups: groups });
+    l.training_by_min.forEach(function(want, m) {
+      const got = fn.capTrainingDetail(l.groups, po, m, 10).shortfall;
+      if (got !== want) shortBad.push(l.groups.join('+') + ' at least ' + m + ': ' + got + ' (engine ' + want + ')');
+    });
+    l.training_generate.forEach(function(t) {
+      const got = fn.capTrainingDetail(l.groups, po, t[0], t[1]).total;
+      if (got !== t[2]) genBad.push(l.groups.join('+') + ' ' + t[0] + '-' + t[1] + ': ' + got + ' (Generate ' + t[2] + ')');
+    });
+  });
+  check('The engine\'s own training games, "At least" 0 to 10, ' + layouts.length + ' splits', shortBad.length === 0, shortBad.slice(0, 5).join('; '));
+  check('What Generate really places (the page\'s 4+3+3+3 request included), 8 "At least / At most" pairs',
+    genBad.length === 0, genBad.slice(0, 5).join('; '));
+
+  // The page still asks for exactly what tools/bracket_contract.py assumes.
+  window._setManualGroups('U14 BOYS', capGroups([3, 4, 3, 3]));
+  const req = fn.buildSolverConfig().requiredTrainingGames.filter(function(r) { return r.divName === 'U14 BOYS'; });
+  check('A 3+4+3+3 split: the page asks for one training game for "4th Group B"',
+    req.length === 1 && req[0].t1 === '4th Group B' && req[0].day === 'last', JSON.stringify(req));
+  dom.window.close();
+
+  section('CAPACITY 2 — The sample setup: the sketch\'s numbers');
+  const s = await bootSetupOnly();
+  const f2 = s.window._testExports;
+  const m = f2.capacityModel(f2.capacityConfig());
+  check('Group games: 108 needed, 140 available on Days 1–2', m.checks.group.need === 108 && m.checks.group.avail === 140,
+    m.checks.group.need + ' / ' + m.checks.group.avail);
+  check('All games: 182 needed, 200 available', m.checks.all.need === 182 && m.checks.all.avail === 200,
+    m.checks.all.need + ' / ' + m.checks.all.avail);
+  check('Per day: 70, 70, 60 court slots', m.dayTotals.join(',') === '70,70,60', m.dayTotals.join(','));
+  check('Blanes: 35, 35, 30', m.venueSlots.map(function(d) { return d[0]; }).join(',') === '35,35,30');
+  const u14 = m.divs.filter(function(d) { return d.name === 'U14 BOYS'; })[0];
+  check('U14 BOYS: 4 groups of 4, 24 group + 10 playoff + 0 training = 34',
+    u14.label === '4 groups of 4 + playoffs' && u14.rr === 24 && u14.po === 10 && u14.tr === 0 && u14.slots === 34,
+    JSON.stringify(u14));
+  check('9% spare: "Very tight"', m.status === 'tight', m.status);
+  const verdict = s.document.getElementById('capVerdict').textContent;
+  check('The card says "fits on paper with 18 spare court slots out of 200 (9%)"',
+    /Very tight/.test(verdict) && /fits on paper with 18 spare court slots out of 200 \(9%\)/.test(verdict), verdict);
+
+  section('CAPACITY 3 — Hours, lunch, restrictions and days');
+  function model(over) {
+    const cfg = Object.assign(f2.capacityConfig(), over || {});
+    return f2.capacityModel(cfg);
+  }
+  const after = model({ blackouts: [{ venue: 'Blanes', day: 0, afterTime: '14:30', beforeTime: '' }] });
+  check('Blanes closed from 14:30 on Day 1: 3 slots × 5 courts = 15', after.venueSlots[0][0] === 15, after.venueSlots[0][0]);
+  const before = model({ blackouts: [{ venue: 'Pineda', day: 2, afterTime: '', beforeTime: '12:00' }] });
+  check('Pineda closed before 12:00 on Day 3: 4 of 6 slots open', before.venueSlots[2][3] === 4, before.venueSlots[2][3]);
+  const wrongCase = model({ blackouts: [{ venue: 'blanes', day: 0, afterTime: '09:00', beforeTime: '' }] });
+  check('A restriction for "blanes" does nothing, as in the scheduler (exact name)', wrongCase.venueSlots[0][0] === 35, wrongCase.venueSlots[0][0]);
+  const lunch = model({ lunchS: '12:00', lunchE: '14:00' });
+  check('A lunch break of 12:00–14:00 moves the slots: 6 a day on Day 1', lunch.venueSlots[0][3] === 6, lunch.venueSlots[0][3]);
+  const twoDays = model({ dayHours: [{ start: '09:00', end: '19:00' }, { start: '09:00', end: '17:30' }] });
+  check('2 days: group games only on Day 1 (70)', twoDays.groupDays === 1 && twoDays.checks.group.avail === 70, twoDays.checks.group.avail);
+  check('2 days: doesn\'t fit (group games 108 > 70)', twoDays.status === 'short' && !twoDays.checks.group.fits);
+  async function setDays(n) {
+    s.document.getElementById('nDays').value = String(n);
+    s.document.getElementById('nDays').dispatchEvent(new s.window.Event('change', { bubbles: true }));
+    await tick(250);
+    return s.document.getElementById('capVerdict').textContent;
+  }
+  const twoText = await setDays(2);
+  check('2 days on the card: 42 short, "less than one more day"', /Short by 42 court slots, less than one more day of all your venues\./.test(twoText), twoText);
+  const oneText = await setDays(1);
+  check('1 day on the card: 112 short, "about 1.6 more days"', /Short by 112 court slots, about 1\.6 more days of all your venues\./.test(oneText), oneText);
+  await setDays(3);
+  const late = model({ dayHours: [{ start: '09:00', end: '20:30' }, { start: '09:00', end: '20:30' }, { start: '09:00', end: '17:30' }] });
+  check('A 20:30 slot on Days 1–2 adds 20 court slots', late.checks.all.avail === 220, late.checks.all.avail);
+
+  section('CAPACITY 4 — "What if" team numbers');
+  function whatIf(n, extra) {
+    const cfg = f2.capacityConfig();
+    cfg.divisions = cfg.divisions.map(function(d) { return d.name === 'U14 BOYS' ? Object.assign({}, d, { nTeams: n }) : d; });
+    return f2.capacityModel(Object.assign(cfg, extra || {})).divs.filter(function(d) { return d.name === 'U14 BOYS'; })[0];
+  }
+  const four = whatIf(4);
+  check('4 teams: League of 4 + Final, 6 + 1 + 2 training = 9', four.whatIf && four.label === 'League of 4 + Final'
+    && four.rr === 6 && four.po === 1 && four.tr === 2 && four.slots === 9, JSON.stringify(four));
+  const fourNoMin = whatIf(4, { minGames: 0 });
+  check('4 teams with "At least" 0: no training games', fourNoMin.tr === 0, fourNoMin.tr);
+  const three = whatIf(3);
+  check('3 teams: Generate would stop, in Generate\'s words',
+    three.stop && three.stop.text === '⛔ Generate would stop. Too few teams: each team would play only 2 games.', three.stop && three.stop.text);
+  check('3 teams: not counted in the court slots', three.slots === 0);
+  const nine = whatIf(9);
+  check('9 teams: 3 groups of 3 would stop, and 2 groups (5 + 4) would work',
+    nine.stop && nine.stop.text === '⛔ Generate would stop. Groups: 3 + 3 + 3. The scheduler has no playoff plan for this split. 2 groups (5 + 4) would work.',
+    nine.stop && nine.stop.text);
+  const eleven = whatIf(11);
+  check('11 teams: no split works yet', eleven.stop && /No group split works for 11 teams yet\.$/.test(eleven.stop.text), eleven.stop && eleven.stop.text);
+  const seventeen = whatIf(17);
+  check('17 teams: the most is 16', seventeen.stop && /The most a division can have is 16 teams\./.test(seventeen.stop.text));
+  const same = whatIf(16);
+  check('Typing the real number is not a "what if"', same.whatIf === false && same.slots === 34);
+
+  section('CAPACITY 5 — Certain problems say "Doesn\'t fit"');
+  const oneADay = model({ maxGPD: 1 });
+  check('1 game a day, groups of 4 over 2 days: doesn\'t fit, and says why',
+    oneADay.status === 'short' && oneADay.perDay.length === 3 && /U14 BOYS: each team has 3 group games, but can play only 1 a day over 2 group-game days\./.test(oneADay.perDay.join(' ')),
+    oneADay.perDay.join(' | '));
+  window_close(s);
+
+  section('CAPACITY 6 — The team list\'s own groups, as Generate sees them');
+  const g = await bootSetupOnly();
+  const f3 = g.window._testExports;
+  g.window._setManualGroups('U14 BOYS', capGroups([3, 3, 3, 3, 4]));
+  const own = f3.capacityModel(f3.capacityConfig()).divs.filter(function(d) { return d.name === 'U14 BOYS'; })[0];
+  const gen = f3.divisionSupportProblem(g.window._testExports.buildSolverConfig().divisions.filter(function(d) { return d.name === 'U14 BOYS'; })[0]);
+  check('Groups moved to 3+3+3+3+4: the row uses Generate\'s own reason', own.stop && gen && own.stop.reason === gen.reason, own.stop && own.stop.text);
+  check('…and says where to fix it', own.stop && /would work: move teams on the Groups tab\.$/.test(own.stop.text), own.stop && own.stop.text);
+  g.document.getElementById('minGamesPerTeam').value = '6';
+  g.document.getElementById('maxGamesPerTeam').value = '5';
+  const bad = f3.capacityConfig();
+  check('"At least" above "At most": training games are not counted', bad.gptProblem === true && bad.minGames === 0);
+  f3.renderCapacity();
+  check('…and the card says so', /training games are not counted/.test(g.document.getElementById('capacityOut').textContent));
+  g.dom.window.close();
+}
+
+function window_close(x) { x.dom.window.close(); }
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 (async function main() {
   console.log('=======================================================');
@@ -2101,6 +2263,7 @@ async function runSolveQuestionTests() {
   try { await runSafeGenerateTests(); } catch (e) { console.error('Safe Generate tests crashed:', e.message, e.stack); failed++; }
   try { await runRuleNumbersTests(); } catch (e) { console.error('Rule number tests crashed:', e.message, e.stack); failed++; }
   try { await runSolveQuestionTests(); } catch (e) { console.error('Ask-before-stopping tests crashed:', e.message, e.stack); failed++; }
+  try { await runCapacityTests(); } catch (e) { console.error('Capacity Check tests crashed:', e.message, e.stack); failed++; }
 
   console.log('\n═══════════════════════════════════════════════════════');
   console.log(' Results: ' + passed + ' passed, ' + failed + ' failed');
