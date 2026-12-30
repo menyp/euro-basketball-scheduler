@@ -10,7 +10,8 @@ referee checks the result, and these scores are taken:
     blank_team_days   days on which a team has no game at all
     short_rest        same-day pairs of a team's games less than 4 hours apart
     venue_changes     same-day moves of a team between venues
-    no_main_venue     teams without a group game at the main venue
+    no_main_venue     teams without a group game at the main venue (0 when the
+                      event has no main venue or that rule is off)
 
 Every score except `placed` is better when lower. A pull request may not make
 any score worse; when it makes one better, update the baseline.
@@ -43,7 +44,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'tests' / 'fixtures'
 BASELINE = FIXTURES / 'quality-baseline.json'
 SETTINGS = {'randomSeed': 7, 'numWorkers': 1}
-QUICK = {'awkward-a': 5, 'awkward-b': 5, 'march-2027-planned': 5}        # setup -> work budget
+QUICK = {'awkward-a': 5, 'awkward-b': 5, 'march-2027-planned': 5,        # setup -> work budget
+         'no-main-venue': 5, 'venue-rest-off': 5}
 NIGHTLY = {'awkward-c': 20, 'sample-default': 60}
 # june-2026 is not scored here: with one worker (needed for repeatable results) the
 # solver finds no schedule for it even with a budget of 240 (measured 2026-12-03).
@@ -100,7 +102,10 @@ def scores(config, result):
     for g in games:
         if g['kind'] == 'group' and setup.is_main(g['venue']):
             at_main |= {(g['div'], g['t1']), (g['div'], g['t2'])}
-    no_main = sum(1 for (div, _l), members in setup.groups.items() for t in members if (div, t) not in at_main)
+    # Counted only when the event asks for it (#141): no main venue, or the
+    # rule switched off, means nothing is missed.
+    no_main = sum(1 for (div, _l), members in setup.groups.items() for t in members
+                  if (div, t) not in at_main) if setup.main_group_game != 'off' else 0
 
     return {
         'status': result.get('status'),       # shown, not compared

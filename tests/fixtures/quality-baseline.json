@@ -56,6 +56,17 @@
   "unplaced": 0,
   "venue_changes": 0
  },
+ "no-main-venue": {
+  "blank_team_days": 0,
+  "breaks": 0,
+  "breaks_by_rule": {},
+  "no_main_venue": 0,
+  "placed": 43,
+  "short_rest": 0,
+  "status": "optimal",
+  "unplaced": 0,
+  "venue_changes": 11
+ },
  "sample-default": {
   "blank_team_days": 0,
   "breaks": 0,
@@ -66,5 +77,16 @@
   "status": "optimal",
   "unplaced": 0,
   "venue_changes": 40
+ },
+ "venue-rest-off": {
+  "blank_team_days": 0,
+  "breaks": 0,
+  "breaks_by_rule": {},
+  "no_main_venue": 0,
+  "placed": 43,
+  "short_rest": 0,
+  "status": "optimal",
+  "unplaced": 0,
+  "venue_changes": 8
  }
 }

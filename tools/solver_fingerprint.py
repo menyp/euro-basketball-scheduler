@@ -30,7 +30,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'tests' / 'fixtures'
 BASELINE = FIXTURES / 'fingerprints.json'
 PHASE1_RESULTS = FIXTURES / 'phase1-results'
-PHASE2 = ('awkward-a', 'awkward-b')
+PHASE2 = ('awkward-a', 'awkward-b', 'no-main-venue', 'venue-rest-off')
 REPEATABLE = {'randomSeed': 7, 'numWorkers': 1, 'deterministicTime': 5}   # only for --save-phase1
 
 
