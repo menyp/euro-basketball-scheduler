@@ -91,22 +91,33 @@ def test_more_ticked_finals_than_show_courts_keep_their_time(seed):
     assert referee.check(cfg, result["sched"], result.get("unscheduledGames") or [])["breaks"] == []
 
 
+def test_the_show_courts_are_on_the_venue_with_exactly_the_main_venue_name():
+    """Since #141 the main venue is matched by its whole name: "Blanes Annex"
+    is another venue, not part of "Blanes" (before, it counted as the main
+    venue and its courts became the show courts)."""
+    ctx = _ctx(sites=[{"name": "Blanes", "numCourts": 2}, {"name": "Blanes Annex", "numCourts": 2},
+                      {"name": "Pineda", "numCourts": 1}])
+    assert ctx["blanes_courts"] == [0, 1]
+    assert ctx["show_courts"] == [0, 1]
+
+
 @pytest.mark.slow
 def test_a_final_is_never_left_out_because_of_the_show_courts():
-    """The main venue is two halls, "Blanes" and "Blanes Annex"; the show
-    courts are the Annex's 2 courts (the main venue's last 2). One team in
-    each U18 BOYS group may not play at the Annex, so the Final can't use the
-    show courts. The old fixed rule left that Final out; now it is placed on
-    another main-venue court."""
+    """U18 BOYS may only play at Pineda (a Mandatory division venue rule), so
+    its Final can't use the show courts at Blanes. The old fixed rule left that
+    Final out; now it is placed at Pineda. (Before #141 this test used a main
+    venue of two halls, "Blanes" and "Blanes Annex", matched by part of the
+    name; the main venue is now matched by its whole name.) The main-venue
+    group game is switched off: the solver still asks it of a division kept
+    away from the main venue, and finds no schedule then."""
     cfg = make_config([make_division("U18 BOYS", [3, 3])],
-                      sites=[{"name": "Blanes", "numCourts": 2}, {"name": "Blanes Annex", "numCourts": 2},
-                             {"name": "Pineda", "numCourts": 1}],
-                      teamVenueRules=[{"teams": [{"div": "U18 BOYS", "team": "U18 BOYS A1"},
-                                                 {"div": "U18 BOYS", "team": "U18 BOYS B1"}],
-                                       "venues": ["Blanes Annex"], "mode": "mandatory"}])
-    assert _build_context(cfg)["show_courts"] == [2, 3]          # the Annex courts
+                      sites=[{"name": "Blanes", "numCourts": 2}, {"name": "Pineda", "numCourts": 2}],
+                      setup={"mainVenueFinal": False, "mainVenue3rd": False, "mainVenueGroupGame": "off"},
+                      venueRules=[{"divName": "U18 BOYS", "venues": ["Pineda"], "mode": "mandatory"}])
+    ctx = _build_context(cfg)
+    assert ctx["show_courts"] == [0, 1] and "U18 BOYS" in ctx["show_court_divs"]
     result = _solve(cfg)
     finals = _finals(result)
     assert "U18 BOYS" in finals, result.get("unscheduledGames")
-    assert finals["U18 BOYS"][3] == "Blanes"
+    assert finals["U18 BOYS"][3] == "Pineda"
     assert not [u for u in result.get("unscheduledGames") or [] if u.get("lbl") == "FINAL"]

@@ -10,8 +10,10 @@ Solver configs (the shape the page sends to `/api/generate`) used by the tests. 
 | `awkward-a.config.json` | Divisions of 7, 9 and 11 teams (11 gives a group of 2) | `tests/tools/make-fixtures.js` |
 | `awkward-b.config.json` | Divisions of 15 and 17 teams | `tests/tools/make-fixtures.js` |
 | `awkward-c.config.json` | Divisions of 18, 19 and 20 teams (5 groups each) | `tests/tools/make-fixtures.js` |
+| `no-main-venue.config.json` | No main venue, all venues equal (`noMainVenue`, #141): 21 teams in 3 divisions, three halls of 2 courts. It still names a main venue and asks for the Finals and show courts there, as the page sends them; all of it must be ignored | By hand for #141 (made-up names) |
+| `venue-rest-off.config.json` | Venue-change rest switched off (#141): a venue change still needs one empty slot. 21 teams in 3 divisions, three venues of 2 courts | By hand for #141 (made-up names) |
 
-The awkward setups use the page's own grouping, so they show what the page really sends for those sizes.
+The awkward setups use the page's own grouping, so they show what the page really sends for those sizes. The two #141 setups use groups the page would make too (4+4, 4+3, 3+3); their venue names are made up.
 
 ## Brackets
 

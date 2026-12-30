@@ -17,8 +17,16 @@
   "march-2027-planned": {
    "phase1": "a2b319b40132120a6a9e070dd449f2f754f7da4bad7a58b6ec2be793f390e159"
   },
+  "no-main-venue": {
+   "phase1": "a5d3c8e31f8e9818957d09372b69b5cc5827d10d4c587c0a5f7a7f001b5b9282",
+   "phase2": "d988953bf0c7a19273a7cec46bb546ff03ec584fc02f5e1be4a02c5bb0a9e4aa"
+  },
   "sample-default": {
    "phase1": "96f8d00369323038c75505ebb67f991b87aaef0f37e5dcae6540248ce949eb19"
+  },
+  "venue-rest-off": {
+   "phase1": "c0b17f4021961d200f0320db766d1358e3ae5f7058c004cabb6ab1263f22ed94",
+   "phase2": "a8385a1d3d20d87649e3f70c35256f76cab06117cc13cfd612be31acfa846612"
   }
  },
  "ortools": "9.15.6755"

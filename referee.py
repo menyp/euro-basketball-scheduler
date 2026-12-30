@@ -90,10 +90,17 @@ def _int_or(value, default):
 
 
 def _truthy(v, default):
+    """A yes/no setting: missing, null or empty ('' or spaces) means the
+    default, like a key that is not there (#141); false, 0, 'false', '0',
+    'no' and 'off' mean no; anything else means yes. The solver reads its
+    switches the same way (scheduler._setting_on)."""
     if v is None:
         return default
     if isinstance(v, str):
-        return v.strip().lower() not in ('', '0', 'false', 'no', 'off')
+        s = v.strip().lower()
+        if not s:
+            return default
+        return s not in ('0', 'false', 'no', 'off')
     return bool(v)
 
 
@@ -110,8 +117,21 @@ class Setup:
         # tournament, training games included.
         self.min_games = _int_or(sf.get('minGamesPerTeam'), MIN_GAMES_PER_TEAM)
         self.max_games = _int_or(sf.get('maxGamesPerTeam'), MAX_GAMES_PER_TEAM)
-        self.lunch = (to_min(sf.get('lS') or '13:30'), to_min(sf.get('lE') or '14:30'))
+        # Event settings (#141); a missing key (or a null or empty value) means
+        # the rule as it always was.
+        #   lunchBreak no: no lunch break (lS / lE unused).
+        #   noMainVenue yes: all venues are equal; no main-venue rule of any kind.
+        #   mainVenueGroupGame: 'mandatory' (default) / 'high-priority' (a miss
+        #     is a note) / 'off'. Anything else counts as 'mandatory'.
+        #   ruleVenueRest no: a venue change still needs the same-venue rest.
+        self.lunch_break = _truthy(sf.get('lunchBreak'), True)
+        self.lunch = ((to_min(sf.get('lS') or '13:30'), to_min(sf.get('lE') or '14:30'))
+                      if self.lunch_break else None)
+        self.has_main_venue = not _truthy(sf.get('noMainVenue'), False)
         self.main_venue = _norm(sf.get('mainVenue')) or 'Blanes'
+        mode = str(sf.get('mainVenueGroupGame') or 'mandatory').strip().lower().replace('_', '-').replace(' ', '-')
+        self.main_group_game = (mode if mode in ('mandatory', 'high-priority', 'off') else 'mandatory') \
+            if self.has_main_venue else 'off'
         self.rule_rest = _truthy(sf.get('ruleRest'), True)
         self.rule_venue_rest = _truthy(sf.get('ruleVenueRest'), True)
         self.venue_rest_mandatory = _truthy(sf.get('venueRestMandatory'), True)
@@ -120,6 +140,8 @@ class Setup:
             '3rd': (_truthy(sf.get('mainVenue3rd'), False), (sf.get('mainVenue3rdMode') or 'mandatory')),
             'sf': (_truthy(sf.get('mainVenueSF'), False), (sf.get('mainVenueSFMode') or 'mandatory')),
         }
+        if not self.has_main_venue:
+            self.finals_rules = {k: (False, m) for k, (_on, m) in self.finals_rules.items()}
         self.day_slots = self._slots(sf)
 
         self.venues = {}                      # venue lower -> (name, numCourts)
@@ -156,7 +178,7 @@ class Setup:
 
     def _slots(self, sf):
         hours = sf.get('dayHours') or []
-        lunch_start, lunch_end = self.lunch
+        lunch_start, lunch_end = self.lunch or (-1, -1)
         out = []
         for d in range(self.n_days):
             if d < len(hours):
@@ -196,9 +218,11 @@ class Setup:
     def _team_blocks(self, config):
         """Mandatory team and zone venue blocks: (div, team) -> set of venues (lower).
 
-        The main venue is never blocked (every team must be able to play there).
+        The main venue is never blocked while every team must play a group game
+        there (Mandatory). With that rule High Priority or off, or no main
+        venue, a block applies as written (#141).
         """
-        main = self.main_venue.lower()
+        main = self.main_venue.lower() if self.main_group_game == 'mandatory' else None
         out = defaultdict(set)
         for r in config.get('teamVenueRules') or []:
             if (r.get('mode') or 'high-priority') != 'mandatory':
@@ -236,7 +260,10 @@ class Setup:
         return out
 
     def is_main(self, venue):
-        return self.main_venue.lower() in (venue or '').lower()
+        """The main venue is the venue with exactly that name (#141), upper/lower
+        case and outer spaces aside; "Blanes Annex" is not "Blanes". None at all
+        with noMainVenue."""
+        return self.has_main_venue and (venue or '').strip().lower() == self.main_venue.lower()
 
     def blacked_out(self, venue, day, start):
         for after, before in self.blackouts.get(((venue or '').lower(), day), []):
@@ -520,7 +547,7 @@ def _hard_rules(setup, games, court_venue):
     _check_courts(games, breaks)
     _check_teams(setup, games, tokens, entries, breaks, notes)
     _check_venue_rules(setup, games, tokens, breaks)
-    _check_main_venue(setup, games, breaks)
+    _check_main_venue(setup, games, breaks, notes)
     _check_order(games, breaks, setup)
     _check_playoff_order(games, tokens, breaks)
     _check_semis_same_day(games, tokens, breaks)
@@ -631,8 +658,8 @@ def _check_places(setup, games, court_venue, breaks):
         if g['start'] is None:
             _break(breaks, 'valid_start', g, '%s has no readable start time ("%s")' % (g['desc'], g['time']))
             continue
-        ls, le = setup.lunch
-        if g['start'] < le and g['start'] + SLOT_MINUTES > ls:
+        ls, le = setup.lunch or (None, None)
+        if setup.lunch and g['start'] < le and g['start'] + SLOT_MINUTES > ls:
             _break(breaks, 'lunch', g, '%s at %s overlaps the lunch break %s-%s'
                    % (g['desc'], g['time'], to_time(ls), to_time(le)))
         elif g['start'] not in setup.day_slots[g['day']]:
@@ -702,6 +729,10 @@ def _check_teams(setup, games, tokens, entries, breaks, notes):
                             soft_venue_rest += 1
                             continue
                         rule = 'rest_venue_change'
+                    elif not same_venue and not setup.rule_venue_rest and setup.rule_rest and gap < REST_SAME_VENUE:
+                        # Venue-change rest off (#141): a venue change still
+                        # needs the same-venue rest, as at one venue.
+                        rule = 'rest_venue_change'
                     else:
                         continue
                     pair_issues[(rule, a['id'], b['id'], gap)].append((team, named))
@@ -726,6 +757,9 @@ def _check_teams(setup, games, tokens, entries, breaks, notes):
         else:
             msg = '%s: only %d min between %s at %s (%s) and %s at %s (%s), day %d' % (
                 who, gap, a['desc'], a['time'], a['venue'], b['desc'], b['time'], b['venue'], b['day'] + 1)
+            if not setup.rule_venue_rest:
+                msg += (' (venue-change rest is off, so the same-venue rest of %d min still applies)'
+                        % REST_SAME_VENUE)
         _break(breaks, rule, b, msg, teams=names)
     for (div, day, n), teams in sorted(day_issues.items()):
         _break(breaks, 'max_per_day', None, '%s, day %d: %s could play %d games (max %d)'
@@ -775,12 +809,17 @@ def _check_venue_rules(setup, games, tokens, breaks):
                            % (g['desc'], g['venue'], setup.main_venue))
 
 
-def _check_main_venue(setup, games, breaks):
+def _check_main_venue(setup, games, breaks, notes=None):
     """Every team with group games plays at least one of them at the main venue.
     Skipped when the main venue is not one of the venues, and for a division whose
-    Mandatory venue rule leaves the main venue out (that rule is checked above)."""
+    Mandatory venue rule leaves the main venue out (that rule is checked above).
+    The setting (#141): Mandatory, a break; High Priority, one note for all
+    the teams that miss it; off or no main venue, not checked."""
+    if setup.main_group_game == 'off':
+        return
     if not any(setup.is_main(name) for name, _n in setup.venues.values()):
         return
+    missed = []
     played, at_main = defaultdict(int), defaultdict(int)
     for g in games:
         if g['kind'] != 'group':
@@ -793,10 +832,17 @@ def _check_main_venue(setup, games, breaks):
         allowed = setup.div_venues.get(div)
         if allowed and not any(setup.is_main(v) for v in allowed):
             continue
-        if not at_main[(div, team)]:
+        if not at_main[(div, team)] and setup.main_group_game == 'high-priority':
+            missed.append('%s [%s]' % (team, div))
+        elif not at_main[(div, team)]:
             _break(breaks, 'main_venue_group_game', None, '%s [%s] plays no group game at the main venue %s'
                    % (team, div, setup.main_venue), teams=[team])
             breaks[-1]['div'] = div
+    if missed and notes is not None:
+        notes.append('%d team%s play%s no group game at the main venue %s (the rule is set to High Priority, '
+                     'so this is not a break): %s' % (len(missed), '' if len(missed) == 1 else 's',
+                                                      's' if len(missed) == 1 else '', setup.main_venue,
+                                                      ', '.join(missed)))
 
 
 def _check_order(games, breaks, setup=None):

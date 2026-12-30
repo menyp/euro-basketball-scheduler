@@ -6,7 +6,8 @@ import pytest
 import scheduler
 from helpers import fixture_names, load_fixture
 
-EXPECTED = {"june-2026", "sample-default", "march-2027-planned", "awkward-a", "awkward-b", "awkward-c"}
+EXPECTED = {"june-2026", "sample-default", "march-2027-planned", "awkward-a", "awkward-b", "awkward-c",
+            "no-main-venue", "venue-rest-off"}
 ANON = r" T\d{2}( \([A-Z]{2,4}\))?"
 
 
