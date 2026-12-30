@@ -503,6 +503,32 @@ def test_the_hosted_copy_runs_one_worker():
     assert re.search(r'--threads [2-9]', cmd[0]), cmd[0]   # polls are answered while a job runs
 
 
+# ── The engine switch (#60) ────────────────────────────────────────────────
+
+def test_a_job_uses_the_engine_the_switch_names(fresh, monkeypatch):
+    # The job and the waiting request share the one solve call, through
+    # app._engine(), so the switch to the new engine covers the job too.
+    import combined_engine
+    calls = []
+
+    def fake(name):
+        def solve(config, time_limit=0, control=None):
+            calls.append((name, control.run_id))
+            return {'error': 'stop here', 'status': 'INFEASIBLE'}
+        return solve
+    monkeypatch.setattr(app_module, 'solve_schedule', fake('today'))
+    monkeypatch.setattr(combined_engine, 'solve_schedule', fake('combined'))
+    s = Server(app_module.app.test_client(), None, fresh)
+    monkeypatch.delenv(app_module.ENGINE_SETTING, raising=False)
+    assert s.start('e1').status_code == 202
+    s.wait_done('e1')
+    monkeypatch.setenv(app_module.ENGINE_SETTING, 'combined')
+    assert s.start('e2').status_code == 202
+    s.wait_done('e2')
+    assert calls == [('today', 'e1'), ('combined', 'e2')]
+    assert s.result('e2')[0] == 422 and s.result('e2')[1]['error'] == 'stop here'
+
+
 # ── The real scheduler through the job path ────────────────────────────────
 
 _spec = importlib.util.spec_from_file_location('save_solver_result', ROOT / 'tools' / 'save_solver_result.py')

@@ -11,7 +11,7 @@ Usage (from the repo root, after `npm ci` in tests/):
     python tools/bug_drill.py --shard 2/4   # every 4th bug, from the 2nd: part 2 of 4
     python tools/bug_drill.py --list
 
-The night run plays the drill in 6 parts at the same time (--shard 1/6 to 6/6):
+The night run plays the drill in 7 parts at the same time (--shard 1/7 to 7/7):
 in one piece it takes longer than a job may run.
 
 Each result is one of:
@@ -855,6 +855,9 @@ BUGS = [
      [('    if (busy.canStop === false) {\n', '    if (false) {\n')], ['page-jobs']),
     ('GJ54', 'A setup brought back after a reload says it could not be brought back', 'index.html',
      [('        if (recovery) {\n', '        if (false) {\n')], ['page-setup', 'page-jobs']),
+    ('GJ55', 'A job solves with today\'s engine whatever the switch says (#60)', 'app.py',
+     [('            result = _engine()(config, time_limit=time_limit, control=control)',
+       '            result = solve_schedule(config, time_limit=time_limit, control=control)')], ['python']),
     # ── The new engine (combined model, #60; off until #147 switches it) ──
     # Each hard rule of the model taken out in turn: a rule test of
     # tests/python/test_combined_engine.py ("Each hard rule binds") must fail.
