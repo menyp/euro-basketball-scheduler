@@ -23,27 +23,48 @@ How it works
      out or the organiser says "use it" (solve_control, #47). It never stops
      early by itself: the owner decided on 7 December 2026 that the organiser
      decides. Only the two starting plans stop by themselves (see STAGES).
+     The organiser's step (the progress bar's "Use the best so far" and the
+     question after 15 quiet minutes) is shown from the full model's first
+     plan on, so "use it" always means a plan with every preference worked
+     on. If the full model has no plan of its own after OFFER_AFTER_SECONDS,
+     the step is shown with the plan in hand, and a warning names that plan if
+     it is the one used.
   5. If the setup cannot hold every group game (the first plan is proven
-     impossible), "place what fits": group games become optional, a
-     division's playoffs are held back unless all its group games are placed,
-     and every team with a game placed keeps a group game at the main venue.
-     What is left is listed as not placed, with a warning.
-  6. The same steps after the solve as today: scheduler._assemble_sched, then
+     impossible), "place what fits": group games become optional and may use
+     every day, the last one too; a division's playoffs are held back unless
+     all its group games are placed; every team with a game placed keeps a
+     group game at the main venue. What is left is listed as not placed, with
+     a warning.
+  6. When a game is left out (in either mode), a last check keeps every placed
+     game where it is and places anything that still fits, and proves that
+     the rest does not (_fill). So each reason given for a game left out is
+     true.
+  7. The same steps after the solve as today: scheduler._assemble_sched, then
      scheduler._finish (training games, the blank-day rotation, the notes on
-     rules that match nothing).
+     rules that match nothing). In place-what-fits mode they run only for the
+     divisions whose group games are all placed (_post_solve_context).
 
 Hard rules: those of today's engine, read from the same context. Differences,
 on purpose and matching what the referee checks:
   * No fixed wall of reserved slots between group games and playoffs. Group
-    games may use any slot before the last day; playoffs any slot on the
-    division's playoff days; "every group game of a division starts before its
-    first playoff game" is a rule of its own.
+    games may use any slot before the last day (in place-what-fits mode, the
+    last day too); playoffs any slot on the division's playoff days; "every
+    group game of a division starts before its first playoff game" is a rule
+    of its own.
   * Games per team per day follow each team's real possible path (its group
     games, a semi-final, one game after it) instead of "one fewer group game
     on any playoff day".
   * A division whose Mandatory venue rule leaves out the main venue is not
     asked for a group game at the main venue (today's engine finds no schedule
-    then; the referee does not ask for it either).
+    then; the referee does not ask for it either). The owner decided that this
+    combination will stop Generate before it starts (V2 "Ready to generate?",
+    #53).
+  * Rest between a group game and a playoff game a team could play follows
+    the rest switches (ruleRest, ruleVenueRest), as between two group games.
+    Today's engine always keeps 180 / 270 minutes there. Rest from a
+    semi-final to the game it feeds is kept whatever the switches say (as in
+    today's engine), so the two kinds of playoff rest do not follow the same
+    switches yet. Story #147 settles both with #141's rest rules.
 
 Preferences: every preference of today's two steps, with the same weights:
 playoff games placed (Finals and 3rd place first), days without a game
@@ -94,6 +115,24 @@ STAGES = [('place', 'a quick first plan (every game placed)'),
           ('all', 'improving every preference')]
 STAGE_SHARE = 0.25
 STAGE_QUIET_SECONDS = 30
+# The full model starts from the plan in hand, but its own first plan still
+# takes a while: 2 to 18 seconds with 2 workers on this PC for the test setups
+# (sample setup 8 to 16, June 2026 11 to 18), up to 57 seconds in a 2-core Linux
+# container (June 2026), 30 December 2026. If it has none after this long, the
+# organiser's step is shown with the plan in hand.
+OFFER_AFTER_SECONDS = 120
+# The last check when games are left out (_fill): every placed game is fixed,
+# so it is small; it needs well under a second on the test setups.
+FILL_SECONDS = 30
+
+# What a plan from the first two stages leaves out, for the warning when such a
+# plan is the one returned.
+EARLIER_PLANS = {
+    'place': 'first plan, which only places the games: days without a game, venues, Final times, '
+             'rest and shuttle zones were not improved',
+    'days': 'second plan, with as few days without a game as it could make: venues, Final times, '
+            'rest and shuttle zones were not improved',
+}
 
 # ── Weights. The same values as today's engine (scheduler.py), so the two
 # engines want the same things. tests/python/test_combined_engine.py checks
@@ -111,6 +150,9 @@ FINAL_SLOT_TAKEN_WEIGHT = 5000                # another playoff game in the Fina
 SECONDARY_PENALTY = 100                       # High Priority finals venue: at the second venue
 ELSEWHERE_PENALTY = 500                       # High Priority finals venue: anywhere else
 THIRD_AFTER_FINAL_WEIGHT = 100                # PENALTY_3RD_AFTER_FINAL
+SF_EARLY_FROM = 540                           # semi-finals early on the last day: counted from 09:00,
+                                              # as today's _solve_phase2 (max(0, m - 540)), whatever
+                                              # time the last day starts
 # Place what fits only (the setup cannot hold every group game): one group game
 # counts far more than any playoff game.
 GROUP_GAME_WEIGHT = UNPLACED_WEIGHT * 1000
@@ -121,10 +163,13 @@ PROGRESS_ROWS_KEPT = 200
 
 # ── Small helpers ─────────────────────────────────────────────────────────────
 
-def group_game_days(ctx):
+def group_game_days(ctx, partial=False):
     """Days group games may use: every day before the last (one-day events:
-    that day, before the playoffs)."""
-    if ctx['n_days'] <= 1:
+    that day, before the playoffs). In place-what-fits mode every day: the
+    last day too, before the division's playoffs like any other day (the
+    referee has no rule against it either, so a game left out while the last
+    day had room would be a game the engine missed)."""
+    if ctx['n_days'] <= 1 or partial:
         return list(range(ctx['n_days']))
     return list(range(ctx['finals_day']))
 
@@ -192,7 +237,7 @@ def build_model(ctx, partial=False, quick=False, aims=None):
     groups = ctx['groups']
     arrival = ctx['team_arrival_min']
     all_courts = set(range(ctx['num_courts']))
-    rr_days = group_game_days(ctx)
+    rr_days = group_game_days(ctx, partial)
     rr_day_set = set(rr_days)
     m = cp_model.CpModel()
     obj = []
@@ -427,6 +472,14 @@ def build_model(ctx, partial=False, quick=False, aims=None):
     po_venue = {(p, v): sum(y[p, d, s, c] for (d, s, c) in po_cells[p] if venue_of[c] == v)
                 for p in range(len(po)) for v in venues}
     for (div, _br), parts in brackets.items():
+        # A game the semi-finals feed (a Final, a 3rd place) is placed only
+        # with both of them: its teams are their winners or losers. The
+        # referee reports such a game alone ("expected 2 semi-finals to feed
+        # it"); today's engine has no such rule.
+        for b in parts['next']:
+            if not _names_a_side(po[b]):
+                for a in parts['SF']:
+                    m.add(po_placed[b] <= po_placed[a])
         for a in parts['SF']:
             for b in parts['next']:
                 both = [po_placed[a], po_placed[b]]
@@ -648,7 +701,6 @@ def _add_preferences(ctx, built, obj, h):
     # venues, show courts, early slots.
     final_target = finals_day * 1440 + ctx['final_target']
     third_target = finals_day * 1440 + ctx['third_target']
-    last_first_slot = day_slots[finals_day][0] if day_slots[finals_day] else 0
     exclusivity = {'Final': (ctx['main_venue_final'], ctx['main_venue_final_mode']),
                    '3rd': (ctx['main_venue_3rd'], ctx['main_venue_3rd_mode']),
                    'SF': (ctx['main_venue_sf'], ctx['main_venue_sf_mode'])}
@@ -677,7 +729,7 @@ def _add_preferences(ctx, built, obj, h):
             if is_boys_division(dn) and when != third_target:
                 soft += 1
         elif t == 'SF' and d == finals_day:
-            soft += age * max(0, mins - last_first_slot) // 15
+            soft += age * max(0, mins - SF_EARLY_FROM) // 15
         if t != 'Final' and d == finals_day and mins == ctx['final_target']:
             soft += FINAL_SLOT_TAKEN_WEIGHT
         on, mode = exclusivity.get(t, (False, 'mandatory'))
@@ -765,18 +817,46 @@ def _add_shuttle_balance(ctx, built, obj):
 # ── Solving ───────────────────────────────────────────────────────────────────
 
 class _Watch(cp_model.CpSolverSolutionCallback):
-    """Sees every better schedule: keeps a short log, tells the organiser's
-    SolveControl (#47), and can stop the first plan once every game is placed."""
+    """Sees every better schedule: keeps a short log, can stop the first plan
+    once every game is placed, and in the full model's stage (report=True)
+    tells the organiser's SolveControl (#47).
 
-    def __init__(self, built, n_rr, control=None, stop_when_all_placed=False, t0=None):
+    The organiser's step is shown (SolveControl.begin_step) with its first
+    plan, not before: "Use the best so far" and the question after 15 quiet
+    minutes then always have a plan of this stage to use, and the page never
+    says "no schedule yet" while the engine has one. offer() shows the step
+    with the plan in hand instead, when this stage has none of its own for a
+    long time (OFFER_AFTER_SECONDS)."""
+
+    def __init__(self, built, n_rr, solver, control=None, report=False, stop_when_all_placed=False, t0=None):
         super().__init__()
         self.t0 = t0 if t0 is not None else time.time()
-        self.built, self.n_rr, self.control = built, n_rr, control
+        self.built, self.n_rr, self.solver = built, n_rr, solver
+        self.control = control if report else None
         self.stop_when_all_placed = stop_when_all_placed
         self.rows = []
         self.last = None
         self.all_placed_at = None
         self.n_solutions = 0
+        self.begun = False            # the organiser's step is shown
+        self.offered = False          # ... first with the plan in hand (offer)
+        self._lock = threading.Lock()
+
+    def _tell(self, placed, offered=False):
+        """Tells the organiser's SolveControl about a plan; the first time it
+        also shows the step. Returns True when the organiser asked to stop."""
+        with self._lock:
+            if not self.begun:
+                self.begun, self.offered = True, offered
+                self.control.begin_step('playoffs', self.solver, iteration=1, total=len(self.built.po_placed))
+            elif offered:
+                return False                      # the step already has a plan of this stage
+            return self.control.better(placed)
+
+    def offer(self, placed):
+        """This stage has no plan of its own yet: show the organiser's step
+        with the plan in hand (placed: its playoff games placed)."""
+        return self.control is not None and self._tell(placed, offered=True)
 
     def on_solution_callback(self):
         now = time.time()
@@ -795,7 +875,7 @@ class _Watch(cp_model.CpSolverSolutionCallback):
         if all_placed and self.all_placed_at is None:
             self.all_placed_at = round(now - self.t0, 2)
         stop = False
-        if self.control is not None and self.control.better(po):
+        if self.control is not None and self._tell(po):
             stop = True
         if self.stop_when_all_placed and all_placed:
             stop = True
@@ -803,16 +883,33 @@ class _Watch(cp_model.CpSolverSolutionCallback):
             self.stop_search()
 
 
-def _quiet_stopper(solver, watch, quiet_seconds, done):
-    """Stops the first plan when it has found nothing better for a while."""
+def _watchdog(solver, watch, done, control, quiet_seconds=None, offer=None):
+    """Runs beside one stage's solve, twice a second: stops it when the
+    organiser cancelled (the first stages are not shown to SolveControl, so
+    its cancel cannot reach their solver) or, for the first stages, after
+    quiet_seconds without a better plan; in the full model's stage, shows the
+    organiser's step with the plan in hand (offer: its playoff games placed)
+    when the stage has no plan of its own after OFFER_AFTER_SECONDS."""
+    started = time.time()
     while not done.wait(0.5):
-        if watch.last is not None and time.time() - watch.last >= quiet_seconds:
+        if control is not None and control.cancelled:
             solver.stop_search()
             return
+        now = time.time()
+        if quiet_seconds and watch.last is not None and now - watch.last >= quiet_seconds:
+            solver.stop_search()
+            return
+        if offer is not None and watch.n_solutions == 0 and now - started >= OFFER_AFTER_SECONDS:
+            if watch.offer(offer):
+                solver.stop_search()            # the organiser had already asked to stop
+            offer = None
 
 
-def _solve(ctx, built, time_limit, control, t0, stage='all', stop_when_all_placed=False,
-           quiet_seconds=None, hints=None, budget_share=1.0):
+def _solve(ctx, built, time_limit, control, t0, stage='all', report=False, stop_when_all_placed=False,
+           quiet_seconds=None, hints=None, budget_share=1.0, offer=None):
+    """One stage's CP-SAT solve. report: shown to the organiser's
+    SolveControl (only the full model's stage, see _Watch); offer: the playoff
+    games placed by the plan in hand, for _watchdog."""
     solver = cp_model.CpSolver()
     S._configure_solver(solver, ctx, max(1.0, time_limit))
     # OR-Tools 9.15 crashed now and then on this model, inside its own presolve
@@ -832,27 +929,28 @@ def _solve(ctx, built, time_limit, control, t0, stage='all', stop_when_all_place
             built.model.add_hint(v, hints['x'].get(k, 0))
         for k, v in built.y.items():
             built.model.add_hint(v, hints['y'].get(k, 0))
-    watch = _Watch(built, len(ctx['rr_matchups']), control, stop_when_all_placed=stop_when_all_placed, t0=t0)
+    report = report and control is not None
+    watch = _Watch(built, len(ctx['rr_matchups']), solver, control, report=report,
+                   stop_when_all_placed=stop_when_all_placed, t0=t0)
     done = threading.Event()
-    quiet = None
-    if quiet_seconds:
-        quiet = threading.Thread(target=_quiet_stopper, args=(solver, watch, quiet_seconds, done), daemon=True)
-        quiet.start()
+    guard = None
+    if control is not None or quiet_seconds:
+        guard = threading.Thread(target=_watchdog, daemon=True,
+                                 args=(solver, watch, done, control, quiet_seconds, offer if report else None))
+        guard.start()
     # The earlier stages' models are freed here, in this thread, and not by
     # a garbage collection that could otherwise run inside a solution
     # callback, in one of the solver's own threads, during this solve.
     gc.collect()
     started = time.time()
-    if control is not None:
-        control.begin_step('playoffs', solver, iteration=1, total=len(built.po_placed))
     try:
         status = solver.solve(built.model, watch)
     finally:
-        if control is not None:
-            control.end_step()
         done.set()
-        if quiet is not None:
-            quiet.join()                       # nothing of this stage is left running
+        if guard is not None:
+            guard.join()                       # nothing of this stage is left running
+        if watch.begun:
+            control.end_step()
     info = {
         'stage': stage,
         'mode': 'place-what-fits' if built.partial else 'strict',
@@ -866,6 +964,9 @@ def _solve(ctx, built, time_limit, control, t0, stage='all', stop_when_all_place
         'progress': watch.rows,
         'hinted': bool(hints),
     }
+    if report:
+        info['shown_to_organiser'] = watch.begun
+        info['shown_with_plan_in_hand'] = watch.offered
     if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         info['objective'] = solver.objective_value
         info['bound'] = solver.best_objective_bound
@@ -879,10 +980,24 @@ def _values(built, solver):
             'y': {k: solver.value(v) for k, v in built.y.items()}}
 
 
+# Why a game is left out. Each one must be true: "no free slot" only with the
+# proof of _fill, otherwise said as it is.
+REASON_GROUP_NO_ROOM = ('Group game: no free slot keeps every rule, with the other games where they are '
+                        '(the setup does not fit)')
+REASON_GROUP_NO_TIME = 'Group game: not placed in the time the solver had (the setup does not fit)'
+REASON_HELD_BACK = 'Held back: not every group game of this division fits, so its playoffs are not planned'
+REASON_PLAYOFF_NO_ROOM = 'No free slot on the playoff days keeps every rule, with the other games where they are'
+REASON_PLAYOFF_NO_TIME = 'Not placed in the time the solver had'
+# A day without a game for a team of a division whose group games do not all
+# fit (place what fits): the steps after the solve leave such divisions alone.
+BLANK_GROUP_GAMES_MISSING = 'groupGamesMissing'
+
+
 def extract(ctx, built, values):
     """The placed games, as scheduler._assemble_sched takes them, and the rest
-    as unscheduled games (the page's shape)."""
+    as unscheduled games (the page's shape), each with its reason."""
     courts, day_slots, divisions = ctx['courts'], ctx['day_slots'], ctx['divisions']
+    proven = getattr(built, 'no_room_proven', False)
     rr_res, po_res, unscheduled = [], [], []
     complete = defaultdict(lambda: True)
     for g, (div, grp, a, b) in enumerate(ctx['rr_matchups']):
@@ -891,7 +1006,7 @@ def extract(ctx, built, values):
             complete[div] = False
             unscheduled.append({'divName': div, 'div': div, 'lbl': '', 'group': f'{div} Group {grp}',
                                 't1': a, 't2': b,
-                                'reason': 'Group game: no room left that keeps every rule (place what fits)'})
+                                'reason': REASON_GROUP_NO_ROOM if proven else REASON_GROUP_NO_TIME})
             continue
         d, s, c = hit[0]
         mins = day_slots[d][s]
@@ -903,9 +1018,9 @@ def extract(ctx, built, values):
         if not hit:
             u = S._blocked_to_unsched(pg)
             if built.partial and not complete[pg['divName']]:
-                u['reason'] = 'Held back: not every group game of this division fits, so its playoffs are not planned'
+                u['reason'] = REASON_HELD_BACK
             else:
-                u['reason'] = 'No (day, slot, court) keeps every rule'
+                u['reason'] = REASON_PLAYOFF_NO_ROOM if proven else REASON_PLAYOFF_NO_TIME
             unscheduled.append(u)
             continue
         d, s, c = hit[0]
@@ -915,6 +1030,107 @@ def extract(ctx, built, values):
                        'color': S._div_color(pg['divName'], divisions), 'lbl': pg['lbl'],
                        'bracket': pg.get('bracket', ''), 't1': pg.get('t1', ''), 't2': pg.get('t2', '')})
     return rr_res, po_res, unscheduled
+
+
+def left_out(ctx, built, values):
+    """How many games the plan leaves out."""
+    rr = sum(1 for g in range(len(ctx['rr_matchups']))
+             if not any(values['x'].get((g, d, s, c)) for (d, s, c) in built.rr_cells[g]))
+    po = sum(1 for p in range(len(ctx['po_games']))
+             if not any(values['y'].get((p, d, s, c)) for (d, s, c) in built.po_cells[p]))
+    return rr + po
+
+
+def _fill(ctx, plan, control, t0):
+    """Games are left out: keep every placed game where it is, place any game
+    that still fits, and prove that the others do not (CP-SAT OPTIMAL), so the
+    reason given for each game left out is true (built.no_room_proven). Same
+    rules and mode as the plan (build_model); the only aim is placing games.
+    Returns (the plan, as good or better, and how the check went)."""
+    built0, values = plan
+    built = build_model(ctx, partial=built0.partial, aims='place')
+    m = built.model
+    for k, v in built.x.items():
+        if values['x'].get(k):
+            m.add(v == 1)
+    for k, v in built.y.items():
+        if values['y'].get(k):
+            m.add(v == 1)
+    solver, status, st = _solve(ctx, built, FILL_SECONDS, control, t0, stage='fill', hints=values,
+                                budget_share=STAGE_SHARE)
+    st['left_out_before'] = left_out(ctx, built0, values)
+    if status in (cp_model.OPTIMAL, cp_model.FEASIBLE) and not (control is not None and control.cancelled):
+        built.no_room_proven = status == cp_model.OPTIMAL
+        new = _values(built, solver)
+        st['left_out_after'] = left_out(ctx, built, new)
+        return (built, new), st
+    return plan, st                          # no answer in time: the plan as it was, nothing proven
+
+
+def _post_solve_context(ctx, rr_res, placed_po):
+    """The context for scheduler._finish in place-what-fits mode, and the
+    divisions it leaves out. rr_res: the group games placed; placed_po: the
+    playoff games placed (entries of ctx['po_games']).
+
+    * The steps after the solve (training games, the blank-day rotation) run
+      only for the divisions whose group games are all placed. For a division
+      with group games missing they would count games that are not in the
+      schedule, and keep days without a game with the reason
+      'maxGamesPerTeam' for teams that play one or two games. Its teams keep
+      those days (_held_back_blanks lists them), and the training games its
+      bracket needs are not planned, like the bracket itself.
+    * "At most" is counted with the playoff games that are placed
+      (place_games): scheduler._tournament_games counts the whole bracket, so
+      a team whose playoff games did not fit would be taken as already playing
+      the most games allowed.
+    * The rotation (scheduler._rotate_structural_blanks) moves a game of a
+      group of three to another day. That frees a slot, which a game left out
+      could then use: its reason ("no free slot keeps every rule") would no
+      longer be true. The rotation only moves a game into a slot of
+      rr_slot_mask, so here that is empty, and it moves nothing."""
+    placed = defaultdict(int)
+    for g in rr_res:
+        placed[g['divName']] += 1
+    total = defaultdict(int)
+    for (div, _grp, _a, _b) in ctx['rr_matchups']:
+        total[div] += 1
+    missing = {dn for dn in total if placed[dn] < total[dn]}
+    post = dict(ctx)
+    post['divisions'] = [d for d in ctx['divisions'] if d['name'] not in missing]
+    post['required_training_games'] = [r for r in ctx.get('required_training_games') or []
+                                       if r.get('divName') not in missing]
+    post['place_games'] = {(d['name'], letter, place): n for d in ctx['divisions']
+                           for (letter, place), n in S._games_per_place(d, placed_po).items()}
+    post['rr_slot_mask'] = {d: set() for d in range(ctx['n_days'])}
+    return post, [d for d in ctx['divisions'] if d['name'] in missing]
+
+
+def _held_back_blanks(result, divisions, ctx):
+    """Days without a game for the teams of the divisions _post_solve_context
+    left out, listed like the other days without a game (when the setup asks
+    for none), with the reason BLANK_GROUP_GAMES_MISSING."""
+    if not divisions or not ctx.get('rule_no_blank_day') or 'sched' not in result:
+        return
+    blanks = S._detect_blank_days(result, divisions, ctx['n_days'])
+    for b in blanks:
+        b['reason'] = BLANK_GROUP_GAMES_MISSING
+    sched = result['sched']
+    sched['noBlankDayWarnings'] = list(sched.get('noBlankDayWarnings') or []) + blanks
+
+
+def plan_note(stage, stopped, status_name):
+    """The warning when the schedule returned is an earlier stage's plan,
+    not the full model's (None when it is the full model's)."""
+    if stage not in EARLIER_PLANS:
+        return None
+    if stopped:
+        why = 'you chose "Use the best so far" before the full model had a plan of its own'
+    elif status_name == 'UNKNOWN':
+        why = 'the full model found no plan of its own in the time it had'
+    else:
+        why = 'the full model ended without a plan of its own (the solver said %s)' % status_name
+    return ("This schedule is the new engine's %s, because %s. Its games keep every rule."
+            % (EARLIER_PLANS[stage], why))
 
 
 def _group_slots(ctx):
@@ -928,6 +1144,28 @@ def _no_schedule(ctx, config, status, control, info):
             'stoppedByUser': bool(control is not None and control.last_step_stopped),
             'unmatchedRules': S._unmatched_rules(config, ctx),
             'engine': ENGINE_NAME, 'solveInfo': info}
+
+
+def _fits_note(unscheduled, ctx):
+    """The warning of place what fits: what does not fit, in a few words."""
+    missing_rr = sum(1 for u in unscheduled if not u.get('lbl'))
+    held = sorted({u['divName'] for u in unscheduled if u.get('lbl') and u['reason'] == REASON_HELD_BACK})
+    other_po = sum(1 for u in unscheduled if u.get('lbl') and u['reason'] != REASON_HELD_BACK)
+    if not unscheduled:
+        return ('Every game is placed, but only with some group games on the last day, before the playoffs '
+                '(the last day is otherwise kept for the playoffs).')
+    if missing_rr:
+        msg = ('These settings do not fit: %d of %d group games could not be placed, so the schedule holds '
+               'only what fits.' % (missing_rr, ctx['num_rr']))
+    else:
+        msg = ('These settings do not fit: the group games fit only with some of them on the last day, so '
+               'the schedule holds only what fits.')
+    if held:
+        msg += ' The playoffs of %s are held back, because not all their group games fit.' % ', '.join(held)
+    if other_po:
+        msg += ' %d %splayoff game%s could not be placed.' % (other_po, 'other ' if held else '',
+                                                             '' if other_po == 1 else 's')
+    return msg
 
 
 def solve_schedule(config, time_limit=120, control=None, keep_model_only=False):
@@ -961,9 +1199,14 @@ def solve_schedule(config, time_limit=120, control=None, keep_model_only=False):
         return info
 
     def attempt(partial):
-        """The stages, each started from the one before. Returns (best
-        (built, values) or None, CP-SAT status of the last stage)."""
-        best, status = None, None
+        """The stages, each started from the one before. Returns (the best
+        plan (built, values) or None, the stage that made it, the CP-SAT
+        status of the last stage run). A stage that ends with no plan of its
+        own (no time, stopped before it had one, or even impossible) keeps the
+        plan in hand: a plan is never thrown away. With no plan in hand yet,
+        the next stage still runs (it has more time), unless the stage proved
+        that no plan keeps every rule: the stages all have the same rules."""
+        best, best_stage, status = None, None, None
         stages = [(aims, label) for aims, label in STAGES
                   if aims != 'days' or ctx.get('rule_no_blank_day')]
         for i, (aims, label) in enumerate(stages):
@@ -971,31 +1214,42 @@ def solve_schedule(config, time_limit=120, control=None, keep_model_only=False):
             S._progress('New engine: %s%s...' % (label, ' (placing what fits)' if partial else ''))
             built = build_model(ctx, partial=partial, aims=aims)
             share = 1.0 if last else STAGE_SHARE
+            offer = sum(best[1]['y'].values()) if last and best else None
             solver, status, st = _solve(
-                ctx, built, remaining() * share, control, t0, stage=aims,
+                ctx, built, remaining() * share, control, t0, stage=aims, report=last,
                 stop_when_all_placed=(aims == 'place'), quiet_seconds=None if last else STAGE_QUIET_SECONDS,
-                hints=best[1] if best else None, budget_share=share)
+                hints=best[1] if best else None, budget_share=share, offer=offer)
             info['stages'].append(st)
-            if status == cp_model.INFEASIBLE or (control is not None and control.cancelled):
-                return None, status
+            if control is not None and control.cancelled:
+                return None, None, status
             if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-                best = (built, _values(built, solver))
+                best, best_stage = (built, _values(built, solver)), aims
+            elif best is None and status == cp_model.INFEASIBLE:
+                return None, None, status        # impossible: no later stage can do better
             if control is not None and control.last_step_stopped:
                 break                            # the organiser chose this schedule
-        return best, status
+        return best, best_stage, status
 
     partial = False
-    best, status = attempt(False)
+    best, best_stage, status = attempt(False)
     stopped = control is not None and (control.cancelled or control.last_step_stopped)
     if best is None and status == cp_model.INFEASIBLE and not stopped:
         # The setup cannot hold every group game: place what fits.
         partial = True
-        best, status = attempt(True)
+        best, best_stage, status = attempt(True)
     if control is not None and control.cancelled:
         S._progress_done('Cancelled')
         return S._cancelled_result()
     if best is None:
         return _no_schedule(ctx, config, info['stages'][-1]['cp_status'], control, finish_info())
+    note = plan_note(best_stage, control is not None and control.last_step_stopped,
+                     info['stages'][-1]['cp_status'])
+    if left_out(ctx, *best):
+        S._progress('New engine: checking what else fits...')
+        best, info['fill'] = _fill(ctx, best, control, t0)
+        if control is not None and control.cancelled:
+            S._progress_done('Cancelled')
+            return S._cancelled_result()
     built, values = best
     rr_res, po_res, unscheduled = extract(ctx, built, values)
     if partial and not rr_res:
@@ -1006,15 +1260,21 @@ def solve_schedule(config, time_limit=120, control=None, keep_model_only=False):
     assembled = S._assemble_sched(rr_res, po_res, unscheduled, ctx, config)
     model_only = copy.deepcopy({k: assembled[k] for k in ('sched', 'unscheduledGames', 'status')}) \
         if keep_model_only else None
-    result = S._finish(assembled, ctx, config)
     if partial:
-        missing_rr = sum(1 for u in unscheduled if not u.get('lbl'))
-        held = sorted({u['divName'] for u in unscheduled if u.get('lbl') and u['reason'].startswith('Held back')})
-        msg = ('These settings do not fit: %d of %d group games could not be placed, so the schedule holds '
-               'only what fits.' % (missing_rr, ctx['num_rr']))
-        if held:
-            msg += ' The playoffs of %s are held back, because not all their group games fit.' % ', '.join(held)
-        result.setdefault('warnings', []).append(msg)
+        placed_po = [pg for p, pg in enumerate(ctx['po_games'])
+                     if any(values['y'].get((p, d, sl, c)) for (d, sl, c) in built.po_cells[p])]
+        post, missing = _post_solve_context(ctx, rr_res, placed_po)
+        result = S._finish(assembled, post, config)
+        _held_back_blanks(result, missing, ctx)
+        try:
+            result['unmatchedRules'] = S._unmatched_rules(config, ctx)   # the whole setup's notes
+        except Exception:
+            pass                                 # _finish has put its own note there
+        result.setdefault('warnings', []).append(_fits_note(unscheduled, ctx))
+    else:
+        result = S._finish(assembled, ctx, config)
+    if note:
+        result.setdefault('warnings', []).append(note)
     result['engine'] = ENGINE_NAME
     info = finish_info()
     if model_only is not None:

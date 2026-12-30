@@ -2,24 +2,37 @@
 
 - It wants what today's engine wants: every weight is the same number as in
   scheduler.py, checked here so the two cannot drift apart.
+- Each hard rule of the model binds: a game put where the rule forbids it
+  makes the model impossible, and the same game put where the rule allows it
+  does not (so a test fails when the rule is taken out; tools/bug_drill.py
+  plants each one).
 - Its schedules keep every hard rule: the referee checks small setups that use
   each rule (venue rules, team blocks and avoids, late arrivals, blackouts,
   zones), and the test setup awkward-a has only the breaks already known for
   today's engine (two group layouts with no working bracket).
 - Its preferences work: Finals at the target time, 3rd place one slot earlier,
   show courts, the main venue for older divisions first.
-- "Place what fits": when not every group game fits, a division's playoffs
-  are held back and every team with a game keeps one at the main venue.
+- "Place what fits": when not every group game fits, group games may use the
+  last day, a division's playoffs are held back unless all its group games
+  are placed, every team with a game keeps one at the main venue, every game
+  left out truly has no free slot (the referee agrees), and no team short of
+  games is said to play the most games allowed.
 - A planted bug in its output is caught by the referee before the page gets it.
 - The switch: off, the server uses today's engine; on, the new one.
-- The organiser's buttons (#47): use the best so far, cancel.
+- The organiser's buttons (#47): "Use the best so far" only for the full
+  model's plans (or, after a long wait, the plan in hand, named in a
+  warning), cancel; a stage without a plan never loses the plan in hand.
 """
 import importlib.util
 import inspect
 import os
 import pathlib
+import threading
+import time
+from types import SimpleNamespace
 
 import pytest
+from ortools.sat.python import cp_model
 
 import combined_engine as CE
 import referee
@@ -86,7 +99,7 @@ def test_the_weights_are_the_same_numbers_as_todays_engine():
                  "if 'bronze' in b or '9th' in b or '11th' in b:\n            return 1",
                  'soft += _age_weight(dn) * (abs(m - FINAL_TARGET) // 5)',
                  'soft += _age_weight(dn) * (abs(m - THIRD_TARGET) // 5)',
-                 'soft += _age_weight(dn) * max(0, m - 540) // 15'):
+                 'soft += _age_weight(dn) * max(0, m - %d) // 15' % CE.SF_EARLY_FROM):
         assert line in phase2, line
     assert CE.UNPLACED_WEIGHT == scheduler.UNPLACED_WEIGHT
     assert CE.SHOW_COURT_WEIGHT == scheduler.SHOW_COURT_WEIGHT
@@ -112,6 +125,12 @@ def test_group_games_never_use_the_last_day():
     assert CE.group_game_days(ctx) == [0, 1]
     assert {d for (_g, d, _s, _c) in built.x} == {0, 1}
     assert {d for (_p, d, _s, _c) in built.y} <= set().union(*ctx['po_days_per_div'].values())
+
+
+def test_place_what_fits_may_use_the_last_day_for_group_games():
+    ctx = scheduler._build_context(_small())
+    assert CE.group_game_days(ctx, partial=True) == [0, 1, 2]
+    assert {d for (_g, d, _s, _c) in CE.build_model(ctx, partial=True).x} == {0, 1, 2}
 
 
 def test_a_one_day_event_plays_its_group_games_that_day():
@@ -159,6 +178,191 @@ def test_the_first_plan_is_smaller_than_the_full_model():
 def test_candidate_groups():
     assert CE.candidate_groups({'t1': '1st Group A', 't2': '2nd Group B', 'groups': ['A', 'B', 'C', 'D']}) == ['A', 'B']
     assert CE.candidate_groups({'t1': '', 't2': '', 'groups': ['A', 'B']}) == ['A', 'B']
+
+
+# ── Each hard rule binds ─────────────────────────────────────────────────────
+# A schedule that keeps the rules proves little when the setup has room to
+# spare: it may keep a rule by luck. So each rule is tried on the model itself:
+# games are put where the rule forbids it (the model must then be impossible)
+# and where it allows it (the model must still have a plan). Taking a rule out
+# of combined_engine.py makes one of these fail (tools/bug_drill.py, CE1-CE15).
+
+A1, A2, A3, A4 = ('U18 BOYS A%d' % i for i in range(1, 5))
+DAY2, DAY3, LAST = 1, 2, 3     # day 2: group games only; day 3: group games and playoffs; day 4: the last day
+H09, H1030, H12, H1430, H16 = range(5)             # the day's slots: 09:00, 10:30, 12:00, 14:30, 16:00
+
+
+def _four_days():
+    """One division in two groups of four over four days, at the main venue
+    (2 courts) and another venue (2 courts)."""
+    return make_config(
+        [make_division('U18 BOYS', [4, 4])],
+        sites=[{'name': 'Blanes', 'numCourts': 2}, {'name': 'Palafolls', 'numCourts': 2}],
+        setup={'nDays': 4, 'finalTimes': '17:30',
+               'dayHours': [{'start': '09:00', 'end': '19:00'}] * 3 + [{'start': '09:00', 'end': '17:30'}]})
+
+
+@pytest.fixture(scope='module')
+def rules_ctx():
+    ctx = scheduler._build_context(_four_days())
+    assert [scheduler._min_to_time(m) for m in ctx['day_slots'][DAY3][:5]] == ['09:00', '10:30', '12:00', '14:30',
+                                                                             '16:00']
+    assert ctx['finals_day'] == LAST and ctx['po_days_per_div']['U18 BOYS'] == {DAY3, LAST}
+    return ctx
+
+
+def _game(ctx, t1, t2):
+    return next(g for g, (_div, _grp, a, b) in enumerate(ctx['rr_matchups']) if {a, b} == {t1, t2})
+
+
+def _playoff(ctx, lbl):
+    return next(p for p, pg in enumerate(ctx['po_games']) if pg['lbl'] == lbl)
+
+
+def _has_a_plan(model):
+    solver = cp_model.CpSolver()
+    solver.parameters.num_workers = 4
+    solver.parameters.random_seed = 7
+    solver.parameters.max_time_in_seconds = 60
+    solver.parameters.stop_after_first_solution = True
+    status = solver.solve(model)
+    assert status != cp_model.UNKNOWN, 'no answer in 60 seconds'
+    return status in (cp_model.OPTIMAL, cp_model.FEASIBLE)
+
+
+def _keeps_rules(ctx, *placed, partial=False, left_out=()):
+    """Whether every hard rule of the model can be kept with each game of
+    `placed`, (kind, index, day, slot, venue or None), put there, and the
+    group games `left_out` not placed (place what fits)."""
+    built = CE.build_model(ctx, partial=partial, aims='place')
+    m = built.model
+    for kind, i, d, s, venue in placed:
+        cells = built.x if kind == 'group' else built.y
+        lits = [v for (k, dd, ss, c), v in cells.items()
+                if k == i and dd == d and ss == s and venue in (None, ctx['courts'][c]['venue'])]
+        assert lits, 'no cell for %s game %d on day %d, slot %d, %s' % (kind, i, d + 1, s, venue)
+        m.add(sum(lits) == 1)
+    for g in left_out:
+        m.add(built.rr_placed[g] == 0)
+    return _has_a_plan(m)
+
+
+def test_rest_between_group_games_at_one_venue(rules_ctx):
+    ctx = rules_ctx
+    g1, g2 = _game(ctx, A1, A2), _game(ctx, A1, A3)
+    assert _keeps_rules(ctx, ('group', g1, DAY2, H09, 'Blanes'), ('group', g2, DAY2, H12, 'Blanes'))        # 180 min
+    assert not _keeps_rules(ctx, ('group', g1, DAY2, H09, 'Blanes'), ('group', g2, DAY2, H1030, 'Blanes'))  # 90
+
+
+def test_rest_after_a_venue_change_between_group_games(rules_ctx):
+    ctx = rules_ctx
+    g1, g2 = _game(ctx, A1, A2), _game(ctx, A1, A3)
+    assert _keeps_rules(ctx, ('group', g1, DAY2, H09, 'Blanes'), ('group', g2, DAY2, H1430, 'Palafolls'))   # 330
+    assert not _keeps_rules(ctx, ('group', g1, DAY2, H09, 'Blanes'), ('group', g2, DAY2, H12, 'Palafolls'))  # 180
+
+
+def test_games_per_day_for_group_games(rules_ctx):
+    """On a day without playoffs, where only this rule counts the games."""
+    ctx = rules_ctx
+    g1, g2, g3 = _game(ctx, A1, A2), _game(ctx, A1, A3), _game(ctx, A1, A4)
+    assert not _keeps_rules(ctx, ('group', g1, DAY2, H09, 'Blanes'), ('group', g2, DAY2, H12, 'Blanes'),
+                            ('group', g3, DAY2, H16, 'Blanes'))                                          # 3 > 2
+
+
+def test_rest_between_a_group_game_and_a_playoff_game(rules_ctx):
+    ctx = rules_ctx
+    g1, sf1 = _game(ctx, A1, A2), _playoff(ctx, 'SF 1')            # A1 may finish 1st or 2nd of Group A
+    assert _keeps_rules(ctx, ('group', g1, DAY3, H12, 'Blanes'), ('playoff', sf1, DAY3, H16, 'Blanes'))       # 240
+    assert not _keeps_rules(ctx, ('group', g1, DAY3, H12, 'Blanes'), ('playoff', sf1, DAY3, H1430, 'Blanes'))  # 150
+    assert not _keeps_rules(ctx, ('group', g1, DAY3, H12, 'Blanes'), ('playoff', sf1, DAY3, H16, 'Palafolls'))
+
+
+def test_rest_from_a_semi_final_to_the_final(rules_ctx):
+    ctx = rules_ctx
+    sf1, final = _playoff(ctx, 'SF 1'), _playoff(ctx, 'FINAL')
+    assert _keeps_rules(ctx, ('playoff', sf1, LAST, H09, 'Blanes'), ('playoff', final, LAST, H12, 'Blanes'))      # 180
+    assert not _keeps_rules(ctx, ('playoff', sf1, LAST, H09, 'Blanes'), ('playoff', final, LAST, H1030, 'Blanes'))
+    assert not _keeps_rules(ctx, ('playoff', sf1, LAST, H09, 'Palafolls'), ('playoff', final, LAST, H12, 'Blanes'))
+
+
+def test_a_semi_final_comes_before_the_final(rules_ctx):
+    ctx = rules_ctx
+    sf1, final = _playoff(ctx, 'SF 1'), _playoff(ctx, 'FINAL')
+    assert not _keeps_rules(ctx, ('playoff', final, DAY3, H16, 'Blanes'), ('playoff', sf1, LAST, H09, 'Blanes'))
+
+
+def test_the_final_and_3rd_place_are_played_only_with_both_semi_finals(rules_ctx):
+    ctx = rules_ctx
+    for fed in ('FINAL', '3rd Place'):
+        built = CE.build_model(ctx, aims='place')
+        built.model.add(built.po_placed[_playoff(ctx, fed)] == 1)
+        assert _has_a_plan(built.model)
+        for sf in ('SF 1', 'SF 2'):
+            built = CE.build_model(ctx, aims='place')
+            built.model.add(built.po_placed[_playoff(ctx, fed)] == 1)
+            built.model.add(built.po_placed[_playoff(ctx, sf)] == 0)
+            assert not _has_a_plan(built.model), (fed, sf)
+
+
+def test_the_semi_finals_of_a_bracket_are_on_one_day(rules_ctx):
+    ctx = rules_ctx
+    sf1, sf2 = _playoff(ctx, 'SF 1'), _playoff(ctx, 'SF 2')
+    assert _keeps_rules(ctx, ('playoff', sf1, LAST, H09, None), ('playoff', sf2, LAST, H09, None))
+    assert not _keeps_rules(ctx, ('playoff', sf1, DAY3, H16, None), ('playoff', sf2, LAST, H09, None))
+
+
+def test_games_per_day_along_a_playoff_path(rules_ctx):
+    ctx = rules_ctx
+    g1, g2 = _game(ctx, A1, A2), _game(ctx, A1, A3)
+    sf1, final = _playoff(ctx, 'SF 1'), _playoff(ctx, 'FINAL')
+    # A semi-final and the Final on one day: fine when no group game is that day.
+    assert _keeps_rules(ctx, ('playoff', sf1, DAY3, H12, 'Blanes'), ('playoff', final, DAY3, H16, 'Blanes'))
+    # With a group game too, A1 could play 3 games that day (the limit is 2).
+    assert not _keeps_rules(ctx, ('group', g1, DAY3, H09, 'Blanes'), ('playoff', sf1, DAY3, H12, 'Blanes'),
+                            ('playoff', final, DAY3, H16, 'Blanes'))
+    # Two group games and a semi-final on one day: 3 games as well.
+    assert _keeps_rules(ctx, ('group', g1, DAY3, H09, 'Blanes'), ('playoff', sf1, DAY3, H12, 'Blanes'))
+    assert not _keeps_rules(ctx, ('group', g1, DAY3, H09, 'Blanes'), ('group', g2, DAY3, H12, 'Blanes'),
+                            ('playoff', sf1, DAY3, H16, 'Blanes'))
+
+
+def test_group_games_come_before_the_playoffs(rules_ctx):
+    ctx = rules_ctx
+    g = _game(ctx, 'U18 BOYS B1', 'U18 BOYS B2')
+    sf1 = _playoff(ctx, 'SF 1')
+    assert _keeps_rules(ctx, ('group', g, DAY3, H09, 'Blanes'), ('playoff', sf1, DAY3, H16, 'Blanes'))
+    assert not _keeps_rules(ctx, ('playoff', sf1, DAY3, H09, 'Blanes'), ('group', g, DAY3, H16, 'Blanes'))
+
+
+def test_every_team_plays_a_group_game_at_the_main_venue(rules_ctx):
+    ctx = rules_ctx
+    g1, g2, g3 = _game(ctx, A1, A2), _game(ctx, A1, A3), _game(ctx, A1, A4)
+    away = [('group', g, d, H09, 'Palafolls') for g, d in ((g1, 0), (g2, 1))]
+    assert _keeps_rules(ctx, *away)
+    assert not _keeps_rules(ctx, *away, ('group', g3, DAY3, H09, 'Palafolls'))
+
+
+def test_place_what_fits_holds_back_the_playoffs_of_a_division_with_a_game_missing(rules_ctx):
+    ctx = rules_ctx
+    g, sf1 = _game(ctx, A1, A2), _playoff(ctx, 'SF 1')
+    assert _keeps_rules(ctx, ('playoff', sf1, LAST, H09, None), partial=True)
+    assert not _keeps_rules(ctx, ('playoff', sf1, LAST, H09, None), partial=True, left_out=[g])
+
+
+def test_place_what_fits_keeps_a_main_venue_game_for_every_team_with_a_game(rules_ctx):
+    ctx = rules_ctx
+    g1, g2, g3 = _game(ctx, A1, A2), _game(ctx, A1, A3), _game(ctx, A1, A4)
+    assert _keeps_rules(ctx, ('group', g1, 0, H09, 'Blanes'), partial=True, left_out=[g2, g3])
+    assert not _keeps_rules(ctx, ('group', g1, 0, H09, 'Palafolls'), partial=True, left_out=[g2, g3])
+
+
+def test_place_what_fits_plays_group_games_on_the_last_day_before_the_playoffs(rules_ctx):
+    ctx = rules_ctx
+    g, sf1 = _game(ctx, 'U18 BOYS B1', 'U18 BOYS B2'), _playoff(ctx, 'SF 1')
+    assert not any(d == LAST for (_g, d, _s, _c) in CE.build_model(ctx, aims='place').x)   # strict: never
+    assert _keeps_rules(ctx, ('group', g, LAST, H09, 'Blanes'), ('playoff', sf1, LAST, H16, 'Blanes'), partial=True)
+    assert not _keeps_rules(ctx, ('playoff', sf1, LAST, H09, 'Blanes'), ('group', g, LAST, H16, 'Blanes'),
+                            partial=True)
 
 
 # ── Solving: hard rules, preferences, the answer's shape ─────────────────────
@@ -226,6 +430,33 @@ def test_the_older_division_pays_more_away_from_the_main_venue():
         div = ctx['rr_matchups'][g][0]
         away = c not in ctx['blanes_courts']
         assert _cost(built, v) == s + (pri[div] if away else 0)
+
+
+def test_semi_finals_on_the_last_day_cost_from_09_00_as_in_todays_engine():
+    """The last day starts at 10:00 here: a semi-final at 10:00 still pays for
+    the hour after 09:00, as in today's engine (scheduler._solve_phase2 counts
+    from 540 minutes whatever time the day starts)."""
+    hours = [{'start': '09:00', 'end': '19:00'}, {'start': '09:00', 'end': '19:00'},
+             {'start': '10:00', 'end': '17:30'}]
+    ctx = scheduler._build_context(_small({'dayHours': hours}))
+    built = CE.build_model(ctx)
+    last = ctx['finals_day']
+    assert ctx['day_slots'][last][0] == 600 and CE.SF_EARLY_FROM == 540
+    checked = 0
+    for (p, d, s, c), v in built.y.items():
+        pg = ctx['po_games'][p]
+        if pg.get('type') != 'SF' or d != last:
+            continue
+        dn, mins = pg['divName'], ctx['day_slots'][d][s]
+        away = c not in ctx['blanes_courts']
+        want = ((ctx['div_priority'][dn] + CE.bracket_blanes_bonus(pg.get('bracket', ''))) if away else 0) \
+            + scheduler._age_weight(dn) * max(0, mins - 540) // 15 \
+            + (CE.FINAL_SLOT_TAKEN_WEIGHT if mins == ctx['final_target'] else 0) + s
+        assert _cost(built, v) == want, (pg['lbl'], dn, mins, c)
+        if s == 0:
+            assert want >= scheduler._age_weight(dn) * 4         # 10:00 is not free: an hour after 09:00
+        checked += 1
+    assert checked
 
 
 def test_a_high_priority_avoid_costs_like_todays_engine():
@@ -329,10 +560,38 @@ def test_awkward_a_has_only_the_known_breaks():
 # ── Place what fits ──────────────────────────────────────────────────────────
 
 def _too_small():
-    """24 group games but only 12 court slots before the last day."""
+    """24 group games but only 12 court slots before the last day: the group
+    games fit only with half of them on the last day, and then not every
+    playoff game does."""
     return _small({'dayHours': [{'start': '09:00', 'end': '10:30'}, {'start': '09:00', 'end': '10:30'},
                                 {'start': '09:00', 'end': '17:30'}]},
                   sites=[{'name': 'Blanes', 'numCourts': 2}, {'name': 'Palafolls', 'numCourts': 1}])
+
+
+def _far_too_small():
+    """The same with a last day of 09:00 to 12:00: not even the group games all fit."""
+    return _small({'dayHours': [{'start': '09:00', 'end': '10:30'}, {'start': '09:00', 'end': '10:30'},
+                                {'start': '09:00', 'end': '12:00'}]},
+                  sites=[{'name': 'Blanes', 'numCourts': 2}, {'name': 'Palafolls', 'numCourts': 1}])
+
+
+def test_the_steps_after_the_solve_leave_out_a_division_with_a_game_missing():
+    """Place what fits: the setup the steps after the solve get
+    (_post_solve_context). One U14 GIRLS group game is missing and only the
+    U18 BOYS semi-finals are placed."""
+    ctx = scheduler._build_context(_small())
+    rr_res = [{'divName': div} for (div, _grp, _a, _b) in ctx['rr_matchups']]
+    rr_res.remove({'divName': 'U14 GIRLS'})
+    semis = [pg for pg in ctx['po_games'] if pg['divName'] == 'U18 BOYS' and pg.get('type') == 'SF']
+    post, missing = CE._post_solve_context(ctx, rr_res, semis)
+    assert [d['name'] for d in post['divisions']] == ['U18 BOYS'] and [d['name'] for d in missing] == ['U14 GIRLS']
+    # "At most" is counted with the playoff games placed: 3 group games and a
+    # semi-final, not the Final or 3rd place that did not fit.
+    assert ctx['place_games'][('U18 BOYS', 'A', 1)] == 5 and post['place_games'][('U18 BOYS', 'A', 1)] == 4
+    assert post['place_games'][('U18 BOYS', 'A', 3)] == 3
+    # The blank-day rotation moves nothing (a slot it frees could take a game left out).
+    assert any(ctx['rr_slot_mask'].values()) and not any(post['rr_slot_mask'].values())
+    assert [d['name'] for d in ctx['divisions']] == ['U18 BOYS', 'U14 GIRLS']    # the solve's own is unchanged
 
 
 @pytest.fixture(scope='module')
@@ -340,26 +599,96 @@ def fits_result():
     return _solve(_too_small(), budget=6)
 
 
+@pytest.fixture(scope='module')
+def held_result():
+    return _solve(_far_too_small(), budget=6)
+
+
+@pytest.fixture(params=['too small', 'far too small'])
+def fits_case(request):
+    if request.param == 'too small':
+        return _too_small(), request.getfixturevalue('fits_result')
+    return _far_too_small(), request.getfixturevalue('held_result')
+
+
 @pytest.mark.slow
-def test_place_what_fits_holds_back_the_playoffs(fits_result):
+def test_place_what_fits_plays_group_games_on_the_last_day(fits_result):
+    """Not every group game fits before the last day: with some of them on the
+    last day (before the playoffs) they all fit, and the playoffs get what is
+    left."""
     r = fits_result
     assert r['status'] == 'partial' and r['solveInfo']['mode'] == 'place-what-fits'
-    group_missing = {u['divName'] for u in r['unscheduledGames'] if not u.get('lbl')}
-    assert group_missing
-    for g, div, _day in iter_sched_games(r['sched']):
-        if g.get('lbl'):
-            assert div not in group_missing, 'a division with group games missing has no playoffs'
-    held = [u for u in r['unscheduledGames'] if u.get('lbl')]
-    assert held and all(u['reason'].startswith('Held back') for u in held if u['divName'] in group_missing)
-    assert any('do not fit' in w for w in r.get('warnings', []))
+    last = len(r['sched']['gameDays']) - 1
+    days = [day for g, _div, day in iter_sched_games(r['sched']) if not g.get('lbl')]
+    assert len(days) == 24 and last in days
+    assert r['unscheduledGames'] and all(u.get('lbl') for u in r['unscheduledGames'])
+    assert any('do not fit' in w for w in r['warnings'])
 
 
 @pytest.mark.slow
-def test_place_what_fits_keeps_every_rule_for_what_it_places(fits_result):
-    report = referee.check(_too_small(), fits_result['sched'], fits_result['unscheduledGames'])
+def test_every_game_left_out_truly_has_no_room(fits_case):
+    """Each reason given for a game left out is true. "No free slot": the
+    referee tries the game in every free slot and finds none that keeps every
+    rule. "Held back": its division has a group game left out."""
+    cfg, r = fits_case
+    unplaced = r['unscheduledGames']
+    assert unplaced and len(unplaced) <= referee.MAX_UNPLACED_TRIED
+    assert r['solveInfo']['fill']['cp_status'] == 'OPTIMAL'
+    report = referee.check(cfg, r['sched'], unplaced)
+    misses = [b for b in report['breaks'] if b['rule'] == 'not_placed']
+    assert len(misses) == len(unplaced)
+    missing = {u['divName'] for u in unplaced if not u.get('lbl')}
+    for u, b in zip(unplaced, misses):
+        if u['reason'] == CE.REASON_HELD_BACK:
+            assert u.get('lbl') and u['divName'] in missing, u
+        else:
+            assert u['reason'] in (CE.REASON_GROUP_NO_ROOM, CE.REASON_PLAYOFF_NO_ROOM), u
+            assert b['freeSlot'] is None, b['message']
+
+
+@pytest.mark.slow
+def test_place_what_fits_keeps_every_rule_for_what_it_places(fits_case):
+    cfg, r = fits_case
+    report = referee.check(cfg, r['sched'], r['unscheduledGames'])
     allowed = {'all_group_games', 'not_placed', 'bracket_shape', 'games_per_team'}
     assert set(_broken(report)) <= allowed, referee.summary(report)
+    shape = [b['message'] for b in report['breaks'] if b['rule'] == 'bracket_shape']
+    assert all('has no playoff games at all' in m for m in shape), shape
     assert report['counts']['main_venue_group_game'] == 0
+
+
+@pytest.mark.slow
+def test_no_team_short_of_games_is_said_to_play_the_most_allowed(fits_case):
+    """A day without a game is kept with the reason "maxGamesPerTeam" only for
+    a team that truly plays "At most" games (the referee's count of the
+    schedule as made), never for a team whose playoff or group games did not
+    fit."""
+    cfg, r = fits_case
+    most = {(t['div'], t['team']): t['most'] for t in referee.games_per_team(cfg, r['sched'])['teams']}
+    top = referee.Setup(cfg).max_games
+    assert r['sched']['noBlankDayWarnings']
+    for w in r['sched']['noBlankDayWarnings']:
+        if w.get('reason') == 'maxGamesPerTeam':
+            assert most[(w['divName'], w['team'])] >= top, w
+
+
+@pytest.mark.slow
+def test_place_what_fits_holds_back_the_playoffs(held_result):
+    r = held_result
+    assert r['status'] == 'partial'
+    missing = {u['divName'] for u in r['unscheduledGames'] if not u.get('lbl')}
+    assert missing
+    for g, div, _day in iter_sched_games(r['sched']):
+        if g.get('lbl'):
+            assert div not in missing, 'a division with group games missing has no playoffs'
+    held = [u for u in r['unscheduledGames'] if u.get('lbl') and u['divName'] in missing]
+    assert held and all(u['reason'] == CE.REASON_HELD_BACK for u in held)
+    # The steps after the solve leave such a division alone: no training
+    # games, and its days without a game say why.
+    assert not [tg for tg in r['sched']['trainingGames'] if tg['divName'] in missing]
+    blanks = [w for w in r['sched']['noBlankDayWarnings'] if w['divName'] in missing]
+    assert blanks and all(w['reason'] == CE.BLANK_GROUP_GAMES_MISSING for w in blanks)
+    assert any('held back' in w for w in r['warnings'])
 
 
 # ── A planted bug is caught before the page gets the schedule ────────────────
@@ -450,14 +779,28 @@ def test_the_hosted_copy_gets_the_new_engine():
 # ── The organiser's buttons (#47) ────────────────────────────────────────────
 
 class _UseAtOnce(SolveControl):
-    """An organiser who presses "Use the best so far" as soon as every game is placed."""
+    """An organiser who presses "Use the best so far" as soon as it is
+    offered. It notes what the page would see: the phase when the step is
+    shown, and each call."""
+
+    def __init__(self, run_id):
+        super().__init__(run_id)
+        self.shown_in, self.calls = [], []
+
+    def begin_step(self, step, solver, iteration=1, total=None):
+        self.shown_in.append(scheduler._progress_state.get('phase'))
+        self.calls.append('begin')
+        super().begin_step(step, solver, iteration, total)
 
     def better(self, placed=None):
+        self.calls.append('better')
         super().better(placed)
-        if placed == self._total:
-            self.use_best()
-            return True
-        return False
+        self.use_best()
+        return True
+
+    def end_step(self):
+        self.calls.append('end')
+        super().end_step()
 
 
 class _CancelAtOnce(SolveControl):
@@ -468,10 +811,36 @@ class _CancelAtOnce(SolveControl):
 
 
 @pytest.mark.slow
-def test_use_the_best_so_far_during_the_first_plan():
-    result = _solve(_small(), budget=12, control=_UseAtOnce('r'))
-    assert 'sched' in result
-    assert [st['stage'] for st in result['solveInfo']['stages']] == ['place']
+def test_use_the_best_so_far_is_offered_with_the_full_models_first_plan():
+    """The step is shown once, with the full model's first plan: never while
+    the first two plans are made, so "use it" always means a plan with every
+    preference worked on, and the page never says "no schedule yet" while
+    there is one."""
+    control = _UseAtOnce('r')
+    seen, done = [], threading.Event()
+
+    def poll():                                   # what the page sees, every 20 ms
+        while not done.is_set():
+            snap = control.snapshot()
+            if snap['step'] is not None and not snap['found']:
+                time.sleep(0.01)                  # begin_step and better are two calls
+                snap = control.snapshot()
+            seen.append((snap['step'], snap['found']))
+            time.sleep(0.02)
+    watcher = threading.Thread(target=poll, daemon=True)
+    watcher.start()
+    try:
+        result = _solve(_small(), budget=12, control=control)
+    finally:
+        done.set()
+        watcher.join()
+    assert control.shown_in == ['New engine: improving every preference...']
+    assert control.calls == ['begin', 'better', 'end']
+    assert ('playoffs', False) not in seen and (None, False) in seen
+    stages = result['solveInfo']['stages']
+    assert [st['stage'] for st in stages] == ['place', 'days', 'all']
+    assert stages[-1]['shown_to_organiser'] and not stages[-1]['shown_with_plan_in_hand']
+    assert not [w for w in result.get('warnings') or [] if w.startswith("This schedule is the new engine's")]
     assert not result['unscheduledGames']
     report = referee.check(_small(), result['sched'], [])
     assert report['ok'], referee.summary(report)
@@ -483,11 +852,141 @@ def test_cancel():
     assert result.get('cancelled') is True and 'sched' not in result
 
 
+class _FakeSolver:
+    def __init__(self):
+        self.stopped = 0
+
+    def stop_search(self):
+        self.stopped += 1
+
+
+def _watch(control, report=True):
+    built = SimpleNamespace(po_placed=[None] * 12, rr_placed=[], slacks=[])
+    solver = _FakeSolver()
+    return CE._Watch(built, 24, solver, control, report=report), solver
+
+
+def test_the_plan_in_hand_is_offered_once():
+    control = SolveControl('r')
+    watch, solver = _watch(control)
+    assert control.snapshot()['step'] is None
+    assert watch.offer(12) is False                         # shown; nobody asked to stop
+    snap = control.snapshot()
+    assert (snap['step'], snap['found'], snap['placed'], snap['total']) == ('playoffs', True, 12, 12)
+    assert watch.begun and watch.offered
+    assert watch.offer(12) is False and control.snapshot()['betterCount'] == 1
+    assert control.use_best() is True and solver.stopped == 1
+
+
+def test_only_the_full_models_stage_is_shown_to_the_organiser():
+    control = SolveControl('r')
+    watch, _solver = _watch(control, report=False)
+    assert watch.offer(12) is False and control.snapshot()['step'] is None and not watch.begun
+
+
+def test_the_watchdog_offers_the_plan_in_hand_after_a_long_wait(monkeypatch):
+    monkeypatch.setattr(CE, 'OFFER_AFTER_SECONDS', 0)
+    control = SolveControl('r')
+    watch, solver = _watch(control)
+    done = threading.Event()
+    guard = threading.Thread(target=CE._watchdog, args=(solver, watch, done, control, None, 12))
+    guard.start()
+    deadline = time.time() + 10
+    while control.snapshot()['step'] is None and time.time() < deadline:
+        time.sleep(0.05)
+    done.set()
+    guard.join()
+    snap = control.snapshot()
+    assert snap['step'] == 'playoffs' and snap['found'] and watch.offered and solver.stopped == 0
+
+
+def test_the_watchdog_stops_a_cancelled_stage():
+    """The first two stages are not shown to SolveControl, so its cancel
+    cannot reach their solver: the watchdog stops it."""
+    control = SolveControl('r')
+    watch, solver = _watch(control, report=False)
+    done = threading.Event()
+    guard = threading.Thread(target=CE._watchdog, args=(solver, watch, done, control))
+    guard.start()
+    control.cancel()
+    guard.join(timeout=10)
+    done.set()
+    assert not guard.is_alive() and solver.stopped == 1
+
+
+def test_the_watchdog_stops_a_first_stage_that_has_gone_quiet():
+    watch, solver = _watch(None, report=False)
+    watch.last = time.time() - 60
+    done = threading.Event()
+    guard = threading.Thread(target=CE._watchdog, args=(solver, watch, done, None, 30))
+    guard.start()
+    guard.join(timeout=10)
+    done.set()
+    assert not guard.is_alive() and solver.stopped == 1
+
+
+def test_the_warning_says_which_plan_it_is():
+    assert CE.plan_note('all', True, 'FEASIBLE') is None
+    used = CE.plan_note('days', True, 'UNKNOWN')
+    assert used.startswith("This schedule is the new engine's second plan, with as few days without a game")
+    assert 'because you chose "Use the best so far" before the full model had a plan of its own' in used
+    first = CE.plan_note('place', False, 'UNKNOWN')
+    assert first.startswith("This schedule is the new engine's first plan, which only places the games")
+    assert 'because the full model found no plan of its own in the time it had' in first
+    assert '(the solver said INFEASIBLE)' in CE.plan_note('days', False, 'INFEASIBLE')
+
+
+def _stage_without_a_plan(real, which, status, use=False):
+    """_solve, but the stage `which` ends with no plan of its own (status),
+    after the organiser chose the plan in hand (use)."""
+    def fake(ctx, built, time_limit, control, t0, stage='all', **kw):
+        if stage != which:
+            return real(ctx, built, time_limit, control, t0, stage=stage, **kw)
+        if use:
+            control.begin_step('playoffs', _FakeSolver(), total=len(built.po_placed))
+            control.better(kw['offer'])
+            assert control.use_best()
+            control.end_step()
+        name = {cp_model.INFEASIBLE: 'INFEASIBLE', cp_model.UNKNOWN: 'UNKNOWN'}[status]
+        return None, status, {'stage': stage, 'mode': 'strict', 'cp_status': name, 'solve_s': 0.0,
+                              'solutions': 0, 'all_placed_at_s': None, 'progress': []}
+    return fake
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('status, use, why', [
+    (cp_model.INFEASIBLE, False, 'the full model ended without a plan of its own (the solver said INFEASIBLE)'),
+    (cp_model.UNKNOWN, False, 'the full model found no plan of its own in the time it had'),
+    (cp_model.UNKNOWN, True, 'you chose "Use the best so far" before the full model had a plan of its own')])
+def test_a_full_model_without_a_plan_keeps_the_plan_in_hand(monkeypatch, status, use, why):
+    """A plan is never thrown away: the second plan is used, and a warning
+    says plainly which plan it is."""
+    monkeypatch.setattr(CE, '_solve', _stage_without_a_plan(CE._solve, 'all', status, use))
+    result = _solve(_small(), budget=8, control=SolveControl('r'))
+    assert [st['stage'] for st in result['solveInfo']['stages']] == ['place', 'days', 'all']
+    assert not result['unscheduledGames'] and result['stats']['total'] == 36
+    notes = [w for w in result['warnings'] if w.startswith("This schedule is the new engine's second plan")]
+    assert len(notes) == 1 and why in notes[0], result['warnings']
+    report = referee.check(_small(), result['sched'], [])
+    assert report['ok'], referee.summary(report)
+
+
+@pytest.mark.slow
+def test_a_first_plan_without_time_lets_the_next_stage_go_on(monkeypatch):
+    """The first stage has only a share of the time: when that is not enough
+    for a plan, the next stages (with more time) still run."""
+    monkeypatch.setattr(CE, '_solve', _stage_without_a_plan(CE._solve, 'place', cp_model.UNKNOWN))
+    result = _solve(_small(), budget=8, control=SolveControl('r'))
+    assert [st['stage'] for st in result['solveInfo']['stages']] == ['place', 'days', 'all']
+    assert result['status'] == 'optimal' and not result['unscheduledGames']
+    assert not [w for w in result.get('warnings') or [] if w.startswith("This schedule is the new engine's")]
+
+
 @pytest.mark.slow
 def test_no_schedule_says_why():
-    """No time for group games at all: the answer the page explains in plain words (#48)."""
+    """No time for any game: the answer the page explains in plain words (#48)."""
     closed = {'start': '09:00', 'end': '08:00'}
-    cfg = _small({'dayHours': [closed, closed, {'start': '09:00', 'end': '17:30'}]})
+    cfg = _small({'dayHours': [closed, closed, closed]})
     result = _solve(cfg, budget=5)
     assert 'error' in result and result['status'] == 'INFEASIBLE'
     assert result['groupGames'] == 24 and result['groupSlots'] == 0
