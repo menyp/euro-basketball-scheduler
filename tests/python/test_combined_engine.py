@@ -14,8 +14,10 @@
 - The switch: off, the server uses today's engine; on, the new one.
 - The organiser's buttons (#47): use the best so far, cancel.
 """
+import importlib.util
 import inspect
 import os
+import pathlib
 
 import pytest
 
@@ -28,6 +30,7 @@ from helpers import make_division, make_config, load_fixture, iter_sched_games
 from solve_control import SolveControl
 from test_saved_results import KNOWN_BREAKS
 
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 REPEATABLE = {'randomSeed': 7, 'numWorkers': 1}
 
 
@@ -300,16 +303,27 @@ def test_every_rule_kind_together_keeps_the_rules():
     assert not result['unscheduledGames']
 
 
+def _nightly():
+    spec = importlib.util.spec_from_file_location('nightly', ROOT / 'tools' / 'nightly.py')
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 @pytest.mark.slow
 def test_awkward_a_has_only_the_known_breaks():
-    """The same breaks today's engine has on this setup (two group layouts with
-    no working bracket, see test_saved_results.py), and nothing else."""
+    """Only the kinds of break today's engine also has on this setup: two group
+    layouts with no working bracket yet (test_saved_results.py). How many teams
+    then miss their games-per-team range depends on the schedule (Windows and
+    Linux differ), so the night run's own rule judges it: nothing else breaks."""
     cfg = load_fixture('awkward-a')
     # With one worker the first plan needs a few seconds here; 10 leaves room.
     result = _solve(cfg, budget=10)
     assert not result['unscheduledGames']
     report = referee.check(cfg, result['sched'], [])
-    assert _broken(report) == KNOWN_BREAKS['awkward-a'], referee.summary(report)
+    assert set(_broken(report)) == set(KNOWN_BREAKS['awkward-a']), referee.summary(report)
+    verdict = _nightly().judge(cfg, result)
+    assert verdict['unexpected'] == [], verdict['unexpected']
 
 
 # ── Place what fits ──────────────────────────────────────────────────────────
