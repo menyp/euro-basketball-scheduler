@@ -25,7 +25,11 @@ function installOffline(win) {
   OfflineXHR.prototype.addEventListener = function(type, fn) { this['on' + type] = fn; };
   OfflineXHR.prototype.send = function() {
     const xhr = this;
-    setTimeout(function() {
+    // The page's own timer, not Node's: it ends with the page. A Node timer
+    // could answer a page the test had already closed (its document gone),
+    // which crashed the run; the page's server check retries since #151.
+    win.setTimeout(function() {
+      if (!win.document) return;
       xhr.readyState = 4;
       if (typeof xhr.onreadystatechange === 'function') xhr.onreadystatechange();
       if (typeof xhr.onerror === 'function') xhr.onerror(new Error('offline test: no server'));
