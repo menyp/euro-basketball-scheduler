@@ -10,6 +10,7 @@ A tournament scheduler for the Euro Youth Basketball Cup (EYBC). An organiser pa
 | --- | --- | --- |
 | Page | `index.html` (about 13,600 lines, one file) | The whole UI, all exports, Edit Mode, standings, brackets, shuttle planner, Capacity Check, and a **fallback** scheduler written in JS |
 | Engine | `scheduler.py` | The real scheduler: Google OR-Tools CP-SAT. Entry point `solve_schedule(config)` |
+| New engine | `combined_engine.py` | V2 (#60): group games and playoffs in one CP-SAT model, same entry point and answer. **Off**: used only when the server setting `SCHEDULER_ENGINE` is `combined`; story V2.3b (#147) decides the switch |
 | Checker | `validator.py` | Checks a schedule against the hard rules; health report and comparison |
 | Server | `app.py` (Flask) | Serves `index.html`; `/api/generate`, `/api/validate`, `/api/health-report`, `/api/health`, `/api/progress`, `/api/solve-control`, `/api/games-per-team`, `/api/setup-check` |
 
@@ -43,9 +44,10 @@ python tools/check_all.py                # every check CI runs, in one command
 
 Separately:
 - `pytest` runs the fast Python tests; `pytest -m "slow or not slow"` runs all of them, solver included.
-- `pytest -m "slow or not slow" --cov` adds coverage of `app`, `scheduler`, `validator` and `solve_control`. CI fails below 57%.
+- `pytest -m "slow or not slow" --cov` adds coverage of `app`, `scheduler`, `combined_engine`, `validator` and `solve_control`. CI fails below 57%.
 - In `tests/`: `npm test` runs the page unit and smoke tests (offline jsdom), and `npm run lint` lints the page's script.
-- `ruff check app.py scheduler.py validator.py rule_numbers.py solve_control.py tests/python` lints Python (rules in `ruff.toml`).
+- `ruff check app.py scheduler.py combined_engine.py validator.py rule_numbers.py solve_control.py tests/python` lints Python (rules in `ruff.toml`).
+- `python tools/compare_engines.py --out <folder outside the repo>` runs today's engine and the new one on every test setup (2 and 8 cores, several seeds) and scores both with the referee and the quality scores (#60).
 
 Run every check before asking for a merge. CI runs the same checks on every pull request.
 
@@ -96,6 +98,10 @@ Code that walks games must handle both `d.groups[gk].games` and `d.games`, and m
 - Every team plays 4 to 5 games over the tournament, training games included (owner rule of 4 December 2026). Since story 3.8c (#108) the two numbers are Setup's "At least" (`minGamesPerTeam`, 0 = no minimum) and "At most" (`maxGamesPerTeam`); Generate stops if they can't be used. The engine adds a training game for each place the bracket leaves short (`_bracket_shortfall`), after that group's last game. No training game takes a team above "At most" (`_tournament_games`): a team already there keeps its blank day, marked `reason: 'maxGamesPerTeam'`. The Schedule tab's RULE CHECK box names any group place outside the range, from the server's rule check (`check` in the `/api/generate` answer). Layouts with no working bracket yet (3 groups, 5 groups, a group of 2) are not covered; Generate will stop for them (#51 part 2).
 - Every team should play at least one group game at the main venue. This is best effort, not guaranteed.
 - After solving, training games can fill a team's blank day, and blank days are rotated between teams.
+
+### The new engine (`combined_engine.py`, V2)
+
+The owner decided "go" on 30 December 2026 (#44): V2 is built on one combined model. It reads the setup with `scheduler._build_context` and ends with `scheduler._assemble_sched` and `_finish`, so its answer has the same shape; it reuses today's helpers and weights (a test checks each weight still equals scheduler.py's). It answers sooner, in three stages (`STAGES`), each starting from the one before: a quick first plan (every game placed), then a plan with no day without a game, then the full model, which improves every preference until the organiser says "use it" or the time ends. Only the first two stages stop by themselves; the last never does (#47). When not every group game fits, it places what fits: a division's playoffs are held back unless all its group games are placed, and every team with a game keeps one at the main venue. The switch (`SCHEDULER_ENGINE=combined`, read by `app.py` at each Generate) stays off until #147; `/api/health` says which engine runs. A rule added to `scheduler.py` must also be added to `combined_engine.py` until today's engine is retired. Not in it yet: the settings of #141 (V2.2a), to be added in #147.
 
 ## Where things are going
 

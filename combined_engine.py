@@ -1,0 +1,999 @@
+"""combined_engine.py: the new engine (V2, story V2.3a, #60). Group games and
+playoffs are planned together in ONE CP-SAT model.
+
+The owner decided "go" on 30 December 2026 (#44): V2 is built on this model.
+It is behind a switch that is OFF: the server uses it only when the server
+setting SCHEDULER_ENGINE is "combined" (app.py). Until story V2.3b (#147)
+switches it, the live app keeps today's two-step engine,
+scheduler.solve_schedule, which this file does not change.
+
+    result = solve_schedule(config, time_limit=120, control=None)
+
+It takes and returns exactly what scheduler.solve_schedule does (the page
+imports the answer with _importSolverResult), plus two keys: `engine`
+("combined") and `solveInfo` (how the solve went, for the comparison tool).
+
+How it works
+  1. The setup is read by scheduler._build_context, as today.
+  2. A quick first plan: the same rules, but the only aim is to place every
+     game. It is small and is usually found in seconds.
+  3. From it, a plan with no team left without a game on a day (the aim of
+     today's engine that weighs most after placing games).
+  4. From that, the full model improves every preference until the time runs
+     out or the organiser says "use it" (solve_control, #47). It never stops
+     early by itself: the owner decided on 7 December 2026 that the organiser
+     decides. Only the two starting plans stop by themselves (see STAGES).
+  5. If the setup cannot hold every group game (the first plan is proven
+     impossible), "place what fits": group games become optional, a
+     division's playoffs are held back unless all its group games are placed,
+     and every team with a game placed keeps a group game at the main venue.
+     What is left is listed as not placed, with a warning.
+  6. The same steps after the solve as today: scheduler._assemble_sched, then
+     scheduler._finish (training games, the blank-day rotation, the notes on
+     rules that match nothing).
+
+Hard rules: those of today's engine, read from the same context. Differences,
+on purpose and matching what the referee checks:
+  * No fixed wall of reserved slots between group games and playoffs. Group
+    games may use any slot before the last day; playoffs any slot on the
+    division's playoff days; "every group game of a division starts before its
+    first playoff game" is a rule of its own.
+  * Games per team per day follow each team's real possible path (its group
+    games, a semi-final, one game after it) instead of "one fewer group game
+    on any playoff day".
+  * A division whose Mandatory venue rule leaves out the main venue is not
+    asked for a group game at the main venue (today's engine finds no schedule
+    then; the referee does not ask for it either).
+
+Preferences: every preference of today's two steps, with the same weights:
+playoff games placed (Finals and 3rd place first), days without a game
+(older divisions protected first), the main or High Priority venue (older
+divisions first), team and zone venues to avoid, early slots, rest fairness
+(also between a group game and a playoff game), long games in a row on one
+court (U16/U18), shuttle-zone balance, Finals at the target time and 3rd
+place one slot earlier (older divisions first), no other playoff game in the
+Final's slot, semi-finals early on the last day, 3rd place before the Final,
+the Championship at the main venue first, High Priority finals venues, and
+show courts. Two are widened because the combined model has no wall: the
+Final and 3rd place target times count on every day, not only the last
+(today's wall made other days impossible for them), so a Final is never
+moved to an earlier day to save its target-time cost.
+
+Settings that come with story V2.2a (#141: no main venue, the main-venue group
+game off / High Priority / Mandatory, venue-change rest off keeps one slot, no
+lunch, the exact main venue name) are not here yet. They must be added to this
+file when #141 is merged (story V2.3b, #147).
+"""
+import copy
+import threading
+import time
+import re
+from collections import defaultdict
+from types import SimpleNamespace
+
+from ortools.sat.python import cp_model
+
+import scheduler as S
+from rule_numbers import REST_SAME_VENUE, REST_VENUE_CHANGE, PREFERRED_REST, SLOT_MINUTES
+
+ENGINE_NAME = 'combined'
+
+# ── The stages, and how long each may take ───────────────────────────────────
+# Each stage starts from the schedule of the one before (CP-SAT hints) and
+# keeps every hard rule; only the aim grows. The first two are only starting
+# points, so they may stop by themselves: when they cannot do better (every
+# game placed; no day without a game), when they have found nothing better
+# for STAGE_QUIET_SECONDS, or after STAGE_SHARE of the time left. The last
+# stage then runs until the organiser says "use it" or the time ends.
+# Measured on the sample setup with 2 cores (30 December 2026): with the full
+# model straight after the first plan, 32 team-days had no game after 5
+# minutes; with the middle stage, none after 39 seconds.
+STAGES = [('place', 'a quick first plan (every game placed)'),
+          ('days', 'a plan with no day without a game'),
+          ('all', 'improving every preference')]
+STAGE_SHARE = 0.25
+STAGE_QUIET_SECONDS = 30
+
+# ── Weights. The same values as today's engine (scheduler.py), so the two
+# engines want the same things. tests/python/test_combined_engine.py checks
+# that each one still matches scheduler.py's. ───────────────────────────────────
+UNPLACED_WEIGHT = S.UNPLACED_WEIGHT           # one playoff game placed (x100 Final/3rd, x10 SF)
+SHOW_COURT_WEIGHT = S.SHOW_COURT_WEIGHT       # a ticked Final off the show courts, x age weight
+BLANK_DAY_WEIGHT = 100_000                    # NBD_PH1_WEIGHT / NBD_PH2_WEIGHT
+BLANK_DAY_AGE_PREF = 5_000                    # NBD_AGE_PREF / NBD_PH2_AGE_PREF
+TEAM_AVOID_WEIGHT = 1                         # High Priority team/zone venue to avoid, x division priority
+BTB_WEIGHT = 4                                # two U16/U18 group games in a row on one court
+OLDER_DIVS = {'U16 BOYS', 'U16 GIRLS', 'U18 BOYS', 'U18 GIRLS'}
+SHUTTLE_WEIGHT = 8                            # (white - black teams)^2 at a venue and time
+SEAT_OVERFLOW_WEIGHT = 10                     # passengers over one bus, per zone, at an away venue
+FINAL_SLOT_TAKEN_WEIGHT = 5000                # another playoff game in the Final's slot on the last day
+SECONDARY_PENALTY = 100                       # High Priority finals venue: at the second venue
+ELSEWHERE_PENALTY = 500                       # High Priority finals venue: anywhere else
+THIRD_AFTER_FINAL_WEIGHT = 100                # PENALTY_3RD_AFTER_FINAL
+# Place what fits only (the setup cannot hold every group game): one group game
+# counts far more than any playoff game.
+GROUP_GAME_WEIGHT = UNPLACED_WEIGHT * 1000
+
+POSITIONS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th']
+PROGRESS_ROWS_KEPT = 200
+
+
+# ── Small helpers ─────────────────────────────────────────────────────────────
+
+def group_game_days(ctx):
+    """Days group games may use: every day before the last (one-day events:
+    that day, before the playoffs)."""
+    if ctx['n_days'] <= 1:
+        return list(range(ctx['n_days']))
+    return list(range(ctx['finals_day']))
+
+
+def candidate_groups(pg):
+    """Group letters whose teams could play this playoff game: the two named
+    sides ("1st Group A" v "2nd Group B"), else every group of the game."""
+    letters = [m.group(1) for m in (re.search(r'Group ([A-Z])$', pg.get(k) or '') for k in ('t1', 't2')) if m]
+    if len(letters) == 2:
+        return list(dict.fromkeys(letters))
+    return list(pg.get('groups') or [])
+
+
+def _names_a_side(pg):
+    return bool(pg.get('t1') or pg.get('t2'))
+
+
+def bracket_blanes_bonus(bracket):
+    """Championship pays most to be away from the main venue (a tie-breaker;
+    the same as today's _solve_phase2)."""
+    b = (bracket or '').lower()
+    if 'champ' in b:
+        return 3
+    if 'silver' in b or '5th' in b or '7th' in b:
+        return 2
+    if 'bronze' in b or '9th' in b or '11th' in b:
+        return 1
+    return 0
+
+
+def is_boys_division(divname):
+    n = (divname or '').upper()
+    return not ('GIRL' in n or 'WOMEN' in n or 'MIX' in n)
+
+
+# ── The model ─────────────────────────────────────────────────────────────────
+
+AIMS = ('place', 'days', 'all')
+
+
+def build_model(ctx, partial=False, quick=False, aims=None):
+    """The combined model.
+
+    partial: place what fits (group games optional, playoffs held back for a
+    division whose group games are not all placed).
+    aims: what the model tries for, always with every hard rule:
+      'place'  place every game (the quick first plan; quick=True says the same)
+      'days'   that, and no team without a game on a day
+      'all'    every preference of today's engine (the default)
+    """
+    aims = aims or ('place' if quick else 'all')
+    assert aims in AIMS, aims
+    quick = aims == 'place'
+    courts = ctx['courts']
+    day_slots = ctx['day_slots']
+    n_days = ctx['n_days']
+    finals_day = ctx['finals_day']
+    max_gpd = ctx['max_gpd']
+    venue_of = [c['venue'] for c in courts]
+    venues = list(dict.fromkeys(venue_of))
+    main_courts = set(ctx['blanes_courts'])
+    rule_rest, rule_vrest = bool(ctx['rule_rest']), bool(ctx['rule_venue_rest'])
+    rr = ctx['rr_matchups']
+    po = ctx['po_games']
+    groups = ctx['groups']
+    arrival = ctx['team_arrival_min']
+    all_courts = set(range(ctx['num_courts']))
+    rr_days = group_game_days(ctx)
+    rr_day_set = set(rr_days)
+    m = cp_model.CpModel()
+    obj = []
+
+    def open_cell(d, s, c):
+        return not S._is_blacked_out(ctx, c, d, day_slots[d][s])
+
+    # ── group games: one variable per legal (day, slot, court) ────────────────
+    x, rr_cells, rr_placed = {}, defaultdict(list), []
+    for g, (div, _grp, a, b) in enumerate(rr):
+        allowed = set(ctx['div_allowed_courts'].get(div, all_courts))
+        for t in (a, b):
+            allowed -= ctx['team_blocked_courts'].get((div, t), set())
+        for d in rr_days:
+            cut = max(arrival.get((div, a, d), 0), arrival.get((div, b, d), 0))
+            for s, mins in enumerate(day_slots[d]):
+                if mins < cut:
+                    continue
+                for c in sorted(allowed):
+                    if open_cell(d, s, c):
+                        x[g, d, s, c] = m.new_bool_var('')
+                        rr_cells[g].append((d, s, c))
+        lits = [x[g, d, s, c] for (d, s, c) in rr_cells[g]]
+        if partial:
+            placed = m.new_bool_var('')
+            if lits:
+                m.add(sum(lits) == placed)
+            else:
+                m.add(placed == 0)
+            rr_placed.append(placed)
+            obj.append(-GROUP_GAME_WEIGHT * placed)
+        else:
+            m.add_exactly_one(lits)          # no legal cell: impossible, so place what fits runs
+
+    # ── playoff games: optional, on the division's playoff days ───────────────
+    team_group = ctx['team_div']
+    group_blocked = defaultdict(set)
+    for (div, t), blocked in ctx['team_blocked_courts'].items():
+        group_blocked[div, team_group.get((div, t))] |= blocked
+    group_cutoff = defaultdict(int)
+    for (div, t, d), mins in arrival.items():
+        k = (div, team_group.get((div, t)), d)
+        group_cutoff[k] = max(group_cutoff[k], mins)
+    finals_venue = {'Final': (ctx['main_venue_final'], ctx['main_venue_final_mode']),
+                    '3rd': (ctx['main_venue_3rd'], ctx['main_venue_3rd_mode']),
+                    'SF': (ctx['main_venue_sf'], ctx['main_venue_sf_mode'])}
+    y, po_cells, po_placed, cands = {}, defaultdict(list), [], []
+    for p, pg in enumerate(po):
+        div = pg['divName']
+        letters = candidate_groups(pg)
+        cands.append([t for L in letters for t in groups.get((div, L), [])])
+        allowed = set(ctx['div_allowed_courts'].get(div, all_courts))
+        for L in letters:
+            allowed -= group_blocked.get((div, L), set())
+        on, mode = finals_venue.get(pg.get('type'), (False, ''))
+        if on and mode == 'mandatory':
+            allowed &= main_courts
+        for d in sorted(ctx['po_days_per_div'].get(div, set())):
+            cut = max([group_cutoff.get((div, L, d), 0) for L in letters] or [0])
+            for s, mins in enumerate(day_slots[d]):
+                if mins < cut:
+                    continue
+                for c in sorted(allowed):
+                    if open_cell(d, s, c):
+                        y[p, d, s, c] = m.new_bool_var('')
+                        po_cells[p].append((d, s, c))
+        placed = m.new_bool_var('')
+        po_placed.append(placed)
+        if po_cells[p]:
+            m.add(sum(y[p, d, s, c] for (d, s, c) in po_cells[p]) == placed)
+        else:
+            m.add(placed == 0)
+
+    # Place what fits: a division's playoffs only when all its group games are placed.
+    div_rr = defaultdict(list)
+    for g, (div, _grp, _a, _b) in enumerate(rr):
+        div_rr[div].append(g)
+    div_po = defaultdict(list)
+    for p, pg in enumerate(po):
+        div_po[pg['divName']].append(p)
+    if partial:
+        for dn, ps in div_po.items():
+            complete = m.new_bool_var('')
+            for g in div_rr.get(dn, []):
+                m.add(complete <= rr_placed[g])
+            for p in ps:
+                m.add(po_placed[p] <= complete)
+
+    # ── one game per court and slot ───────────────────────────────────────────
+    cell = defaultdict(list)
+    for (_g, d, s, c), v in x.items():
+        cell[d, s, c].append(v)
+    for (_p, d, s, c), v in y.items():
+        cell[d, s, c].append(v)
+    for lits in cell.values():
+        if len(lits) > 1:
+            m.add_at_most_one(lits)
+
+    # ── a team's group games: one per slot, rest, games per day, main venue ───
+    team_games = defaultdict(list)
+    for g, (div, _grp, a, b) in enumerate(rr):
+        team_games[div, a].append(g)
+        team_games[div, b].append(g)
+    at = defaultdict(list)          # (team, day, slot) -> group-game literals
+    at_venue = defaultdict(list)    # (team, day, slot, venue) -> literals at that venue
+    for (g, d, s, c), v in x.items():
+        div, _grp, a, b = rr[g]
+        for t in (a, b):
+            at[(div, t), d, s].append(v)
+            at_venue[(div, t), d, s, venue_of[c]].append(v)
+
+    def conflicts(d, s2):
+        """Slots s1 that clash with s2 on day d: at 'all' venues, only at a
+        'diff'erent venue (venue-change rest), or only at the 'same' venue."""
+        out = []
+        for s1 in range(len(day_slots[d])):
+            if s1 == s2:
+                continue
+            gap = abs(day_slots[d][s1] - day_slots[d][s2])
+            same_clash = rule_rest and gap < REST_SAME_VENUE
+            diff_clash = rule_vrest and gap < REST_VENUE_CHANGE
+            if same_clash and diff_clash:
+                out.append((s1, 'all'))
+            elif diff_clash:
+                out.append((s1, 'diff'))
+            elif same_clash:
+                out.append((s1, 'same'))
+        return out
+    clash = {(d, s): conflicts(d, s) for d in range(n_days) for s in range(len(day_slots[d]))}
+
+    def rr_day(t, d):
+        return [lit for s in range(len(day_slots[d])) for lit in at[t, d, s]]
+
+    div_allowed = ctx['div_allowed_courts']
+    for t in list(team_games):
+        div = t[0]
+        for d in rr_days:
+            ns = len(day_slots[d])
+            for s in range(ns):
+                if len(at[t, d, s]) > 1:
+                    m.add_at_most_one(at[t, d, s])
+            for s2 in range(ns):
+                for s1, kind in clash[d, s2]:
+                    if s1 > s2:
+                        continue
+                    if kind == 'all':
+                        lits = at[t, d, s1] + at[t, d, s2]
+                        if len(lits) > 1:
+                            m.add_at_most_one(lits)
+                        continue
+                    for v in venues:
+                        if kind == 'diff':
+                            lits = at_venue[t, d, s1, v] + [lit for v2 in venues if v2 != v
+                                                            for lit in at_venue[t, d, s2, v2]]
+                        else:
+                            lits = at_venue[t, d, s1, v] + at_venue[t, d, s2, v]
+                        if len(lits) > 1:
+                            m.add_at_most_one(lits)
+            day_lits = rr_day(t, d)
+            if len(day_lits) > max_gpd:
+                m.add(sum(day_lits) <= max_gpd)
+        # Every team plays a group game at the main venue (unless its
+        # division's Mandatory venue rule leaves the main venue out).
+        if not main_courts or (div in div_allowed and not (div_allowed[div] & main_courts)):
+            continue
+        at_main = [x[g, d, s, c] for g in team_games[t] for (d, s, c) in rr_cells[g] if c in main_courts]
+        if partial:
+            # Place what fits: every team with a game placed keeps one at the main venue.
+            for g in team_games[t]:
+                if at_main:
+                    m.add(sum(at_main) >= rr_placed[g])
+                else:
+                    m.add(rr_placed[g] == 0)
+        elif at_main:
+            m.add(sum(at_main) >= 1)
+        else:
+            m.add_bool_or([])                # cannot be kept: impossible, so place what fits runs
+
+    # ── playoff games against the group games of every team that could play them
+    onday = {}                      # (playoff, day) -> placed on that day
+    for p in range(len(po)):
+        by_day = defaultdict(list)
+        for (d, s, c) in po_cells[p]:
+            by_day[d].append(y[p, d, s, c])
+        for d, lits in by_day.items():
+            flag = m.new_bool_var('')
+            m.add(sum(lits) == flag)
+            onday[p, d] = flag
+    po_at = defaultdict(list)
+    po_at_venue = defaultdict(list)
+    for (p, d, s, c), v in y.items():
+        po_at[p, d, s].append(v)
+        po_at_venue[p, d, s, venue_of[c]].append(v)
+    for p, pg in enumerate(po):
+        div = pg['divName']
+        p_days = sorted({d for (d, _s, _c) in po_cells[p]} & rr_day_set)
+        for t in cands[p]:
+            key = (div, t)
+            for d in p_days:
+                for s2 in range(len(day_slots[d])):
+                    if not po_at[p, d, s2]:
+                        continue
+                    if at[key, d, s2]:
+                        m.add_at_most_one(po_at[p, d, s2] + at[key, d, s2])
+                    for s1, kind in clash[d, s2]:
+                        if kind == 'all':
+                            if at[key, d, s1]:
+                                m.add_at_most_one(po_at[p, d, s2] + at[key, d, s1])
+                            continue
+                        for v in venues:
+                            rr_lits = at_venue[key, d, s1, v]
+                            if kind == 'diff':
+                                po_lits = [lit for v2 in venues if v2 != v for lit in po_at_venue[p, d, s2, v2]]
+                            else:
+                                po_lits = po_at_venue[p, d, s2, v]
+                            if rr_lits and po_lits:
+                                m.add_at_most_one(rr_lits + po_lits)
+
+    # ── order: semi-final before what it feeds; group games before playoffs ──
+    def start(d, s):
+        return d * 1440 + day_slots[d][s]
+    horizon = n_days * 1440
+    po_time = {}
+    for p in range(len(po)):
+        v = m.new_int_var(0, horizon, '')
+        po_time[p] = v
+        if po_cells[p]:
+            m.add(v == sum(start(d, s) * y[p, d, s, c] for (d, s, c) in po_cells[p])).only_enforce_if(po_placed[p])
+    brackets = defaultdict(lambda: {'SF': [], 'next': []})
+    for p, pg in enumerate(po):
+        brackets[pg['divName'], pg.get('bracket')]['SF' if pg.get('type') == 'SF' else 'next'].append(p)
+    po_venue = {(p, v): sum(y[p, d, s, c] for (d, s, c) in po_cells[p] if venue_of[c] == v)
+                for p in range(len(po)) for v in venues}
+    for (div, _br), parts in brackets.items():
+        for a in parts['SF']:
+            for b in parts['next']:
+                both = [po_placed[a], po_placed[b]]
+                m.add(po_time[b] - po_time[a] >= REST_SAME_VENUE).only_enforce_if(both)
+                for v in venues:        # 270, not 180, when the two games are at different venues
+                    m.add(po_time[b] - po_time[a] >= REST_SAME_VENUE
+                          + (REST_VENUE_CHANGE - REST_SAME_VENUE) * (po_venue[a, v] - po_venue[b, v])
+                          ).only_enforce_if(both)
+        # The semi-finals of one bracket are on the same day (story 3.8, #51).
+        for i, a in enumerate(parts['SF']):
+            for b in parts['SF'][i + 1:]:
+                for d in sorted({dd for (pp, dd) in onday if pp in (a, b)}):
+                    on_a = onday.get((a, d), 0)
+                    on_b = onday.get((b, d), 0)
+                    m.add(on_a <= on_b + 1 - po_placed[b])
+                    m.add(on_b <= on_a + 1 - po_placed[a])
+        # Games per day along every path a team can take: its group games, the
+        # game its place leads to (a semi-final or a placement game), and one
+        # game after a semi-final.
+        if parts['SF']:
+            for a in parts['SF']:
+                for d in sorted({dd for (pp, dd) in onday if pp == a}):
+                    nxt = [onday[b, d] for b in parts['next'] if (b, d) in onday]
+                    for t in cands[a]:
+                        day_lits = rr_day((div, t), d) if d in rr_day_set else []
+                        for nd in nxt:
+                            if len(day_lits) + 2 > max_gpd:
+                                m.add(sum(day_lits) + onday[a, d] + nd <= max_gpd)
+                        if not nxt and len(day_lits) + 1 > max_gpd:
+                            m.add(sum(day_lits) + onday[a, d] <= max_gpd)
+        else:
+            for b in parts['next']:
+                for d in sorted({dd for (pp, dd) in onday if pp == b}):
+                    for t in cands[b]:
+                        day_lits = rr_day((div, t), d) if d in rr_day_set else []
+                        if len(day_lits) + 1 > max_gpd:
+                            m.add(sum(day_lits) + onday[b, d] <= max_gpd)
+    for dv in ctx['divisions']:
+        dn = dv['name']
+        if not div_po[dn]:
+            continue
+        boundary = m.new_int_var(0, horizon + 1, '')
+        for g in div_rr.get(dn, []):
+            if rr_cells[g]:
+                m.add(sum(start(d, s) * x[g, d, s, c] for (d, s, c) in rr_cells[g]) + 1 <= boundary)
+        for p in div_po[dn]:
+            m.add(boundary <= po_time[p]).only_enforce_if(po_placed[p])
+
+    # ── objective: placing games comes first ──────────────────────────────────
+    for p, pg in enumerate(po):
+        kind = pg.get('type')
+        w = UNPLACED_WEIGHT * (100 if kind in ('Final', '3rd') else 10 if kind == 'SF' else 1)
+        obj.append(-w * po_placed[p])
+
+    built = SimpleNamespace(model=m, x=x, y=y, rr_cells=rr_cells, po_cells=po_cells,
+                            rr_placed=rr_placed, po_placed=po_placed, slacks=[], quick=quick,
+                            partial=partial, aims=aims)
+    h = SimpleNamespace(at=at, team_games=team_games, cands=cands, onday=onday, po_time=po_time,
+                        brackets=brackets, rr_days=rr_days, rr_day_set=rr_day_set, venue_of=venue_of,
+                        main_courts=main_courts, po_at=po_at)
+    if aims in ('days', 'all'):
+        _add_blank_days(ctx, built, obj, h)
+    if aims == 'all':
+        _add_preferences(ctx, built, obj, h)
+    m.minimize(sum(obj))
+    return built
+
+
+def _add_blank_days(ctx, built, obj, h):
+    """Days without a game, by the strict rule: a group place is covered on a
+    day if its first playoff game is that day, or ALL the follow-up games of
+    that bracket are (win or lose, it plays again that day). Older divisions
+    are protected first."""
+    m = built.model
+    po, groups = ctx['po_games'], ctx['groups']
+    day_slots, n_days = ctx['day_slots'], ctx['n_days']
+    at, onday = h.at, h.onday
+    if ctx.get('rule_no_blank_day'):
+        by_position = defaultdict(list)
+        for p, pg in enumerate(po):
+            for k in ('t1', 't2'):
+                if pg.get(k) and ' Group ' in pg[k]:
+                    by_position[pg['divName'], pg[k]].append(p)
+        all_next = {}
+        for (dn, br), parts in h.brackets.items():
+            fed = [b for b in parts['next'] if not _names_a_side(po[b])]
+            if not fed:
+                continue
+            for d in range(n_days):
+                if all((b, d) in onday for b in fed):
+                    v = m.new_bool_var('')
+                    for b in fed:
+                        m.add(v <= onday[b, d])
+                    all_next[dn, br, d] = v
+        for (dn, L), teams in groups.items():
+            for d in range(n_days):
+                cover = []
+                group_covered = m.new_bool_var('')
+                every_position = True
+                for pos in POSITIONS[:len(teams)]:
+                    terms = []
+                    for p in by_position.get((dn, f'{pos} Group {L}'), []):
+                        if (p, d) in onday:
+                            terms.append(onday[p, d])
+                        k = (dn, po[p].get('bracket'), d)
+                        if k in all_next:
+                            terms.append(all_next[k])
+                    if not terms:
+                        every_position = False
+                        break
+                    m.add(group_covered <= sum(terms))
+                if every_position:
+                    cover.append(group_covered)
+                for t in teams:
+                    day_lits = [lit for s in range(len(day_slots[d])) for lit in at[(dn, t), d, s]]
+                    slack = m.new_bool_var('')
+                    built.slacks.append(slack)
+                    m.add(sum(day_lits) + sum(cover) + slack >= 1)
+                    obj.append((BLANK_DAY_WEIGHT + BLANK_DAY_AGE_PREF * S._age_weight(dn)) * slack)
+
+
+def _add_preferences(ctx, built, obj, h):
+    """Every other preference of today's two steps (see the module notes)."""
+    m, x, y = built.model, built.x, built.y
+    rr, po = ctx['rr_matchups'], ctx['po_games']
+    day_slots, n_days = ctx['day_slots'], ctx['n_days']
+    finals_day = ctx['finals_day']
+    at, cands, onday = h.at, h.cands, h.onday
+    main_courts = h.main_courts
+    div_priority = ctx['div_priority']
+    div_pref = ctx['div_preferred_courts']
+
+    # Group games: the main (or High Priority) venue, weighted by division
+    # rank; team and zone venues to avoid; early slots.
+    team_avoided = ctx['team_avoided_courts']
+    for (g, d, s, c), v in x.items():
+        div, _grp, a, b = rr[g]
+        w = div_priority.get(div, 1)
+        pref = div_pref.get(div)
+        off = (c not in pref) if pref is not None else (c not in main_courts)
+        cost = (w if off else 0) + s
+        for t in (a, b):
+            if c in team_avoided.get((div, t), ()):
+                cost += TEAM_AVOID_WEIGHT * w
+        if cost:
+            obj.append(cost * v)
+
+    # Rest fairness between a team's group games: gaps shorter than the
+    # preferred rest cost (preferred - gap)^2.
+    for t in list(h.team_games):
+        for d in h.rr_days:
+            for s1 in range(len(day_slots[d])):
+                for s2 in range(s1 + 1, len(day_slots[d])):
+                    gap = day_slots[d][s2] - day_slots[d][s1]
+                    if gap >= PREFERRED_REST or not at[t, d, s1] or not at[t, d, s2]:
+                        continue
+                    pair = m.new_bool_var('')
+                    m.add(sum(at[t, d, s1]) + sum(at[t, d, s2]) - 1 <= pair)
+                    obj.append((PREFERRED_REST - gap) ** 2 * pair)
+
+    # Rest fairness between a group game and a playoff game a team could play
+    # that day, summed over the teams that could play it (today's phase 2).
+    team_slot = {}
+
+    def plays_at(key, d, s):
+        if (key, d, s) not in team_slot:
+            v = m.new_bool_var('')
+            m.add(sum(at[key, d, s]) == v)
+            team_slot[key, d, s] = v
+        return team_slot[key, d, s]
+    for p, pg in enumerate(po):
+        div = pg['divName']
+        for d in sorted({dd for (pp, dd) in onday if pp == p} & h.rr_day_set):
+            for po_s in range(len(day_slots[d])):
+                if not h.po_at[p, d, po_s]:
+                    continue
+                here = sum(h.po_at[p, d, po_s])
+                for rr_s in range(len(day_slots[d])):
+                    gap = abs(day_slots[d][po_s] - day_slots[d][rr_s])
+                    if rr_s == po_s or gap >= PREFERRED_REST:
+                        continue
+                    who = [(div, t) for t in cands[p] if at[(div, t), d, rr_s]]
+                    if not who:
+                        continue
+                    n = m.new_int_var(0, len(who), '')
+                    m.add(n >= sum(plays_at(k, d, rr_s) for k in who) - len(who) * (1 - here))
+                    obj.append((PREFERRED_REST - gap) ** 2 * n)
+
+    # Long games in a row: two U16/U18 group games back to back on one court
+    # (not across the lunch break).
+    older = {g for g, (div, _grp, _a, _b) in enumerate(rr) if div in OLDER_DIVS}
+    if older:
+        older_at = defaultdict(list)
+        for (g, d, s, c), v in x.items():
+            if g in older:
+                older_at[d, s, c].append(v)
+        for d in range(n_days):
+            for c in range(ctx['num_courts']):
+                for s in range(len(day_slots[d]) - 1):
+                    if day_slots[d][s + 1] - day_slots[d][s] > SLOT_MINUTES:
+                        continue
+                    a_lits, b_lits = older_at.get((d, s, c)), older_at.get((d, s + 1, c))
+                    if not a_lits or not b_lits:
+                        continue
+                    btb = m.new_bool_var('')
+                    m.add(sum(a_lits) + sum(b_lits) - 1 <= btb)
+                    obj.append(BTB_WEIGHT * btb)
+
+    _add_shuttle_balance(ctx, built, obj)
+
+    # Playoff games: venue, Final and 3rd place times, the Final's slot kept
+    # for Finals, semi-finals early on the last day, High Priority finals
+    # venues, show courts, early slots.
+    final_target = finals_day * 1440 + ctx['final_target']
+    third_target = finals_day * 1440 + ctx['third_target']
+    last_first_slot = day_slots[finals_day][0] if day_slots[finals_day] else 0
+    exclusivity = {'Final': (ctx['main_venue_final'], ctx['main_venue_final_mode']),
+                   '3rd': (ctx['main_venue_3rd'], ctx['main_venue_3rd_mode']),
+                   'SF': (ctx['main_venue_sf'], ctx['main_venue_sf_mode'])}
+    secondary = set(ctx['secondary_courts'])
+    show_courts = set(ctx.get('show_courts') or [])
+    show_divs = ctx.get('show_court_divs') or set()
+    for (p, d, s, c), v in y.items():
+        pg = po[p]
+        t, dn = pg.get('type'), pg['divName']
+        mins = day_slots[d][s]
+        when = d * 1440 + mins
+        age = S._age_weight(dn)
+        soft = 0
+        pref = div_pref.get(dn)
+        if pref is not None:
+            if c not in pref:
+                soft += div_priority.get(dn, 1)
+        elif c not in main_courts:
+            soft += div_priority.get(dn, 1)
+        if c not in main_courts:
+            soft += bracket_blanes_bonus(pg.get('bracket', ''))
+        if t == 'Final':
+            soft += age * (abs(when - final_target) // 5)
+        elif t == '3rd':
+            soft += age * (abs(when - third_target) // 5)
+            if is_boys_division(dn) and when != third_target:
+                soft += 1
+        elif t == 'SF' and d == finals_day:
+            soft += age * max(0, mins - last_first_slot) // 15
+        if t != 'Final' and d == finals_day and mins == ctx['final_target']:
+            soft += FINAL_SLOT_TAKEN_WEIGHT
+        on, mode = exclusivity.get(t, (False, 'mandatory'))
+        if on and mode == 'high-priority' and c not in main_courts:
+            soft += SECONDARY_PENALTY if c in secondary else ELSEWHERE_PENALTY
+        if show_courts and pg.get('lbl') == 'FINAL' and dn in show_divs and c not in show_courts:
+            soft += SHOW_COURT_WEIGHT * age
+        soft += s
+        if soft:
+            obj.append(soft * v)
+
+    # 3rd place before the Final.
+    pairs = {}
+    for p, pg in enumerate(po):
+        if pg.get('type') in ('Final', '3rd'):
+            pairs.setdefault((pg['divName'], pg.get('bracket', '')), {})[pg['type']] = p
+    for pair in pairs.values():
+        pf, pt = pair.get('Final'), pair.get('3rd')
+        if pf is None or pt is None:
+            continue
+        bad = m.new_bool_var('')
+        m.add(h.po_time[pt] + 1 <= h.po_time[pf]).only_enforce_if(bad.Not())
+        obj.append(THIRD_AFTER_FINAL_WEIGHT * bad)
+
+
+def _add_shuttle_balance(ctx, built, obj):
+    """Shuttle zones (today's phase 1): with people counts, passengers over one
+    bus per zone at each away venue and time; without, (white - black)^2 at each
+    venue and time. Venues where only one zone can play are left out."""
+    team_zone = ctx['team_zone']
+    if not team_zone:
+        return
+    m, x = built.model, built.x
+    rr, courts, day_slots = ctx['rr_matchups'], ctx['courts'], ctx['day_slots']
+    team_pax = ctx.get('team_pax', {})
+    bus_seats = ctx.get('bus_seats', 55)
+    use_pax = bool(team_pax)
+    main_lc = ctx['main_venue'].lower()
+    w_of, b_of, wpax, bpax = {}, {}, {}, {}
+    for g, (div, _grp, a, b) in enumerate(rr):
+        za, zb = team_zone.get((div, a)), team_zone.get((div, b))
+        w_of[g] = (za == 'white') + (zb == 'white')
+        b_of[g] = (za == 'black') + (zb == 'black')
+        wpax[g] = (team_pax.get((div, a), 0) if za == 'white' else 0) + (team_pax.get((div, b), 0) if zb == 'white' else 0)
+        bpax[g] = (team_pax.get((div, a), 0) if za == 'black' else 0) + (team_pax.get((div, b), 0) if zb == 'black' else 0)
+    here = defaultdict(list)             # (venue, day, slot, game) -> literals
+    for (g, d, s, c), v in x.items():
+        here[courts[c]['venue'], d, s, g].append(v)
+    by_cell = defaultdict(list)
+    for (venue, d, s, g) in here:
+        by_cell[venue, d, s].append(g)
+    max_pax = max(team_pax.values(), default=0)
+    n_at = defaultdict(int)
+    for c in courts:
+        n_at[c['venue']] += 1
+    for (venue, d, s), gs in by_cell.items():
+        if venue in ctx['shuttle_exempt_venues']:
+            continue
+        if use_pax:
+            if venue.lower().find(main_lc) != -1:
+                continue             # the main venue has several buses
+            cap = max(1, 2 * n_at[venue] * max_pax)
+            for weights in (wpax, bpax):
+                terms = [weights[g] * sum(here[venue, d, s, g]) for g in gs if weights[g]]
+                if not terms:
+                    continue
+                over = m.new_int_var(0, cap, '')
+                m.add(over >= sum(terms) - bus_seats)
+                obj.append(SEAT_OVERFLOW_WEIGHT * over)
+        else:
+            white = [w_of[g] * sum(here[venue, d, s, g]) for g in gs if w_of[g]]
+            black = [b_of[g] * sum(here[venue, d, s, g]) for g in gs if b_of[g]]
+            if not white and not black:
+                continue
+            top = 2 * n_at[venue]
+            diff = m.new_int_var(-top, top, '')
+            m.add(diff == sum(white) - sum(black))
+            gap = m.new_int_var(0, top, '')
+            m.add_abs_equality(gap, diff)
+            sq = m.new_int_var(0, top * top, '')
+            m.add_multiplication_equality(sq, [gap, gap])
+            obj.append(SHUTTLE_WEIGHT * sq)
+
+
+# ── Solving ───────────────────────────────────────────────────────────────────
+
+class _Watch(cp_model.CpSolverSolutionCallback):
+    """Sees every better schedule: keeps a short log, tells the organiser's
+    SolveControl (#47), and can stop the first plan once every game is placed."""
+
+    def __init__(self, built, n_rr, control=None, stop_when_all_placed=False, t0=None):
+        super().__init__()
+        self.t0 = t0 if t0 is not None else time.time()
+        self.built, self.n_rr, self.control = built, n_rr, control
+        self.stop_when_all_placed = stop_when_all_placed
+        self.rows = []
+        self.last = None
+        self.all_placed_at = None
+        self.n_solutions = 0
+
+    def on_solution_callback(self):
+        now = time.time()
+        b = self.built
+        rr = sum(self.value(v) for v in b.rr_placed) if b.rr_placed else self.n_rr
+        po = sum(self.value(v) for v in b.po_placed)
+        self.n_solutions += 1
+        self.last = now
+        row = {'t': round(now - self.t0, 2), 'rr': rr, 'po': po, 'objective': self.objective_value}
+        if b.slacks:
+            row['blank'] = sum(self.value(v) for v in b.slacks)
+        self.rows.append(row)
+        if len(self.rows) > PROGRESS_ROWS_KEPT:
+            del self.rows[1:2]                 # keep the first and the latest
+        all_placed = rr == self.n_rr and po == len(b.po_placed)
+        if all_placed and self.all_placed_at is None:
+            self.all_placed_at = round(now - self.t0, 2)
+        stop = False
+        if self.control is not None and self.control.better(po):
+            stop = True
+        if self.stop_when_all_placed and all_placed:
+            stop = True
+        if stop:
+            self.stop_search()
+
+
+def _quiet_stopper(solver, watch, quiet_seconds, done):
+    """Stops the first plan when it has found nothing better for a while."""
+    while not done.wait(0.5):
+        if watch.last is not None and time.time() - watch.last >= quiet_seconds:
+            solver.stop_search()
+            return
+
+
+def _solve(ctx, built, time_limit, control, t0, stage='all', stop_when_all_placed=False,
+           quiet_seconds=None, hints=None, budget_share=1.0):
+    solver = cp_model.CpSolver()
+    S._configure_solver(solver, ctx, max(1.0, time_limit))
+    settings = ctx.get('solver_settings') or {}
+    if settings.get('deterministic_time') is not None:
+        solver.parameters.max_deterministic_time = max(0.1, settings['deterministic_time'] * budget_share)
+    if hints:
+        for k, v in built.x.items():
+            built.model.add_hint(v, hints['x'].get(k, 0))
+        for k, v in built.y.items():
+            built.model.add_hint(v, hints['y'].get(k, 0))
+    watch = _Watch(built, len(ctx['rr_matchups']), control, stop_when_all_placed=stop_when_all_placed, t0=t0)
+    done = threading.Event()
+    if quiet_seconds:
+        threading.Thread(target=_quiet_stopper, args=(solver, watch, quiet_seconds, done), daemon=True).start()
+    started = time.time()
+    if control is not None:
+        control.begin_step('playoffs', solver, iteration=1, total=len(built.po_placed))
+    try:
+        status = solver.solve(built.model, watch)
+    finally:
+        if control is not None:
+            control.end_step()
+        done.set()
+    info = {
+        'stage': stage,
+        'mode': 'place-what-fits' if built.partial else 'strict',
+        'cp_status': solver.status_name(status),
+        'started_s': round(started - t0, 2),
+        'solve_s': round(time.time() - started, 2),
+        'n_vars': len(built.model.proto.variables),
+        'n_constraints': len(built.model.proto.constraints),
+        'solutions': watch.n_solutions,
+        'all_placed_at_s': watch.all_placed_at,
+        'progress': watch.rows,
+        'hinted': bool(hints),
+    }
+    if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        info['objective'] = solver.objective_value
+        info['bound'] = solver.best_objective_bound
+        if built.slacks:
+            info['blank_slacks'] = sum(solver.value(v) for v in built.slacks)
+    return solver, status, info
+
+
+def _values(built, solver):
+    return {'x': {k: solver.value(v) for k, v in built.x.items()},
+            'y': {k: solver.value(v) for k, v in built.y.items()}}
+
+
+def extract(ctx, built, values):
+    """The placed games, as scheduler._assemble_sched takes them, and the rest
+    as unscheduled games (the page's shape)."""
+    courts, day_slots, divisions = ctx['courts'], ctx['day_slots'], ctx['divisions']
+    rr_res, po_res, unscheduled = [], [], []
+    complete = defaultdict(lambda: True)
+    for g, (div, grp, a, b) in enumerate(ctx['rr_matchups']):
+        hit = [(d, s, c) for (d, s, c) in built.rr_cells[g] if values['x'].get((g, d, s, c))]
+        if not hit:
+            complete[div] = False
+            unscheduled.append({'divName': div, 'div': div, 'lbl': '', 'group': f'{div} Group {grp}',
+                                't1': a, 't2': b,
+                                'reason': 'Group game: no room left that keeps every rule (place what fits)'})
+            continue
+        d, s, c = hit[0]
+        mins = day_slots[d][s]
+        rr_res.append({'day': d, 'slotIdx': s, 'courtIdx': c, 'time': S._min_to_time(mins), 'minutes': mins,
+                       'court': courts[c]['name'], 'loc': courts[c]['venue'], 'divName': div,
+                       'group': f'{div} Group {grp}', 'color': S._div_color(div, divisions), 't1': a, 't2': b})
+    for p, pg in enumerate(ctx['po_games']):
+        hit = [(d, s, c) for (d, s, c) in built.po_cells[p] if values['y'].get((p, d, s, c))]
+        if not hit:
+            u = S._blocked_to_unsched(pg)
+            if built.partial and not complete[pg['divName']]:
+                u['reason'] = 'Held back: not every group game of this division fits, so its playoffs are not planned'
+            else:
+                u['reason'] = 'No (day, slot, court) keeps every rule'
+            unscheduled.append(u)
+            continue
+        d, s, c = hit[0]
+        mins = day_slots[d][s]
+        po_res.append({'day': d, 'slotIdx': s, 'courtIdx': c, 'time': S._min_to_time(mins), 'minutes': mins,
+                       'court': courts[c]['name'], 'loc': courts[c]['venue'], 'divName': pg['divName'],
+                       'color': S._div_color(pg['divName'], divisions), 'lbl': pg['lbl'],
+                       'bracket': pg.get('bracket', ''), 't1': pg.get('t1', ''), 't2': pg.get('t2', '')})
+    return rr_res, po_res, unscheduled
+
+
+def _group_slots(ctx):
+    return sum(len(ctx['day_slots'][d]) * ctx['num_courts'] for d in group_game_days(ctx))
+
+
+def _no_schedule(ctx, config, status, control, info):
+    S._progress_done('Infeasible' if status == 'INFEASIBLE' else 'No schedule')
+    return {'error': 'New engine: %s, no schedule.' % status, 'status': status,
+            'groupGames': ctx['num_rr'], 'groupSlots': _group_slots(ctx),
+            'stoppedByUser': bool(control is not None and control.last_step_stopped),
+            'unmatchedRules': S._unmatched_rules(config, ctx),
+            'engine': ENGINE_NAME, 'solveInfo': info}
+
+
+def solve_schedule(config, time_limit=120, control=None, keep_model_only=False):
+    """Solve with the combined model. Same arguments and answer as
+    scheduler.solve_schedule.
+
+    time_limit: the most seconds the whole solve may take (first plan and full
+    model together; building the model is not counted, as in today's engine).
+    control: a solve_control.SolveControl, optional (#47): the organiser can
+    use the best schedule so far, or cancel.
+    keep_model_only: also return the model's own schedule, before the steps
+    after the solve (solveInfo.model_only), for the comparison tool.
+    """
+    t0 = time.time()
+    S._progress_reset()
+    ctx = S._build_context(config)
+    info = {'engine': ENGINE_NAME, 'time_limit': time_limit, 'stages': []}
+
+    def remaining():
+        return max(1.0, time_limit - sum(st['solve_s'] for st in info['stages']))
+
+    def finish_info():
+        info['wall_s'] = round(time.time() - t0, 2)
+        full = [st['all_placed_at_s'] for st in info['stages'] if st.get('all_placed_at_s') is not None]
+        info['all_placed_at_s'] = min(full) if full else None
+        found = [st for st in info['stages'] if st.get('progress')]
+        info['best_at_s'] = found[-1]['progress'][-1]['t'] if found else None
+        last = info['stages'][-1] if info['stages'] else {}
+        info['mode'] = last.get('mode')
+        info['cp_status'] = last.get('cp_status')
+        return info
+
+    def attempt(partial):
+        """The stages, each started from the one before. Returns (best
+        (built, values) or None, CP-SAT status of the last stage)."""
+        best, status = None, None
+        stages = [(aims, label) for aims, label in STAGES
+                  if aims != 'days' or ctx.get('rule_no_blank_day')]
+        for i, (aims, label) in enumerate(stages):
+            last = i == len(stages) - 1
+            S._progress('New engine: %s%s...' % (label, ' (placing what fits)' if partial else ''))
+            built = build_model(ctx, partial=partial, aims=aims)
+            share = 1.0 if last else STAGE_SHARE
+            solver, status, st = _solve(
+                ctx, built, remaining() * share, control, t0, stage=aims,
+                stop_when_all_placed=(aims == 'place'), quiet_seconds=None if last else STAGE_QUIET_SECONDS,
+                hints=best[1] if best else None, budget_share=share)
+            info['stages'].append(st)
+            if status == cp_model.INFEASIBLE or (control is not None and control.cancelled):
+                return None, status
+            if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+                best = (built, _values(built, solver))
+            if control is not None and control.last_step_stopped:
+                break                            # the organiser chose this schedule
+        return best, status
+
+    partial = False
+    best, status = attempt(False)
+    stopped = control is not None and (control.cancelled or control.last_step_stopped)
+    if best is None and status == cp_model.INFEASIBLE and not stopped:
+        # The setup cannot hold every group game: place what fits.
+        partial = True
+        best, status = attempt(True)
+    if control is not None and control.cancelled:
+        S._progress_done('Cancelled')
+        return S._cancelled_result()
+    if best is None:
+        return _no_schedule(ctx, config, info['stages'][-1]['cp_status'], control, finish_info())
+    built, values = best
+    rr_res, po_res, unscheduled = extract(ctx, built, values)
+    if partial and not rr_res:
+        return _no_schedule(ctx, config, 'INFEASIBLE', control, finish_info())
+    S._progress('Done: %d group + %d playoff games placed, %d not placed, %.1fs'
+                % (len(rr_res), len(po_res), len(unscheduled), time.time() - t0))
+    S._progress_done()
+    assembled = S._assemble_sched(rr_res, po_res, unscheduled, ctx, config)
+    model_only = copy.deepcopy({k: assembled[k] for k in ('sched', 'unscheduledGames', 'status')}) \
+        if keep_model_only else None
+    result = S._finish(assembled, ctx, config)
+    if partial:
+        missing_rr = sum(1 for u in unscheduled if not u.get('lbl'))
+        held = sorted({u['divName'] for u in unscheduled if u.get('lbl') and u['reason'].startswith('Held back')})
+        msg = ('These settings do not fit: %d of %d group games could not be placed, so the schedule holds '
+               'only what fits.' % (missing_rr, ctx['num_rr']))
+        if held:
+            msg += ' The playoffs of %s are held back, because not all their group games fit.' % ', '.join(held)
+        result.setdefault('warnings', []).append(msg)
+    result['engine'] = ENGINE_NAME
+    info = finish_info()
+    if model_only is not None:
+        info['model_only'] = model_only
+    result['solveInfo'] = info
+    return result

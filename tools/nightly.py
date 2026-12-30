@@ -4,6 +4,7 @@ Usage (from the repo root):
     python tools/nightly.py real june-2026 --seed 1 --minutes-per-phase 10
     python tools/nightly.py random --seed 20261202 --count 10 --minutes-per-phase 1
     python tools/nightly.py random --seed 20261202 --only 4    # rerun one random setup
+    python tools/nightly.py random --seed 20261230 --count 10 --engine combined   # the new engine (#60)
 
 Every schedule the solver returns is checked by the referee. The night fails when
     - a schedule breaks a hard rule,
@@ -179,12 +180,21 @@ def shape(config):
 
 # ── Running ──────────────────────────────────────────────────────────────────
 
-def solve_and_judge(label, config, seed, minutes, must_solve):
+def _engine(name):
+    """today: scheduler.solve_schedule (the live engine); combined: the new
+    engine behind the switch (combined_engine.py, #60)."""
+    if name == 'combined':
+        import combined_engine
+        return combined_engine.solve_schedule
     import scheduler
+    return scheduler.solve_schedule
+
+
+def solve_and_judge(label, config, seed, minutes, must_solve, engine='today'):
     t0 = time.time()
     try:
-        result = scheduler.solve_schedule(dict(config, solverSettings={'randomSeed': solver_seed(seed), 'numWorkers': _workers()}),
-                                          time_limit=int(minutes * 60))
+        result = _engine(engine)(dict(config, solverSettings={'randomSeed': solver_seed(seed), 'numWorkers': _workers()}),
+                                 time_limit=int(minutes * 60))
         row = judge(config, result)
     except Exception:
         row = {'schedule': False, 'status': 'CRASH', 'error': traceback.format_exc(limit=5),
@@ -224,19 +234,22 @@ def main(argv=None):
     ap.add_argument('--count', type=int, default=10, help='random: how many setups')
     ap.add_argument('--only', type=int, help='random: just this one setup')
     ap.add_argument('--minutes-per-phase', type=float, default=10)
+    ap.add_argument('--engine', choices=['today', 'combined'], default='today',
+                    help='combined: the new engine behind the switch (#60)')
     args = ap.parse_args(argv)
     rows = []
     if args.kind == 'real':
         names = args.setups or sorted(p.name[:-len('.config.json')] for p in FIXTURES.glob('*.config.json'))
         for name in names:
-            rows.append(solve_and_judge(name, load(name), args.seed, args.minutes_per_phase, name in MUST_SOLVE))
+            rows.append(solve_and_judge(name, load(name), args.seed, args.minutes_per_phase, name in MUST_SOLVE,
+                                        args.engine))
             print(table(rows[-1:]).split('\n')[-1], flush=True)
     else:
         todo = [args.only] if args.only is not None else range(args.count)
         for i in todo:
             cfg = random_setup(args.seed, i)
             print('random #%d: %s' % (i, shape(cfg)), flush=True)
-            rows.append(solve_and_judge('random #%d' % i, cfg, args.seed, args.minutes_per_phase, False))
+            rows.append(solve_and_judge('random #%d' % i, cfg, args.seed, args.minutes_per_phase, False, args.engine))
     report = table(rows)
     print('\n' + report)
     summary = os.environ.get('GITHUB_STEP_SUMMARY')

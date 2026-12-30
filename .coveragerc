@@ -5,6 +5,7 @@
 source =
     app
     scheduler
+    combined_engine
     validator
     solve_control
 branch = True
