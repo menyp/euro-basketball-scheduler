@@ -159,7 +159,8 @@ function memoryStorage(full) {
 // answer (409 busy). With no such route the server can't be reached.
 // opts.storage: the page's browser storage (none by default: a file:// page
 // has none). opts.jobs: the server's jobs, shared with an earlier page to
-// play a reload.
+// play a reload. opts.routes: routes in place before the page loads (a
+// server check at page load that fails).
 async function openPage(opts) {
   opts = opts || {};
   const requests = [];
@@ -180,6 +181,7 @@ async function openPage(opts) {
     '/api/health-report': () => [200, { metrics: [] }],
     '/api/setup-check': () => [200, { leftovers: [] }]
   };
+  Object.assign(routes, opts.routes || {});
   function endJob(job, out) { job.answer = out; job.endedAt = Date.now(); }
   function startJob(args) {
     const route = routes['/api/generate'];
@@ -201,7 +203,8 @@ async function openPage(opts) {
   function jobState(run) {
     const job = jobs[run];
     if (!job) return { state: 'unknown' };
-    return { state: job.answer ? 'done' : 'running', startedAt: job.startedAt, endedAt: job.endedAt, waiting: false };
+    return { state: job.answer ? 'done' : 'running', startedAt: job.startedAt, endedAt: job.endedAt, waiting: false,
+      ok: job.answer ? job.answer[0] === 200 : null };
   }
   function answer(xhr, status, data) {
     xhr.readyState = 4; xhr.status = status;
@@ -684,11 +687,13 @@ async function pageZeroB() {
     /check the internet connection, then press Try again/.test(msg.body),
     msg ? msg.title + ' / ' + msg.body.slice(0, 120) : 'no message');
   await tick(20);
-  check('… with "Try again" and "OK", and Enter tries again (#151)', msg && !msg.okOnly &&
+  check('… with "Try again" and "Close", and Enter tries again (#151)', msg && !msg.okOnly &&
     p.doc.getElementById('appConfirmOk').textContent === 'Try again' &&
-    p.doc.getElementById('appConfirmCancel').textContent === 'OK' &&
+    p.doc.getElementById('appConfirmCancel').textContent === 'Close' &&
     p.doc.activeElement === p.doc.getElementById('appConfirmOk'));
-  check('Without browser storage it promises nothing after a reload', msg && !/reloading the page/.test(msg.body));
+  check('Without browser storage it says not to reload the page, and promises nothing after a reload', msg &&
+    /Don\u2019t reload this page: this browser could not remember the Generate, so a reload would not offer it again\./.test(msg.body) &&
+    !/reloading the page offers/.test(msg.body), msg ? msg.body.slice(-160) : 'no message');
   p.doc.getElementById('appConfirmCancel').click();
   await tick(100);
   check('After every failed Generate the first schedule is still there',
@@ -1133,6 +1138,21 @@ async function dialogTitled(p, re, ms) {
   return null;
 }
 const ruleState = (p) => { const b = p.doc.getElementById('ruleCheckBox'); return b ? b.getAttribute('data-state') : 'no box'; };
+const activeTab = (p) => { const el = p.doc.querySelector('.page.active'); return el ? el.id : ''; };
+// A button turned red: it throws work away (#151).
+const isRed = (btn) => !!btn && /c53030|197, 48, 48/.test(btn.style.background || btn.style.backgroundColor || '');
+const startsOf = (p) => p.requests.filter((r) => r.url === '/api/generate').length;
+// Clicks OK on every dialog for ms, and gives their titles.
+async function acceptDialogTitles(p, ms) {
+  const titles = [];
+  const end = Date.now() + (ms || 300);
+  while (Date.now() < end) {
+    const d = dialog(p);
+    if (d) { titles.push(d.title); d.ok.click(); }
+    await tick(20);
+  }
+  return titles;
+}
 
 async function pageZeroI() {
   section('FLOW 0i — A Generate is never lost: dropped connection or page reload (#151)');
@@ -1144,7 +1164,7 @@ async function pageZeroI() {
   const answers = [];
   const pages = [];
   async function open(opts) {
-    const p = await openPage(opts || { storage, jobs });
+    const p = await openPage(Object.assign({ storage, jobs }, opts || {}));
     pages.push(p);
     p.fetchRoutes['/api/progress'] = () => ({ active: true, control: Object.assign({}, base) });
     p.fetchRoutes['/api/solve-control'] = (body) => { answers.push(body); return { ok: true, control: base }; };
@@ -1173,6 +1193,7 @@ async function pageZeroI() {
 
   // 1. Start, follow, done: the schedule arrives as before.
   let start = await startHeld(p);
+  const firstStart = start;
   let kept = fn().keptRun();
   check('Generate starts a job on the server and follows it', !!start && /^run=r[0-9a-z]{6,}&job=1$/.test(start.query) &&
     !!jobs[start.run] && fn().followedRun() === start.run, start ? start.query : 'no start');
@@ -1201,6 +1222,7 @@ async function pageZeroI() {
 
   // 2. A reload while it runs: "still running", Enter follows it.
   start = await startHeld(p);
+  const doneBefore = fn().venueDefaultsDone();
   p = await reload(p);
   let d = await until(() => dialog(p), 3000) && dialog(p);
   check('After a reload the page says the Generate is still running', d &&
@@ -1210,16 +1232,32 @@ async function pageZeroI() {
   await tick(20);
   check('… with "Follow it" and "Stop it", and Enter follows it', d && d.ok.textContent === 'Follow it' &&
     d.cancel.textContent === 'Stop it' && d.cancel.style.display !== 'none' && p.doc.activeElement === d.ok);
+  check('… where "Stop it" is red: it throws the work away', d && isRed(d.cancel) && !isRed(d.ok));
+  check('The kept run keeps the divisions already given their default venue rule (#52)', doneBefore.length > 0 &&
+    canon((fn().keptRun().venueDefaultsDone || []).slice().sort()) === canon(doneBefore), doneBefore.join(', '));
   p.doc.getElementById('maxGPD').value = '1';   // the reloaded page has a setup of its own
   check('The reloaded page has another setup', canon(setupData(fn().buildSolverConfig())) !== canon(setupData(start.body)));
+  const tabBefore = activeTab(p);
+  base.withdrawn = 1;   // a question was withdrawn before the reload
   d.ok.click();
   await tick(100);
   check('"Follow it" brings back the setup Generate was started with',
     canon(setupData(fn().buildSolverConfig())) === canon(setupData(start.body)),
     firstDiff(setupData(start.body), setupData(fn().buildSolverConfig())) || '');
+  check('… on the tab the organiser is on, with no message about a loaded file', tabBefore === 'page-setup' &&
+    activeTab(p) === tabBefore && toastsSaying(p, /loaded file|cleaned up/i) === 0 &&
+    doneBefore.every((n) => fn().venueDefaultsDone().indexOf(n) >= 0), activeTab(p));
+  check('… and no warning: the setup came back, with the Schedule tab empty until the schedule comes',
+    toastsSaying(p, /could not be brought back/) === 0 &&
+    /Set up your tournament and generate a schedule/.test(p.doc.getElementById('schedOut').textContent));
   check('… and follows that Generate, without starting another', fn().followedRun() === start.run &&
     !!p.doc.getElementById('_cancelGenBtn') && !p.requests.some((r) => r.url === '/api/generate') &&
     p.fetches.some((f) => f.url === '/api/progress' && f.query === 'run=' + start.run));
+  check('A question withdrawn before the reload is not announced again', toastsSaying(p, /A better schedule turned up/) === 0);
+  base.withdrawn = 2;
+  await until(() => toastsSaying(p, /A better schedule turned up/) === 1, 3000);
+  check('… one withdrawn after it is', toastsSaying(p, /A better schedule turned up/) === 1);
+  base.withdrawn = 0;
   p.finish(start.run, 200, plain(savedResult));
   await until(() => fn().getSched().gameDays, 5000);
   await tick(50);
@@ -1238,35 +1276,82 @@ async function pageZeroI() {
     d.body.indexOf('It finished while the page was closed. Showing it brings back the setup it was made with, and its schedule.') === 0,
     d ? d.title : 'no dialog');
   await tick(20);
-  check('… with "Show the schedule" and "Discard it": Discard is never the default', d &&
-    d.ok.textContent === 'Show the schedule' && d.cancel.textContent === 'Discard it' && p.doc.activeElement === d.ok);
+  check('… with "Show the schedule" and "Discard it": Discard is red and never the default', d &&
+    d.ok.textContent === 'Show the schedule' && d.cancel.textContent === 'Discard it' && p.doc.activeElement === d.ok &&
+    isRed(d.cancel) && !isRed(d.ok));
   check('Nothing is taken before the organiser answers', !p.requests.some((r) => r.url === '/api/generate/result'));
   d.ok.click();
   await until(() => fn().getSched().gameDays, 3000);
   await tick(50);
   check('"Show the schedule" brings back its setup and its schedule',
     canon(setupData(fn().buildSolverConfig())) === canon(setupData(start.body)) &&
-    canon(plain(fn().getSched())) === canon(savedResult.sched) && ruleState(p) === 'checked' && fn().keptRun() === null,
-    ruleState(p));
+    canon(plain(fn().getSched())) === canon(savedResult.sched) && ruleState(p) === 'checked' && fn().keptRun() === null &&
+    toastsSaying(p, /could not be brought back/) === 0, ruleState(p));
 
-  // 4. Discard it.
+  // 4. Discard it: asked a second time, where Enter keeps it.
   start = await startHeld(p);
   p.win.close();
   p.finish(start.run, 200, plain(savedResult));
   p = await open();
   d = await until(() => dialog(p), 3000) && dialog(p);
+  const finishedAt = fn().clockTime(jobs[start.run].startedAt);
   if (d) d.cancel.click();
+  await tick(50);
+  d = dialog(p);
+  check('"Discard it" asks a second time, and says the schedule can\u2019t be brought back', d &&
+    d.title === 'Discard the schedule of the Generate you started at ' + finishedAt + '?' &&
+    d.body === 'That schedule is not shown, and it can\u2019t be brought back afterwards.' &&
+    d.ok.textContent === 'Discard it' && d.cancel.textContent === 'Keep it' && isRed(d.ok), d ? d.title : 'no dialog');
+  await tick(20);
+  check('… where Enter keeps it', d && p.doc.activeElement === d.cancel && !!fn().keptRun());
+  if (d) d.cancel.click();
+  await tick(50);
+  d = dialog(p);
+  check('"Keep it" goes back to the first question, and keeps the run', d && / has finished$/.test(d.title) &&
+    !!fn().keptRun(), d ? d.title : 'no dialog');
+  if (d) d.cancel.click();
+  await tick(50);
+  d = dialog(p);
+  if (d) d.ok.click();   // "Discard it", the second time
   await tick(100);
-  check('"Discard it" forgets the run and leaves the page as it is', !!d && !fn().getSched().gameDays &&
+  check('Discarding it forgets the run and leaves the page as it is', !!d && !fn().getSched().gameDays &&
     fn().keptRun() === null && !p.requests.some((r) => r.url === '/api/generate/result') && !dialog(p));
 
-  // 5. Stop it.
+  // 5. Stop it: asked a second time, where Enter keeps it running.
   await loadSample(p);
   start = await startHeld(p);
   p = await reload(p);
   d = await until(() => dialog(p), 3000) && dialog(p);
+  const runningAt = fn().clockTime(jobs[start.run].startedAt);
+  if (d) d.cancel.click();
+  await tick(50);
+  d = dialog(p);
+  check('"Stop it" asks a second time, and says its work is lost', d &&
+    d.title === 'Stop the Generate you started at ' + runningAt + '?' &&
+    d.body === 'It stops, and no schedule is made from it. The work it has done so far is lost.' &&
+    d.ok.textContent === 'Stop it' && d.cancel.textContent === 'Keep it running' && isRed(d.ok), d ? d.title : 'no dialog');
+  await tick(20);
+  check('… where Enter keeps it running', d && p.doc.activeElement === d.cancel && !answers.some((a) => a.run === start.run));
+  if (d) d.cancel.click();
+  await tick(50);
+  d = dialog(p);
+  check('"Keep it running" goes back to the first question', d && / is still running$/.test(d.title) && !fn().followedRun(),
+    d ? d.title : 'no dialog');
+  // The server can't be told: the run stays kept.
+  p.fetchRoutes['/api/solve-control'] = () => Promise.reject(new Error('no answer'));
+  if (d) d.cancel.click();
+  await tick(50);
+  if (dialog(p)) dialog(p).ok.click();
+  await until(() => toastsSaying(p, /could not be stopped/) === 1, 2000);
+  check('When the server can\u2019t be told to stop it, the run stays kept, and the page says so',
+    toastsSaying(p, /could not be stopped: it may still be running\. Reloading the page, or pressing Generate, offers it again\./) === 1 &&
+    !!fn().keptRun() && fn().keptRun().run === start.run);
+  p = await reload(p);
+  d = await until(() => dialog(p), 3000) && dialog(p);
   const setupBefore = plain(fn().buildSolverConfig());
   if (d) d.cancel.click();
+  await tick(50);
+  if (dialog(p)) dialog(p).ok.click();   // "Stop it", the second time
   await until(() => toastsSaying(p, /Generate stopped/) === 1, 2000);
   check('"Stop it" tells the server to stop that Generate', answers.some((a) => a.run === start.run && a.action === 'cancel'),
     JSON.stringify(answers[answers.length - 1]));
@@ -1285,8 +1370,31 @@ async function pageZeroI() {
   check('After a reload, a Generate the server no longer knows: one plain message, OK only', msg &&
     msg.title === '\u26D4 The Generate was lost' && msg.okOnly &&
     msg.body.indexOf('The scheduler has no record of the Generate started at ' + fn().clockTime(lostAt) + '.') === 0 &&
-    /restarted since \(after a new release, for example\)/.test(msg.body), msg ? msg.title + ' / ' + msg.body.slice(0, 90) : 'no message');
+    /restarted since \(after a new release, for example\)/.test(msg.body) &&
+    /or it ended more than a day ago: the scheduler keeps an answer for a day, and only the 5 newest\./.test(msg.body),
+    msg ? msg.title + ' / ' + msg.body.slice(0, 90) : 'no message');
   check('… and the run is forgotten', fn().keptRun() === null);
+  if (msg) p.doc.getElementById('appConfirmOk').click();
+  await tick(50);
+
+  // 6b. It ended with no schedule while the page was closed: "has ended", Enter says why.
+  await loadSample(p);
+  start = await startHeld(p);
+  p.win.close();
+  p.finish(start.run, 422, { error: 'RR phase INFEASIBLE.', status: 'INFEASIBLE', groupGames: 300, groupSlots: 380 });
+  p = await open();
+  d = await until(() => dialog(p), 3000) && dialog(p);
+  check('After a reload, a Generate that ended with no schedule "has ended"', d &&
+    d.title === 'A Generate you started at ' + fn().clockTime(jobs[start.run].startedAt) + ' has ended' &&
+    d.body.indexOf('It ended while the page was closed, and no schedule was made.') === 0, d ? d.title : 'no dialog');
+  await tick(20);
+  check('… with "Show the result" and "Close", and Enter shows the result', d && d.ok.textContent === 'Show the result' &&
+    d.cancel.textContent === 'Close' && p.doc.activeElement === d.ok && !isRed(d.cancel));
+  if (d) d.ok.click();
+  msg = await stopMessage(p, 3000);
+  check('"Show the result" says why, with the setup it was started with', msg && msg.title === '\u26D4 No schedule was made' &&
+    /There are 380 court slots for the 300 group games/.test(msg.body) && fn().keptRun() === null &&
+    canon(setupData(fn().buildSolverConfig())) === canon(setupData(start.body)), msg ? msg.title : 'no message');
   if (msg) p.doc.getElementById('appConfirmOk').click();
   await tick(50);
 
@@ -1301,7 +1409,7 @@ async function pageZeroI() {
   if (msg) p.doc.getElementById('appConfirmOk').click();
   await tick(50);
 
-  // 8. The connection is lost; OK keeps the run, and a reload offers it.
+  // 8. The connection is lost; Close keeps the run, and Generate again offers it first.
   fn().setSolveSilenceMs(1500);
   let silent = true;
   p.fetchRoutes['/api/progress'] = () => (silent ? new Promise(() => {}) : { active: true, control: Object.assign({}, base) });
@@ -1309,17 +1417,21 @@ async function pageZeroI() {
   msg = await stopMessage(p, 5000);
   check('A silent server: "Can’t reach the scheduler", and a reload would offer the Generate again', msg &&
     msg.title === '\u26D4 Can\u2019t reach the scheduler' &&
-    /If you close this message, reloading the page offers this Generate again\./.test(msg.body),
-    msg ? msg.body.slice(0, 120) : 'no message');
-  if (msg) p.doc.getElementById('appConfirmCancel').click();   // "OK"
+    /If you close this message, reloading the page offers this Generate again\./.test(msg.body) &&
+    p.doc.getElementById('appConfirmCancel').textContent === 'Close', msg ? msg.body.slice(0, 120) : 'no message');
+  if (msg) p.doc.getElementById('appConfirmCancel').click();   // "Close"
   await tick(50);
-  check('Closing it with OK keeps the run', !!fn().keptRun() && fn().keptRun().run === start.run && !fn().followedRun());
+  check('Closing it keeps the run', !!fn().keptRun() && fn().keptRun().run === start.run && !fn().followedRun());
   silent = false;
-  p = await reload(p);
-  d = await until(() => dialog(p), 3000) && dialog(p);
-  check('After the reload it is offered again', d && / is still running$/.test(d.title), d ? d.title : 'no dialog');
+  let starts = startsOf(p);
+  p.doc.getElementById('genBtn').click();
+  d = await dialogTitled(p, /is still running$/, 3000);
+  check('Generate again offers it first: "still running", and yours starts only after "Stop it"', d &&
+    d.title === 'A Generate you started at ' + fn().clockTime(jobs[start.run].startedAt) + ' is still running' &&
+    /; then yours starts\.$/.test(d.body) && d.ok.textContent === 'Follow it' && isRed(d.cancel), d ? d.body : 'no dialog');
   if (d) d.ok.click();
   await tick(100);
+  check('… "Follow it" follows it, and starts nothing new', fn().followedRun() === start.run && startsOf(p) === starts);
   p.finish(start.run, 200, plain(savedResult));
   await until(() => fn().getSched().gameDays, 5000);
   await tick(50);
@@ -1369,7 +1481,7 @@ async function pageZeroI() {
   check('Cancel forgets the run', !!d && fn().keptRun() === null && answers.some((a) => a.run === start.run && a.action === 'cancel'));
 
   // 12. One Generate at a time.
-  const other = { run: 'rother01', startedAt: Date.now() - 5 * 60 * 1000 };
+  const other = { run: 'rother01', startedAt: Date.now() - 5 * 60 * 1000, canStop: true };
   p.routes['/api/generate'] = (args) => (args.get('replace') === '1' ? [200, plain(savedResult)] : { start: [409, { busy: other }] });
   const schedBusy = fn().getSched();
   p.doc.getElementById('genBtn').click();
@@ -1380,11 +1492,11 @@ async function pageZeroI() {
   await tick(20);
   check('… with "Stop it and start mine" and "Keep it running", and Enter keeps it running', d &&
     d.ok.textContent === 'Stop it and start mine' && d.cancel.textContent === 'Keep it running' && p.doc.activeElement === d.cancel);
-  const starts = p.requests.filter((r) => r.url === '/api/generate').length;
+  starts = startsOf(p);
   if (d) d.cancel.click();
   await tick(100);
   check('"Keep it running" starts nothing and keeps nothing', fn().getSched() === schedBusy && fn().keptRun() === null &&
-    !fn().followedRun() && p.requests.filter((r) => r.url === '/api/generate').length === starts);
+    !fn().followedRun() && startsOf(p) === starts);
   p.doc.getElementById('genBtn').click();
   d = await dialogTitled(p, /is still running$/, 3000);
   const refused = lastStart(p);
@@ -1396,9 +1508,206 @@ async function pageZeroI() {
     !!d && replaced.query === 'run=' + refused.run + '&job=1&replace=1' && jobs[refused.run] && jobs[refused.run].replace === true,
     replaced ? replaced.query : 'no request');
   check('… and its schedule comes', canon(plain(fn().getSched())) === canon(savedResult.sched) && fn().keptRun() === null);
+
+  // 12b. A Generate a tool started on the server can't be stopped from the page.
+  const tool = { run: '', startedAt: Date.now() - 2 * 60 * 1000, canStop: false };
+  p.routes['/api/generate'] = () => ({ start: [409, { busy: tool }] });
+  const schedTool = fn().getSched();
+  starts = startsOf(p);
+  p.doc.getElementById('genBtn').click();
+  d = await dialogTitled(p, /is still running$/, 3000);
+  check('A Generate a tool started: one message, OK only, as it can\u2019t be stopped from the page', d &&
+    d.title === 'A Generate started at ' + fn().clockTime(tool.startedAt) + ' is still running' &&
+    /A tool started it on the scheduler server, and it can\u2019t be stopped from this page\./.test(d.body) &&
+    /wait until that one has ended, then press Generate again\./.test(d.body) &&
+    d.cancel.style.display === 'none' && d.ok.textContent === 'OK', d ? d.body.slice(0, 90) : 'no dialog');
+  if (d) d.ok.click();
+  await tick(100);
+  check('… and nothing starts or is kept', fn().getSched() === schedTool && fn().keptRun() === null && !fn().followedRun() &&
+    startsOf(p) === starts + 1 && !dialog(p));
+
+  // 12c. The Generate running is this browser's own (another tab started it meanwhile): Keep it running follows it.
+  const mine = { run: 'rmine0001', startedAt: Date.now() - 60 * 1000, canStop: true };
+  p.routes['/api/generate'] = () => ({ start: [409, { busy: mine }] });
+  const schedMine = fn().getSched();
+  p.doc.getElementById('genBtn').click();
+  await until(() => dialog(p), 2000);   // a question before the solve (shuttle data): meanwhile the other tab starts
+  jobs[mine.run] = { run: mine.run, startedAt: mine.startedAt, endedAt: null, answer: null };
+  storage.setItem(KEPT_KEY, JSON.stringify(Object.assign({}, kept, { run: mine.run, startedAt: mine.startedAt, acknowledged: true })));
+  d = await dialogTitled(p, /is still running$/, 3000);
+  check('When the Generate running is this browser\u2019s own, the page says so', d &&
+    d.title === 'A Generate you started at ' + fn().clockTime(mine.startedAt) + ' is still running' &&
+    /Keep it running: the page follows it, and brings back the setup it was started with\./.test(d.body), d ? d.title : 'no dialog');
+  await tick(20);
+  check('… and Enter keeps it running', d && p.doc.activeElement === d.cancel);
+  if (d) d.cancel.click();
+  await tick(100);
+  check('… which follows it, with the setup it was started with', fn().followedRun() === mine.run &&
+    !!p.doc.getElementById('_cancelGenBtn') && fn().keptRun() && fn().keptRun().run === mine.run &&
+    canon(setupData(fn().buildSolverConfig())) === canon(setupData(firstStart.body)),
+    firstDiff(setupData(firstStart.body), setupData(fn().buildSolverConfig())) || '');
+  p.finish(mine.run, 200, plain(savedResult));
+  await until(() => fn().getSched() !== schedMine && fn().getSched().gameDays, 5000);   // its setup came with no schedule
+  await tick(50);
+  check('… and its schedule comes', canon(plain(fn().getSched())) === canon(savedResult.sched) && fn().keptRun() === null);
+
+  // 13. Generate again, with a kept Generate that finished and was never shown.
+  const keepAs = (run) => storage.setItem(KEPT_KEY, JSON.stringify(Object.assign({}, kept,
+    { run, startedAt: jobs[run].startedAt, acknowledged: true })));
+  const endedJob = (run, answer) => {
+    jobs[run] = { run, startedAt: Date.now() - 3 * 60 * 1000, endedAt: Date.now(), answer };
+    keepAs(run);
+  };
+  endedJob('rdone0001', [200, plain(savedResult)]);
+  p.routes['/api/generate'] = () => 'hold';
+  starts = startsOf(p);
+  const schedDone = fn().getSched();
+  p.doc.getElementById('genBtn').click();
+  d = await dialogTitled(p, /has finished$/, 3000);
+  check('Generate again offers a kept Generate that finished, first', d &&
+    d.title === 'A Generate you started at ' + fn().clockTime(jobs.rdone0001.startedAt) + ' has finished' &&
+    d.body.indexOf('Its schedule has not been shown yet. Showing it brings back the setup it was made with, and its schedule.') === 0 &&
+    /Discard it: that schedule is not shown, and yours starts\./.test(d.body) && isRed(d.cancel), d ? d.body.slice(0, 90) : 'no dialog');
+  if (d) d.ok.click();
+  await until(() => fn().getSched() !== schedDone && fn().getSched().gameDays, 3000);
+  await tick(50);
+  check('… "Show the schedule" shows it, and starts nothing new', canon(plain(fn().getSched())) === canon(savedResult.sched) &&
+    fn().keptRun() === null && startsOf(p) === starts && !fn().followedRun());
+  endedJob('rdone0002', [200, plain(savedResult)]);
+  p.doc.getElementById('genBtn').click();
+  d = await dialogTitled(p, /has finished$/, 3000);
+  if (d) d.cancel.click();
+  await tick(50);
+  d = dialog(p);
+  if (d && /^Discard the schedule/.test(d.title)) d.ok.click();   // "Discard it", the second time
+  await acceptDialogs(p, 400);
+  await until(() => !!p.doc.getElementById('_cancelGenBtn'), 2000);
+  start = lastStart(p);
+  check('… "Discard it" forgets it, then yours starts and is kept', !!d && startsOf(p) === starts + 1 &&
+    start.run !== 'rdone0002' && fn().followedRun() === start.run && fn().keptRun() && fn().keptRun().run === start.run);
+  p.finish(start.run, 200, plain(savedResult));
+  await until(() => fn().keptRun() === null && !fn().followedRun(), 5000);
+  endedJob('rfail0003', [422, { error: 'RR phase INFEASIBLE.', status: 'INFEASIBLE' }]);
+  starts = startsOf(p);
+  p.doc.getElementById('genBtn').click();
+  const titles = await acceptDialogTitles(p, 400);
+  await until(() => !!p.doc.getElementById('_cancelGenBtn'), 2000);
+  start = lastStart(p);
+  check('… one that ended with no schedule is forgotten, and yours starts at once',
+    !titles.some((x) => /you started at/.test(x)) && startsOf(p) === starts + 1 && start.run !== 'rfail0003' &&
+    fn().keptRun() && fn().keptRun().run === start.run, titles.join(' | '));
+  p.finish(start.run, 200, plain(savedResult));
+  await until(() => fn().keptRun() === null && !fn().followedRun(), 5000);
+
+  // 14. Two tabs: one stops the other's Generate and starts its own.
+  const tabB = await open();   // open before the other tab's Generate: nothing to offer
+  await loadSample(tabB);
+  await tick(50);
+  const x = await startHeld(p);
+  tabB.routes['/api/generate'] = () => 'hold';
+  tabB.doc.getElementById('genBtn').click();
+  d = await dialogTitled(tabB, /is still running$/, 3000);
+  check('Tab B: Generate offers the Generate tab A started, and says what "Stop it" does', d &&
+    d.title === 'A Generate you started at ' + fn().clockTime(jobs[x.run].startedAt) + ' is still running' &&
+    /; then yours starts\.$/.test(d.body), d ? d.body : 'no dialog');
+  if (d) d.cancel.click();      // "Stop it"
+  await tick(50);
+  d = dialog(tabB);
+  if (d) d.ok.click();          // "Stop it", the second time
+  await until(() => toastsSaying(tabB, /Generate stopped/) === 1, 2000);
+  await acceptDialogs(tabB, 400);
+  await until(() => !!tabB.doc.getElementById('_cancelGenBtn'), 2000);
+  const y = lastStart(tabB);
+  const keptNow = () => JSON.parse(storage.getItem(KEPT_KEY) || 'null');
+  check('… "Stop it" stops tab A\u2019s Generate, then tab B\u2019s starts and is kept',
+    answers.some((a) => a.run === x.run && a.action === 'cancel') && !!y && y.run !== x.run &&
+    tabB.win._testExports.followedRun() === y.run && !!keptNow() && keptNow().run === y.run, y ? y.query : 'no start');
+  const schedA = fn().getSched();
+  p.finish(x.run, 422, { error: 'Generate was cancelled.', status: 'CANCELLED', cancelled: true });   // as the server ends it
+  msg = await stopMessage(p, 4000);
+  check('Tab A says its Generate was stopped, and leaves tab B\u2019s kept', msg &&
+    msg.title === '\u26D4 No schedule was made: Generate was cancelled' && fn().getSched() === schedA &&
+    !!keptNow() && keptNow().run === y.run, msg ? msg.title : 'no message');
+  if (msg) p.doc.getElementById('appConfirmOk').click();
+  tabB.finish(y.run, 200, plain(savedResult));
+  await until(() => tabB.win._testExports.getSched().gameDays && keptNow() === null, 5000);
+  check('Tab B gets its schedule, and nothing is kept', canon(plain(tabB.win._testExports.getSched())) === canon(savedResult.sched) &&
+    keptNow() === null);
+  tabB.win.close();
+
+  // 15. A reload before the server's first answer: the run was kept before the start was sent.
+  p.routes['/api/generate'] = () => ({ start: 'hold' });   // the start's answer never comes
+  starts = startsOf(p);
+  p.doc.getElementById('genBtn').click();
+  await acceptDialogs(p, 400);
+  await until(() => startsOf(p) > starts, 2000);
+  start = lastStart(p);
+  kept = fn().keptRun();
+  check('The run is kept before the server answers the start', !!kept && kept.run === start.run && kept.acknowledged === false);
+  jobs[start.run] = { run: start.run, startedAt: Date.now(), endedAt: null, answer: null };   // the server did start it
+  p = await reload(p);
+  d = await until(() => dialog(p), 3000) && dialog(p);
+  check('After a reload before that answer, a Generate the server started is offered', d && / is still running$/.test(d.title) &&
+    fn().keptRun().acknowledged === true, d ? d.title : 'no dialog');
+  if (d) d.ok.click();
+  await tick(100);
+  p.finish(start.run, 200, plain(savedResult));
+  await until(() => fn().getSched().gameDays, 5000);
+  await tick(50);
+  check('… and its schedule comes', canon(plain(fn().getSched())) === canon(savedResult.sched) && fn().keptRun() === null);
+  p.routes['/api/generate'] = () => ({ start: 'hold' });
+  starts = startsOf(p);
+  p.doc.getElementById('genBtn').click();
+  await acceptDialogs(p, 400);
+  await until(() => startsOf(p) > starts, 2000);
+  p = await reload(p);   // the start never reached the server
+  await tick(300);
+  check('A start that never reached the server is forgotten after a reload, without a message', !dialog(p) && fn().keptRun() === null);
+
+  // 16. The server check at page load fails; a later check finds the server and offers the kept Generate.
+  await loadSample(p);
+  start = await startHeld(p);
+  p.win.close();
+  let healthDown = true;
+  const flakyHealth = { '/api/health': () => (healthDown ? null : [200, { status: 'ok' }]) };
+  p = await open({ routes: flakyHealth });
+  await tick(200);
+  check('With no answer to the first server check, nothing is offered yet', !dialog(p) && fn().serverSeen() === false &&
+    !!fn().keptRun());
+  healthDown = false;
+  d = await until(() => dialog(p), 4000) && dialog(p);
+  check('The check is tried again: once the server answers, the Generate is offered', d && / is still running$/.test(d.title) &&
+    fn().serverSeen() === true, d ? d.title : 'no dialog');
+  if (d) d.ok.click();
+  await tick(100);
+  p.finish(start.run, 200, plain(savedResult));
+  await until(() => fn().getSched().gameDays, 5000);
+  await tick(50);
+  check('… and its schedule comes', canon(plain(fn().getSched())) === canon(savedResult.sched) && fn().keptRun() === null);
+  start = await startHeld(p);
+  p.win.close();
+  p.finish(start.run, 200, plain(savedResult));
+  healthDown = true;
+  p = await open({ routes: flakyHealth });
+  await tick(50);
+  healthDown = false;
+  await loadSample(p);
+  const healthBefore = p.requests.filter((r) => r.url === '/api/health').length;
+  starts = startsOf(p);
+  p.doc.getElementById('genBtn').click();
+  d = await dialogTitled(p, /has finished$/, 3000);
+  check('When the server is first seen at Generate, the kept Generate is offered there', d &&
+    d.body.indexOf('Its schedule has not been shown yet.') === 0, d ? d.title : 'no dialog');
+  if (d) d.ok.click();
+  await until(() => fn().getSched().gameDays, 3000);
+  await tick(1700);   // past the next check at page load
+  check('… once: the checks at page load stop when the server has answered', !dialog(p) && healthBefore === 1 &&
+    p.requests.filter((r) => r.url === '/api/health').length === healthBefore + 1 && startsOf(p) === starts &&
+    canon(plain(fn().getSched())) === canon(savedResult.sched) && fn().keptRun() === null,
+    p.requests.filter((r) => r.url === '/api/health').length + ' server checks');
   p.win.close();
 
-  // 13. A browser storage that is full: everything works but the recovery.
+  // 17. A browser storage that is full: everything works but the recovery.
   const q = await open({ storage: memoryStorage(true) });
   await loadSample(q);
   await until(() => q.requests.some((r) => r.url === '/api/health'), 2000);

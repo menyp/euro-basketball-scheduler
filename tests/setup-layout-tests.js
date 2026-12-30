@@ -495,12 +495,36 @@ async function testKeptSetupRoundTrip() {
     await tick(60);
     const back = plain(q.fn.buildSolverConfig());
     const same = sc.canon(teamsSorted(back)) === sc.canon(teamsSorted(sent));
+    const warned = /could not be brought back/.test(q.doc.getElementById('toast-stack').textContent);
     check(c.name + ': the restored setup sends the same request, with the same fingerprint',
-      same && q.fn.setupKey() === key && !('sched' in kept) && p.errors.length === 0 && q.errors.length === 0,
+      same && q.fn.setupKey() === key && !('sched' in kept) && !warned && p.errors.length === 0 && q.errors.length === 0,
       !same ? firstDiff(teamsSorted(sent), teamsSorted(back)) : sc.canon(back) === sc.canon(sent)
         ? 'identical' : 'identical but for the order of the teams in a division, as Load JSON gives it');
     q.win.close();
   }
+
+  // A default venue rule the organiser deleted stays deleted (#52): the kept
+  // run also keeps the divisions already given their default rule.
+  const p = await freshPage();
+  const u18 = (cfg) => (cfg.venueRules || []).filter((r) => r.divName === 'U18 BOYS');
+  const hadDefault = u18(plain(p.fn.buildSolverConfig())).length === 1;
+  const idx = plain(p.fn.buildSolverConfig()).venueRules.findIndex((r) => r.divName === 'U18 BOYS');
+  const del = p.doc.querySelector('#venueRulesList .vr-del[data-idx="' + idx + '"]');
+  if (del) await p.click(del);
+  const sent = plain(p.fn.buildSolverConfig());
+  const kept = JSON.parse(JSON.stringify(p.fn.keptSnapshot()));
+  const done = p.fn.venueDefaultsDone();
+  p.win.close();
+  const q = await freshPage();
+  q.fn.restoreKeptSetup(kept, done);
+  await tick(60);
+  const back = plain(q.fn.buildSolverConfig());
+  check('A deleted default venue rule stays deleted when the setup comes back',
+    hadDefault && !!del && u18(sent).length === 0 && u18(back).length === 0 &&
+    sc.canon(teamsSorted(back)) === sc.canon(teamsSorted(sent)) && done.indexOf('U18 BOYS') >= 0 &&
+    q.fn.venueDefaultsDone().indexOf('U18 BOYS') >= 0 && q.errors.length === 0,
+    firstDiff(teamsSorted(sent), teamsSorted(back)) || done.join(', '));
+  q.win.close();
 }
 
 (async function main() {

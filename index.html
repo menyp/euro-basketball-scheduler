@@ -1155,7 +1155,11 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     // A Generate is never lost (#151)
     keptRun: function() { return _readKeptRun(); },
     keptSnapshot: function() { return _keptSnapshot(); },
-    restoreKeptSetup: function(snapshot) { _restoreKeptSetup(snapshot); },
+    restoreKeptSetup: function(snapshot, venueDefaultsDone) {
+      _restoreKeptSetup({ snapshot: snapshot, venueDefaultsDone: venueDefaultsDone || [] });
+    },
+    venueDefaultsDone: function() { return Object.keys(_venueDefaultsDone).sort(); },
+    serverSeen: function() { return _serverSeen; },
     clockTime: function(ms) { return _clockTime(ms); },
     followedRun: function() { return _followedRun; },
     offerKeptRun: function() { _offerKeptRun(); },
@@ -2220,12 +2224,20 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     cancelBtn.textContent = opts.cancelLabel || 'Cancel';
     okBtn.style.background = opts.danger ? '#c53030' : '';   // '' falls back to .modal-btn.confirm orange
     cancelBtn.style.display = opts.hideCancel ? 'none' : '';  // hideCancel: a message with OK only
+    // cancelDanger: the button on the left is the one that throws work away
+    // (Stop it, Discard it, #151): it is red too, and never the default.
+    cancelBtn.style.background  = opts.cancelDanger ? '#c53030' : '';
+    cancelBtn.style.color       = opts.cancelDanger ? '#fff' : '';
+    cancelBtn.style.borderColor = opts.cancelDanger ? '#c53030' : '';
     function cleanup() {
       modal.classList.remove('active');
       okBtn.onclick = null;
       cancelBtn.onclick = null;
       okBtn.style.background = '';
       cancelBtn.style.display = '';
+      cancelBtn.style.background = '';
+      cancelBtn.style.color = '';
+      cancelBtn.style.borderColor = '';
     }
     okBtn.onclick     = function() { cleanup(); if (callback) callback(true);  };
     cancelBtn.onclick = function() { cleanup(); if (callback) callback(false); };
@@ -5931,18 +5943,24 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     return m > 0 ? (m + 'm ' + (s < 10 ? '0' : '') + s + 's') : (s + 's');
   }
   // Asks the server whether the full scheduler is there; cb(true | false).
-  // Runs at page load, and again at Generate if that first check failed (a
-  // slow start), so the backup is never used just because of it (#48).
-  function _checkServer(timeoutMs, cb) {
+  // Runs at page load (tried a few times), and again at Generate if those
+  // checks failed (a slow start), so the backup is never used just because
+  // of it (#48). The first time the server answers, a Generate kept from
+  // before a reload is offered again (#151); quiet: the caller offers it.
+  var _serverSeen = false;
+  function _checkServer(timeoutMs, cb, quiet) {
     var xhr = new XMLHttpRequest();
     var done = false;
     function finish(ok) {
       if (done) return;
       done = true;
       _cpSatAvailable = ok;
+      var first = ok && !_serverSeen;
+      if (ok) _serverSeen = true;
       var pg = document.getElementById('page-groups');
       if (pg && pg.classList.contains('active')) refreshSetupUsePanel();
       if (typeof cb === 'function') cb(ok);
+      if (first && !quiet) _offerKeptRun();
     }
     xhr.open('GET', '/api/health', true);
     xhr.timeout = timeoutMs;
@@ -5956,9 +5974,19 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     xhr.ontimeout = function() { finish(false); };
     try { xhr.send(); } catch (e) { finish(false); }
   }
-  // With the server there, a Generate kept from before a reload is offered
-  // again (#151).
-  _checkServer(2000, function(ok) { if (ok) _offerKeptRun(); });
+  // The check at page load is tried again when it fails (a slow first
+  // answer, a network blip), until the server answers once (#151):
+  // [wait before it, time limit] in ms.
+  var _FIRST_CHECKS = [[0, 2000], [1500, 5000], [5000, 10000], [15000, 20000]];
+  function _firstCheck(i) {
+    if (_serverSeen || i >= _FIRST_CHECKS.length) return;
+    function go() {
+      if (_serverSeen) return;
+      _checkServer(_FIRST_CHECKS[i][1], function(ok) { if (!ok) _firstCheck(i + 1); });
+    }
+    if (_FIRST_CHECKS[i][0]) setTimeout(go, _FIRST_CHECKS[i][0]); else go();
+  }
+  _firstCheck(0);
 
   // ── Progress you can see (#54) ───────────────────────────────────────────
   // While Generate runs: a slim bar under the tabs (on every tab but Setup,
@@ -6430,9 +6458,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // always made, and takes the schedule when the poll says it is ready: no
   // request stays open for the whole solve. Until its answer is shown, the
   // run is kept in the browser's storage with the setup it was started with,
-  // so after a reload (Chrome reloads a tab left in the background) the page
-  // offers it again. With no storage (private mode) all of this works except
-  // that offer after a reload.
+  // so after a reload (Chrome reloads a tab left in the background), and
+  // before a new Generate, the page offers it again. With no storage (a
+  // browser may refuse it, in a private window for example) all of this
+  // works except that offer, and a lost connection says not to reload.
   var _KEPT_RUN_KEY = 'ebs.activeRun';
   var _followedRun = null;   // the run this page follows now, if any
 
@@ -6449,6 +6478,12 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // Keeps a run for a reload; false when the browser has no storage or no room.
   function _keepRun(kept) {
     try { window.localStorage.setItem(_KEPT_RUN_KEY, JSON.stringify(kept)); return true; } catch (e) { return false; }
+  }
+  // Keeps a new run, but never in place of another kept one: that one is
+  // offered first (_settleKeptRun) and kept until the organiser decides.
+  function _keepNewRun(job) {
+    var other = _readKeptRun();
+    return other && other.run !== job.run ? false : _keepRun(job);
   }
   // Forgets the kept run, if it is this one: another tab may keep a newer one.
   function _forgetRun(run) {
@@ -6467,10 +6502,16 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     delete s.engine;
     return JSON.parse(JSON.stringify(s));
   }
-  // Brings back a kept setup, with no schedule (Follow it, Show the schedule).
-  function _restoreKeptSetup(snapshot) {
+  // Brings back the setup a kept Generate was started with, with no schedule
+  // (Follow it, Show the schedule). The page stays on its tab and says
+  // nothing about a file. The default venue rules the organiser had already
+  // been given stay given, so one they deleted stays deleted (#52).
+  function _restoreKeptSetup(kept) {
     try {
-      loadSnapshot(Object.assign({}, snapshot, { sched: {} }));
+      loadSnapshot(Object.assign({}, kept.snapshot, { sched: {} }), { recovery: true });
+      (Array.isArray(kept.venueDefaultsDone) ? kept.venueDefaultsDone : []).forEach(function(name) {
+        _venueDefaultsDone[name] = true;
+      });
     } catch (e) {
       // The schedule still comes; the RULE CHECK box then says the setup differs.
       showToast('The setup could not be brought back',
@@ -6492,15 +6533,20 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     runId = runId || _newRunId();
     var genBtn = document.getElementById('genBtn');
     var idle = genBtn.innerHTML;
-    // acknowledged: the server said it has this Generate.
+    // acknowledged: the server said it has this Generate. venueDefaultsDone:
+    // the divisions already given their default venue rule (#52).
     var job = { run: runId, startedAt: Date.now(), checkedSetupKey: checkedSetupKey,
-                snapshot: _keptSnapshot(), acknowledged: false };
+                snapshot: _keptSnapshot(), acknowledged: false,
+                venueDefaultsDone: Object.keys(_venueDefaultsDone) };
+    // Kept before it is sent: a reload before the server's answer still
+    // finds it, if it started.
+    _keepNewRun(job);
     function idleAgain() { genBtn.innerHTML = idle; genBtn.disabled = false; }
-    // No answer: it may have started all the same, so it is kept. Try again
-    // sends the same start, which the server takes as the same Generate.
+    // No answer: it may have started all the same, so it stays kept. Try
+    // again sends the same start, which the server takes as the same Generate.
     function notReached() {
       idleAgain();
-      _keepRun(job);
+      _keepNewRun(job);
       _showCantReach('The page could not reach the scheduler server to start Generate. '
         + 'It may have started there all the same.', job, send);
     }
@@ -6541,20 +6587,43 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   }
 
   // One Generate at a time: the scheduler is busy with another one.
-  // Enter keeps it running: stopping it loses its work.
+  // Enter keeps it running: stopping it loses its work. When it is the one
+  // this browser keeps, keeping it running follows it.
   function _askReplace(busy, config, checkedSetupKey, runId) {
+    var at = _clockTime(busy.startedAt);
+    if (busy.canStop === false) {
+      // A tool's Generate on the server: nothing can tell it to stop.
+      appConfirm({
+        title:       'A Generate started at ' + at + ' is still running',
+        message:     'A tool started it on the scheduler server, and it can\u2019t be stopped from this page. '
+                   + 'The scheduler makes one schedule at a time: wait until that one has ended, '
+                   + 'then press Generate again.',
+        okLabel:     'OK',
+        hideCancel:  true
+      });
+      return;
+    }
+    var kept = _readKeptRun();
+    var ours = !!(kept && busy.run && kept.run === busy.run);
     appConfirm({
-      title:       'A Generate started at ' + _clockTime(busy.startedAt) + ' is still running',
+      title:       (ours ? 'A Generate you started at ' : 'A Generate started at ') + at + ' is still running',
       message:     'The scheduler makes one schedule at a time: two at once would share its processor, '
                  + 'and both would get worse schedules.'
-                 + '<br><br><strong>Keep it running</strong>: nothing changes, and yours does not start. '
+                 + '<br><br><strong>Keep it running</strong>: '
+                 + (ours ? 'the page follows it, and brings back the setup it was started with. '
+                         : 'nothing changes, and yours does not start. ')
                  + '<strong>Stop it and start mine</strong>: the other Generate stops without a schedule, and yours starts.',
       okLabel:     'Stop it and start mine',
       cancelLabel: 'Keep it running',
       danger:      true,
       focusCancel: true
     }, function(replace) {
-      if (replace) _startSolverJob(config, checkedSetupKey, runId, true);
+      if (replace) {
+        if (ours) _forgetRun(kept.run);
+        _startSolverJob(config, checkedSetupKey, runId, true);
+      } else if (ours) {
+        _followKeptRun(kept);
+      }
     });
   }
 
@@ -6579,7 +6648,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       var _solveControlText = '';
       var _question = null;            // { id, handle } of the question on screen
       var _answeredIds = {};
-      var _withdrawnSeen = 0;
+      // Questions withdrawn so far: counted from the first state this page
+      // sees, so a reload or Try again does not announce old ones.
+      var _withdrawnSeen = null;
       var _lastPollOk = Date.now();
       var _lastTick = Date.now();
       var _pollBusy = false;
@@ -6810,7 +6881,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         }
         _solveControlText = _solveStepText(c);
         useBtn.style.display = (c.step && c.found && !c.stopping) ? '' : 'none';
-        if (c.withdrawn > _withdrawnSeen) {
+        if (_withdrawnSeen === null) {
+          _withdrawnSeen = c.withdrawn || 0;
+        } else if (c.withdrawn > _withdrawnSeen) {
           _withdrawnSeen = c.withdrawn;
           showToast('A better schedule turned up',
             'The scheduler keeps improving. It asks again after ' + _solveMinutes(c.askAfter) + ' with nothing better.',
@@ -6906,86 +6979,188 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   function _showCantReach(reasonHtml, job, onTryAgain) {
     solveUiOutcome('contact');
     var kept = _readKeptRun();
+    var remembered = !!(kept && kept.run === job.run);
     appConfirm({
       title:       '\u26D4 Can\u2019t reach the scheduler',
       message:     '<div class="no-schedule-msg">' + reasonHtml
                  + '<br><br><strong>What you can do:</strong> check the internet connection, then press '
                  + '<strong>Try again</strong>: the page goes back to waiting for the same Generate.'
-                 + (kept && kept.run === job.run && kept.acknowledged
-                     ? ' If you close this message, reloading the page offers this Generate again.' : '')
+                 + (!remembered
+                     // No storage, or it is full: a reload forgets it.
+                     ? '<br><br><strong>Don\u2019t reload this page:</strong> this browser could not remember '
+                       + 'the Generate, so a reload would not offer it again.'
+                     : kept.acknowledged
+                       ? ' If you close this message, reloading the page offers this Generate again.'
+                       : ' If it started there, reloading the page offers it.')
                  + '</div>',
       okLabel:     'Try again',
-      cancelLabel: 'OK'
+      cancelLabel: 'Close'
     }, function(again) { if (again) onTryAgain(); });
   }
 
   // The scheduler has no record of a Generate: it restarted since (a new
-  // release, for example), and a restart loses the Generate that was running.
+  // release, for example), which loses the Generate that was running, or the
+  // Generate ended so long ago that its answer is no longer kept.
   function _showLostGenerate(job) {
     _showNoSchedule('The Generate was lost',
       'The scheduler has no record of the Generate started at ' + _clockTime(job.startedAt) + '. '
-      + 'It most likely restarted since (after a new release, for example), and a restart loses '
-      + 'the Generate that was running.',
+      + 'It most likely restarted since (after a new release, for example), which loses '
+      + 'a Generate that was running, or it ended more than a day ago: the scheduler keeps '
+      + 'an answer for a day, and only the 5 newest.',
       'Generate again.');
   }
 
-  // After a reload: a Generate this browser started and whose answer no page
-  // has shown yet. Asked once, when the server answered the page's first
-  // check; never without a server. A page that already shows a schedule (one
-  // loaded at once) is left alone: following would replace it.
+  // What the server says about a kept Generate: cb(job), its state on the
+  // server ({ state: 'running' | 'done' | 'unknown', ok, ... }), or null
+  // when it can't be asked (no answer, or a server before #151). cb runs
+  // once, outside the request's promise.
+  function _askServerAbout(kept, cb) {
+    fetch('/api/progress?run=' + encodeURIComponent(kept.run), { cache: 'no-store' })
+      .then(function(r) { return r.json(); })
+      .then(function(p) { return p && p.job && typeof p.job.state === 'string' ? p.job : null; },
+            function() { return null; })
+      .then(function(job) { setTimeout(function() { cb(job); }, 0); });
+  }
+
+  // The first time the page sees the server (#151): a Generate this browser
+  // started and whose answer no page has shown yet is offered again. Never
+  // without a server. A page that already shows a schedule (one loaded at
+  // once) is left alone, as following would replace it: its next Generate
+  // offers it (_settleKeptRun).
   function _offerKeptRun() {
     var kept = _readKeptRun();
     if (!kept || _followedRun || (sched && sched.gameDays)) return;
-    fetch('/api/progress?run=' + encodeURIComponent(kept.run), { cache: 'no-store' })
-      .then(function(r) { return r.json(); })
-      .then(function(p) {
-        var now = _readKeptRun();
-        // This page started one meanwhile, another tab showed it, or a
-        // schedule was loaded meanwhile.
-        if (_followedRun || !now || now.run !== kept.run || (sched && sched.gameDays)) return;
-        if (_appConfirmOpen()) { setTimeout(_offerKeptRun, 500); return; }
-        var state = p && p.job && p.job.state;
-        if (state === 'unknown') {
-          _forgetRun(kept.run);
-          // A start that never reached the scheduler was already explained.
-          if (kept.acknowledged) _showLostGenerate(kept);
-          return;
-        }
-        if (state !== 'running' && state !== 'done') return;   // a server before #151
+    _askServerAbout(kept, function(job) {
+      var now = _readKeptRun();
+      // This page started one meanwhile, another tab showed it, or a
+      // schedule was loaded meanwhile.
+      if (_followedRun || !now || now.run !== kept.run || (sched && sched.gameDays)) return;
+      if (_appConfirmOpen()) { setTimeout(_offerKeptRun, 500); return; }
+      var state = job && job.state;
+      if (state === 'unknown') {
+        _forgetRun(kept.run);
+        // A start that never reached the scheduler was already explained.
+        if (kept.acknowledged) _showLostGenerate(kept);
+        return;
+      }
+      if (state !== 'running' && state !== 'done') return;   // no answer now: Generate offers it
+      if (!kept.acknowledged) { kept.acknowledged = true; _keepRun(kept); }
+      if (state === 'running') _askFollow(kept, null);
+      else if (job.ok === false) _askEnded(kept);
+      else _askShow(kept, null);
+    });
+  }
+
+  // Before a new Generate (#151): a kept Generate this page does not follow
+  // (one from before a reload, or another tab's) is settled first, so a new
+  // Generate never pushes it aside unseen. then() goes on with the new
+  // Generate; it is not called when the organiser follows or shows the
+  // kept one.
+  function _settleKeptRun(then) {
+    var kept = _readKeptRun();
+    if (!kept || kept.run === _followedRun) { then(); return; }
+    _askServerAbout(kept, function(job) {
+      var now = _readKeptRun();
+      if (!now || now.run !== kept.run) { then(); return; }   // shown or forgotten meanwhile
+      var state = job && job.state;
+      if (state === 'running' || (state === 'done' && job.ok !== false)) {
         if (!kept.acknowledged) { kept.acknowledged = true; _keepRun(kept); }
-        if (state === 'running') _askFollow(kept);
-        else _askShow(kept);
-      })
-      .catch(function() { /* no answer now: the next page load asks again */ });
+        if (state === 'running') _askFollow(kept, then);
+        else _askShow(kept, then);
+        return;
+      }
+      // The server no longer knows it, or it ended with no schedule: the new
+      // Generate loses nothing. With no answer the start says what is wrong.
+      if (job) _forgetRun(kept.run);
+      then();
+    });
   }
-  // Enter follows it: that loses nothing.
-  function _askFollow(kept) {
+
+  // Follows a kept Generate: its setup comes back, then its progress.
+  function _followKeptRun(kept) {
+    if (_followedRun) return;   // this page follows one already
+    _restoreKeptSetup(kept);
+    _followGenerate(kept);
+  }
+
+  // A kept Generate is still running: after a reload, or at Generate (then:
+  // what starts the new one). Enter follows it, which loses nothing. "Stop
+  // it" is red and asks a second time, where Enter keeps it running.
+  function _askFollow(kept, then) {
+    var at = _clockTime(kept.startedAt);
     appConfirm({
-      title:       'A Generate you started at ' + _clockTime(kept.startedAt) + ' is still running',
-      message:     'Following it brings back the setup it was started with, then shows its progress as before.'
-                 + '<br><br><strong>Stop it</strong>: it stops, and no schedule is made from it.',
-      okLabel:     'Follow it',
-      cancelLabel: 'Stop it'
+      title:        'A Generate you started at ' + at + ' is still running',
+      message:      'Following it brings back the setup it was started with, then shows its progress as before.'
+                  + '<br><br><strong>Stop it</strong>: it stops, and no schedule is made from it'
+                  + (then ? '; then yours starts.' : '.'),
+      okLabel:      'Follow it',
+      cancelLabel:  'Stop it',
+      cancelDanger: true
     }, function(follow) {
-      if (!follow) { _stopKeptRun(kept); return; }
-      _restoreKeptSetup(kept.snapshot);
-      _followGenerate(kept);
+      if (follow) { _followKeptRun(kept); return; }
+      appConfirm({
+        title:       'Stop the Generate you started at ' + at + '?',
+        message:     'It stops, and no schedule is made from it. The work it has done so far is lost.',
+        okLabel:     'Stop it',
+        cancelLabel: 'Keep it running',
+        danger:      true,
+        focusCancel: true
+      }, function(stop) {
+        if (stop) _stopKeptRun(kept, then);
+        else _askFollow(kept, then);
+      });
     });
   }
-  // Enter shows it: Discard is never the default.
-  function _askShow(kept) {
+
+  // A kept Generate has finished, and its schedule has not been shown: after
+  // a reload, or at Generate (then: what starts the new one). Enter shows
+  // it. "Discard it" is red and asks a second time, where Enter keeps it: a
+  // discarded schedule can't be brought back.
+  function _askShow(kept, then) {
+    var at = _clockTime(kept.startedAt);
     appConfirm({
-      title:       'A Generate you started at ' + _clockTime(kept.startedAt) + ' has finished',
-      message:     'It finished while the page was closed. Showing it brings back the setup it was made with, '
-                 + 'and its schedule.'
-                 + '<br><br><strong>Discard it</strong>: the page stays as it is, and that schedule is not shown.',
-      okLabel:     'Show the schedule',
-      cancelLabel: 'Discard it'
+      title:        'A Generate you started at ' + at + ' has finished',
+      message:      (then ? 'Its schedule has not been shown yet. ' : 'It finished while the page was closed. ')
+                  + 'Showing it brings back the setup it was made with, and its schedule.'
+                  + '<br><br><strong>Discard it</strong>: '
+                  + (then ? 'that schedule is not shown, and yours starts.'
+                          : 'the page stays as it is, and that schedule is not shown.'),
+      okLabel:      'Show the schedule',
+      cancelLabel:  'Discard it',
+      cancelDanger: true
     }, function(show) {
-      if (!show) { _forgetRun(kept.run); return; }
-      _showKeptAnswer(kept);
+      if (show) { _showKeptAnswer(kept); return; }
+      appConfirm({
+        title:       'Discard the schedule of the Generate you started at ' + at + '?',
+        message:     'That schedule is not shown, and it can\u2019t be brought back afterwards.',
+        okLabel:     'Discard it',
+        cancelLabel: 'Keep it',
+        danger:      true,
+        focusCancel: true
+      }, function(discard) {
+        if (!discard) { _askShow(kept, then); return; }
+        _forgetRun(kept.run);
+        if (then) then();
+      });
     });
   }
+
+  // A kept Generate ended with no schedule while the page was closed (the
+  // setup did not fit, an error, or it was stopped). Enter shows why, which
+  // loses nothing.
+  function _askEnded(kept) {
+    appConfirm({
+      title:       'A Generate you started at ' + _clockTime(kept.startedAt) + ' has ended',
+      message:     'It ended while the page was closed, and no schedule was made. '
+                 + '<strong>Show the result</strong> says why, and brings back the setup it was started with.',
+      okLabel:     'Show the result',
+      cancelLabel: 'Close'
+    }, function(show) {
+      if (show) _showKeptAnswer(kept);
+      else _forgetRun(kept.run);
+    });
+  }
+
   function _showKeptAnswer(kept) {
     _fetchAnswer(kept.run, function(kind, text) {
       if (kind === 'unknown') { _forgetRun(kept.run); _showLostGenerate(kept); return; }
@@ -6993,26 +7168,44 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         _showCantReach(_NO_ANSWER_FETCHED, kept, function() { _showKeptAnswer(kept); });
         return;
       }
-      _restoreKeptSetup(kept.snapshot);
-      if (kind === 'running') _followGenerate(kept);   // not finished after all
-      else _showGenerateAnswer(text, kept);
+      if (kind === 'running') { _followKeptRun(kept); return; }   // not finished after all
+      _restoreKeptSetup(kept);
+      _showGenerateAnswer(text, kept);
     });
   }
-  // "Stop it": the server is told to stop that Generate.
-  function _stopKeptRun(kept) {
-    _forgetRun(kept.run);
+
+  // "Stop it": the server is told to stop that Generate. The run is
+  // forgotten once the server says it stopped: when it can't be told, the
+  // run stays kept, and a reload or the next Generate offers it again.
+  // then: what starts the new Generate, at Generate.
+  function _stopKeptRun(kept, then) {
     var at = _clockTime(kept.startedAt);
+    function gone(text) {
+      _forgetRun(kept.run);
+      showToast('Generate stopped', text, 'info');
+      if (then) then();
+    }
+    function notTold() {
+      showToast('Can\u2019t reach the scheduler', 'The Generate you started at ' + at + ' could not be stopped: '
+        + 'it may still be running. Reloading the page, or pressing Generate, offers it again.', 'warn');
+    }
     fetch('/api/solve-control', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ run: kept.run, action: 'cancel' })
-    }).then(function(r) { return r.json(); }).then(function(res) {
-      showToast('Generate stopped', res && res.ok
-        ? 'The Generate you started at ' + at + ' was stopped. No schedule was made from it.'
-        : 'The Generate you started at ' + at + ' had already ended. Its schedule is not shown.', 'info');
-    }).catch(function() {
-      showToast('Can\u2019t reach the scheduler', 'The Generate you started at ' + at + ' could not be stopped: '
-        + 'it may still be running. If you Generate again, the page says so and lets you stop it.', 'warn');
-    });
+    }).then(function(r) { return r.json(); })
+      .then(function(res) { return !!(res && res.ok); }, function() { return null; })
+      .then(function(stopped) {
+        setTimeout(function() {
+          if (stopped === null) { notTold(); return; }
+          if (stopped) { gone('The Generate you started at ' + at + ' was stopped. No schedule was made from it.'); return; }
+          // It was no longer running: it may have just finished.
+          _askServerAbout(kept, function(job) {
+            if (!job) { notTold(); return; }
+            if (job.state === 'done' && job.ok !== false) { _askShow(kept, then); return; }
+            gone('The Generate you started at ' + at + ' had already ended. No schedule was made from it.');
+          });
+        }, 0);
+      });
   }
 
   // The games-per-team part of the server's rule check (story 3.8c, #108), or
@@ -7148,16 +7341,18 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   });
 
   // The full scheduler on the server. The backup runs only when there is
-  // no server and the organiser asks for a draft (#48).
+  // no server and the organiser asks for a draft (#48). A Generate kept in
+  // this browser that this page does not follow is offered first (#151):
+  // here, not by the server check, so it is asked once.
   function _startGenerate() {
     if (_cpSatAvailable) {
-      _runCPSatGenerate();
+      _settleKeptRun(_runCPSatGenerate);
       return;
     }
     _checkServer(5000, function(ok) {
-      if (ok) _runCPSatGenerate();
+      if (ok) _settleKeptRun(_runCPSatGenerate);
       else _askForDraft();
-    });
+    }, true);
   }
 
   // What a new schedule would throw away (#52): games with a score entered,
@@ -12711,7 +12906,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // fields — into app state and renders it. Shared by JSON import and the
   // "Validate Edited Excel" flow. (Body kept at its original indentation to
   // keep the diff small; functionally it is a top-level function.)
-  function loadSnapshot(data) {
+  // opts.recovery: the setup of a kept Generate (#151): no tab switch, and
+  // no message about a loaded file.
+  function loadSnapshot(data, opts) {
+        var recovery = !!(opts && opts.recovery);
         // Migrate court names from the legacy venue-relative format
         // ("Blanes Court 1", "Pineda", "Tordera Court 2") to the global signage
         // numbering ("Court 1", "Court 11", "Court 10") so older exports load
@@ -12862,6 +13060,16 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         renderTeamAvailability();
         renderVenueBlackouts();
         refreshSetupAreas();   // the closed lines show the loaded setup (#140)
+        if (recovery) {
+          // A Generate's setup brought back after a reload (#151) has no
+          // schedule yet: the Schedule tab shows its empty state, the page
+          // stays on its tab, and nothing is said about a file.
+          var emptyOut = document.getElementById('schedOut');
+          if (emptyOut) emptyOut.innerHTML = '<div class="empty"><div class="ico">&#128203;</div><p>Set up your tournament and generate a schedule</p></div>';
+          var filterBar = document.getElementById('schedFilterBar');
+          if (filterBar) filterBar.style.display = 'none';
+          return;
+        }
         renderSched();
         switchTab('schedule');
         // Show any auto-fix summary AFTER render so the toast overlays the schedule
