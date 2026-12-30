@@ -255,8 +255,11 @@ async function pageZeroH() {
 
   // Where it is and what it says.
   const setup = p.doc.getElementById('page-setup');
-  check('The card is on the Setup tab, after "Tournament Days"', card() && setup.contains(card())
-    && card().previousElementSibling && /Tournament Days/.test(card().previousElementSibling.textContent));
+  // Since the six-area Setup (#140): the last thing on Setup, after 6 Rules,
+  // folded to its verdict until "Show the count".
+  check('The card is the last thing on the Setup tab, after "6 Rules", folded', card() && setup.contains(card())
+    && card() === setup.lastElementChild && card().previousElementSibling && card().previousElementSibling.id === 'area-rules'
+    && card().classList.contains('cap-folded'));
   // 1. Reads "Fits" as a promise.
   check('It explains that "Doesn\'t fit" is certain and "Fits" means fits on paper',
     /“Doesn’t fit” is certain; “Fits” means fits on paper/.test(card().textContent));
