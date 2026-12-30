@@ -32,7 +32,8 @@ collides with a playoff game is still caught.
 from itertools import combinations
 from collections import defaultdict
 
-from scheduler import _build_context, _time_to_min, _min_to_time, _is_blacked_out, _unmatched_rules
+from scheduler import (_build_context, _time_to_min, _min_to_time, _is_blacked_out, _unmatched_rules,
+                       _venue_change_rest)
 from rule_numbers import SLOT_MINUTES, REST_SAME_VENUE, REST_VENUE_CHANGE, PREFERRED_REST
 
 
@@ -88,7 +89,8 @@ def validate_schedule(config, games, original_games=None):
     team_blocked_courts = ctx['team_blocked_courts']
     team_arrival_min = ctx['team_arrival_min']
     rule_rest = ctx['rule_rest']
-    rule_venue_rest = ctx['rule_venue_rest']
+    # After a venue change: 270, or the same-venue rest when that rule is off (#141).
+    venue_change_rest = _venue_change_rest(ctx)
     groups = ctx['groups']
     lunch_start, lunch_end = ctx['lunch_start'], ctx['lunch_end']
     main_venue = ctx['main_venue']
@@ -189,15 +191,17 @@ def validate_schedule(config, games, original_games=None):
             if rule_rest and same_v and gap < REST_SAME_VENUE:
                 v.append('%s [%s] day %d: only %d min between %s and %s (same venue, need %d)'
                          % (tm, div, day + 1, gap, a['time'], b['time'], REST_SAME_VENUE))
-            elif rule_venue_rest and not same_v and gap < REST_VENUE_CHANGE:
+            elif not same_v and gap < venue_change_rest:
                 v.append('%s [%s] day %d: only %d min between %s (%s) and %s (%s) '
                          '— venue change needs %d'
                          % (tm, div, day + 1, gap, a['time'], a['venue'],
-                            b['time'], b['venue'], REST_VENUE_CHANGE))
+                            b['time'], b['venue'], venue_change_rest))
     add('Rest between games (%d min same venue / %d min across venues)'
-        % (REST_SAME_VENUE, REST_VENUE_CHANGE), v)
+        % (REST_SAME_VENUE, venue_change_rest if venue_change_rest else REST_VENUE_CHANGE), v)
 
     # ── every team plays >= 1 round-robin game at the main venue ────────────
+    # Mandatory (the default): a check. High Priority (#141): a note. Off, or
+    # no main venue: not checked.
     v = []
     rr_teams = set()
     rr_team_at_main = set()
@@ -212,7 +216,11 @@ def validate_schedule(config, games, original_games=None):
     for key in sorted(rr_teams):
         if key not in rr_team_at_main:
             v.append('%s [%s] has no round-robin game at %s' % (key[1], key[0], main_venue))
-    add('Every team plays >=1 round-robin game at %s' % main_venue, v)
+    if ctx['main_group_game'] == 'mandatory':
+        add('Every team plays >=1 round-robin game at %s' % main_venue, v)
+    elif ctx['main_group_game'] == 'high-priority' and v:
+        notes.append('%d team(s) play no round-robin game at %s (the rule is set to High Priority, so this is '
+                     'not a break): %s' % (len(v), main_venue, '; '.join(v)))
 
     # ── division Mandatory-venue rules ──────────────────────────────────────
     v = []
@@ -625,10 +633,11 @@ def _hr_blanes_saturation(ctx, recs):
     total_all = sum(v['total'] for v in by_div.values())
     main_all = sum(v['at_main'] for v in by_div.values())
     overall_pct = round(main_all / total_all * 100) if total_all else 0
+    summary = ('%d%% of all games at %s (%d / %d)' % (overall_pct, ctx['main_venue'], main_all, total_all)
+               if ctx['has_main_venue'] else 'No main venue in this event: all venues are equal')
     return {
         'rule': 'Blanes saturation',
-        'summary': '%d%% of all games at %s (%d / %d)'
-                   % (overall_pct, ctx['main_venue'], main_all, total_all),
+        'summary': summary,
         'divisions': divisions,
     }
 
@@ -905,7 +914,7 @@ def report_health(config, games):
     sat['priority_status'] = {
         'text': prio['summary'],
         'ok': 'inversion' not in prio['summary'].lower(),
-    }
+    } if ctx['has_main_venue'] else {'text': 'No main venue, so no division goes first there', 'ok': True}
     return {
         'metrics': [
             sat,
