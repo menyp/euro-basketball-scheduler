@@ -3,8 +3,7 @@ name: Nightly
 # The checks that are too slow for every pull request:
 #   * bug drill   - plant known bugs one at a time; the tests must catch each (tools/bug_drill.py),
 #                   in 6 parts at the same time: in one piece it outgrew a job's time limit (#124),
-#                   with 4 parts a part came within a minute of it, and #151's review added
-#                   28 bugs, most of them in the slow page flow (#151)
+#                   and parts of 4 came near it, then over it (#60, #151)
 #   * real setups - long solves of the big test setups with several seeds (tools/nightly.py real)
 #   * random      - random tournaments, solved and checked by the referee (tools/nightly.py random)
 #   * quality     - quality scores of the test setups against the stored baseline
@@ -52,6 +51,8 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      # 6 parts since 30 December 2026: with 266 planted bugs, a part of 4
+      # needed more than 45 minutes (#60).
       matrix:
         part: [1, 2, 3, 4, 5, 6]
     steps:

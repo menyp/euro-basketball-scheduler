@@ -40,6 +40,25 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 # answers the page's question (#47). The server sets it, not the page.
 SOLVER_STEP_SECONDS = SOLVER_STEP_MINUTES * 60
 
+# Which engine Generate uses (#60). Today's two-step engine, unless the server
+# setting SCHEDULER_ENGINE is "combined": the new engine (combined_engine.py,
+# V2), which plans group games and playoffs in one model. Off by default;
+# story V2.3b (#147) decides the switch. Read at each Generate, so changing the
+# setting needs no new release, only a restart of the server.
+ENGINE_SETTING = 'SCHEDULER_ENGINE'
+
+
+def engine_name():
+    return 'combined' if os.environ.get(ENGINE_SETTING, '').strip().lower() == 'combined' else 'today'
+
+
+def _engine():
+    if engine_name() == 'combined':
+        import combined_engine          # only when switched on: off, nothing changes
+        return combined_engine.solve_schedule
+    return solve_schedule
+
+
 # Generates now running, by the page's run id, so the page can read their
 # state and answer their questions while /api/generate waits (#47).
 _runs = {}
@@ -139,7 +158,7 @@ def _answer(config, run_id, control):
             with _runs_lock:
                 _runs[run_id] = control
         try:
-            result = solve_schedule(config, time_limit=time_limit, control=control)
+            result = _engine()(config, time_limit=time_limit, control=control)
         finally:
             if control is not None:
                 with _runs_lock:
@@ -400,7 +419,7 @@ def health_report():
 @app.route('/api/health')
 def health():
     """Health check — frontend uses this to detect if the server is running."""
-    return jsonify({'status': 'ok', 'solver': 'cp-sat'})
+    return jsonify({'status': 'ok', 'solver': 'cp-sat', 'engine': engine_name()})
 
 
 @app.route('/api/progress')
