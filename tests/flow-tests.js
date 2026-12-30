@@ -5,6 +5,8 @@
  *
  * Run: node flow-tests.js            (from tests/, after npm ci)
  *      node flow-tests.js --update   (rewrite the saved validate request)
+ *      node flow-tests.js --only 0i  (one flow; --skip 0i: all but one. The
+ *                                     bug drill runs flow 0i on its own)
  *
  * A fake server hands the page a saved solver result
  * (fixtures/results/<setup>.result.json, made by tools/save_solver_result.py),
@@ -42,6 +44,8 @@ const FIXTURES = path.join(__dirname, 'fixtures');
 const SETUP = 'sample-default';
 const BLOCKED_SETUP = 'awkward-a';   // Generate must stop for it (#106)
 const UPDATE = process.argv.includes('--update');
+const argAfter = (flag) => { const i = process.argv.indexOf(flag); return i >= 0 ? process.argv[i + 1] : null; };
+const ONLY = argAfter('--only'), SKIP = argAfter('--skip');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 let XLSX_PKG, XLSX_SRC;
 try {
@@ -1875,16 +1879,15 @@ async function pageTwo(savedText, beforeSave) {
 
 (async function main() {
   console.log('Whole-flow page tests on the saved solver result for ' + SETUP);
-  await pageZero();
-  await pageZeroB();
-  await pageZeroD();
-  await pageZeroE();
-  await pageZeroI();
-  await pageZeroF();
-  await pageZeroG();
-  await pageZeroH();
-  const { savedText, beforeSave } = await pageOne();
-  await pageTwo(savedText, beforeSave);
+  const flows = [['0', pageZero], ['0b', pageZeroB], ['0d', pageZeroD], ['0e', pageZeroE], ['0i', pageZeroI],
+    ['0f', pageZeroF], ['0g', pageZeroG], ['0h', pageZeroH],
+    ['1', async () => { const { savedText, beforeSave } = await pageOne(); await pageTwo(savedText, beforeSave); }]];
+  const chosen = flows.filter(([id]) => (!ONLY || id === ONLY) && id !== SKIP);
+  if (!chosen.length || (SKIP && chosen.length === flows.length)) {
+    console.error('No flow named ' + (ONLY || SKIP) + '. Flows: ' + flows.map(([id]) => id).join(', '));
+    process.exit(2);
+  }
+  for (const [, flow] of chosen) await flow();
   console.log('\n' + passed + ' passed, ' + failed + ' failed, ' + knownCount + ' known issues');
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
