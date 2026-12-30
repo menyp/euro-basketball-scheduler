@@ -65,6 +65,7 @@ lunch, the exact main venue name) are not here yet. They must be added to this
 file when #141 is merged (story V2.3b, #147).
 """
 import copy
+import gc
 import threading
 import time
 import re
@@ -610,9 +611,15 @@ def _add_preferences(ctx, built, obj, h):
                     who = [(div, t) for t in cands[p] if at[(div, t), d, rr_s]]
                     if not who:
                         continue
-                    n = m.new_int_var(0, len(who), '')
-                    m.add(n >= sum(plays_at(k, d, rr_s) for k in who) - len(who) * (1 - here))
-                    obj.append((PREFERRED_REST - gap) ** 2 * n)
+                    # One yes/no per team ("plays then, and the playoff game
+                    # is here"), not one small whole number for all of them:
+                    # with that, OR-Tools 9.15 crashed now and then inside its
+                    # own presolve (std::out_of_range, absl::btree_map::at, in
+                    # SolutionCrush, seen on Windows and Linux, 30 Dec 2026).
+                    for k in who:
+                        both = m.new_bool_var('')
+                        m.add(both >= plays_at(k, d, rr_s) + here - 1)
+                        obj.append((PREFERRED_REST - gap) ** 2 * both)
 
     # Long games in a row: two U16/U18 group games back to back on one court
     # (not across the lunch break).
@@ -808,6 +815,15 @@ def _solve(ctx, built, time_limit, control, t0, stage='all', stop_when_all_place
            quiet_seconds=None, hints=None, budget_share=1.0):
     solver = cp_model.CpSolver()
     S._configure_solver(solver, ctx, max(1.0, time_limit))
+    # OR-Tools 9.15 crashed now and then on this model, inside its own presolve
+    # (std::out_of_range, absl::btree_map::at, in SolutionCrush, called from
+    # ProcessVariableOnlyUsedInEncoding during an LNS step): the server
+    # process ends with no answer. Seen on Windows and on Linux (python:3.11,
+    # 2 cores) on 30 December 2026, in about 4 of 10 runs of the sample setup
+    # with 2 workers. Keeping every feasible solution in presolve turns that
+    # reduction off; with it, no crash in the runs since (see
+    # docs/trials/combined-engine-2026-12-30.md).
+    solver.parameters.keep_all_feasible_solutions_in_presolve = True
     settings = ctx.get('solver_settings') or {}
     if settings.get('deterministic_time') is not None:
         solver.parameters.max_deterministic_time = max(0.1, settings['deterministic_time'] * budget_share)
@@ -818,8 +834,14 @@ def _solve(ctx, built, time_limit, control, t0, stage='all', stop_when_all_place
             built.model.add_hint(v, hints['y'].get(k, 0))
     watch = _Watch(built, len(ctx['rr_matchups']), control, stop_when_all_placed=stop_when_all_placed, t0=t0)
     done = threading.Event()
+    quiet = None
     if quiet_seconds:
-        threading.Thread(target=_quiet_stopper, args=(solver, watch, quiet_seconds, done), daemon=True).start()
+        quiet = threading.Thread(target=_quiet_stopper, args=(solver, watch, quiet_seconds, done), daemon=True)
+        quiet.start()
+    # The earlier stages' models are freed here, in this thread, and not by
+    # a garbage collection that could otherwise run inside a solution
+    # callback, in one of the solver's own threads, during this solve.
+    gc.collect()
     started = time.time()
     if control is not None:
         control.begin_step('playoffs', solver, iteration=1, total=len(built.po_placed))
@@ -829,6 +851,8 @@ def _solve(ctx, built, time_limit, control, t0, stage='all', stop_when_all_place
         if control is not None:
             control.end_step()
         done.set()
+        if quiet is not None:
+            quiet.join()                       # nothing of this stage is left running
     info = {
         'stage': stage,
         'mode': 'place-what-fits' if built.partial else 'strict',
