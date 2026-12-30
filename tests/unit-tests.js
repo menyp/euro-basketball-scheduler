@@ -1227,9 +1227,11 @@ async function runGamesPerTeamTests() {
     dflt.min === 4 && dflt.max === 5 && list.minGamesPerTeam === 4 && list.maxGamesPerTeam === 5);
   const gpd = document.getElementById('maxGPD');
   const after = (a, b) => !!(a.compareDocumentPosition(b) & window.Node.DOCUMENT_POSITION_FOLLOWING);
-  check('Setup shows "At least" 4 and "At most" 5, under "Max games per team per day"',
-    minBox().value === '4' && maxBox().value === '5' && after(gpd, minBox()) && after(minBox(), maxBox()) &&
-    after(maxBox(), document.getElementById('finalTimes')));
+  // Since the six-area Setup (#140): in 5 Games, before "Max games per team per day".
+  const gamesArea = document.getElementById('area-games');
+  check('Setup shows "At least" 4 and "At most" 5 in 5 Games, before "Max games per team per day"',
+    minBox().value === '4' && maxBox().value === '5' && gamesArea.contains(minBox()) && gamesArea.contains(gpd) &&
+    after(minBox(), maxBox()) && after(maxBox(), gpd) && after(gpd, document.getElementById('finalTimes')));
   const help = document.getElementById('gamesPerTeamRow').nextElementSibling.textContent.replace(/\s+/g, ' ');
   check('The help text says what both boxes do, and what 0 means',
     /A team below “at least” gets training games to reach it/.test(help) &&
@@ -1939,12 +1941,17 @@ async function runRuleNumbersTests() {
   // The Setup texts state the same numbers.
   const real = (m) => m - list.slotMinutes;
   const setupText = (id) => document.getElementById(id).closest('div[style*="display:flex"]').textContent.replace(/\s+/g, ' ');
+  // Since #140 the texts say the rest in slots too: start times N minutes
+  // apart leave N / slot - 1 empty slots.
+  const empty = (m) => { const n = m / list.slotMinutes - 1; return n + ' empty slot' + (n === 1 ? '' : 's'); };
   check('Setup\'s "Team Rest" text states the list\'s numbers',
-    setupText('ruleRest').indexOf(list.restSameVenueMinutes + ' min start-to-start, so ' + real(list.restSameVenueMinutes) + ' minutes of actual rest') >= 0,
-    setupText('ruleRest').slice(0, 160));
+    setupText('ruleRest').indexOf('at least ' + empty(list.restSameVenueMinutes) + ' between') >= 0 &&
+    setupText('ruleRest').indexOf('start times are at least ' + list.restSameVenueMinutes + ' minutes apart, so ' + real(list.restSameVenueMinutes) + ' minutes of actual rest') >= 0,
+    setupText('ruleRest').slice(0, 200));
   check('Setup\'s "Venue Change Rest" text states the list\'s numbers',
-    setupText('ruleVenueRest').indexOf(real(list.restVenueChangeMinutes) + ' minutes of actual rest (' + list.restVenueChangeMinutes + ' min start-to-start') >= 0,
-    setupText('ruleVenueRest').slice(0, 160));
+    setupText('ruleVenueRest').indexOf('at least ' + empty(list.restVenueChangeMinutes) + ' when') >= 0 &&
+    setupText('ruleVenueRest').indexOf('start times are at least ' + list.restVenueChangeMinutes + ' minutes apart, so ' + real(list.restVenueChangeMinutes) + ' minutes of actual rest') >= 0,
+    setupText('ruleVenueRest').slice(0, 200));
 
   // A small schedule: one team, games at the times and venues given.
   const DIV = 'U14 BOYS';
