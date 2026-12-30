@@ -10,6 +10,7 @@ A tournament scheduler for the Euro Youth Basketball Cup (EYBC). An organiser pa
 | --- | --- | --- |
 | Page | `index.html` (about 13,600 lines, one file) | The whole UI, all exports, Edit Mode, standings, brackets, shuttle planner, Capacity Check, and a **fallback** scheduler written in JS |
 | Engine | `scheduler.py` | The real scheduler: Google OR-Tools CP-SAT. Entry point `solve_schedule(config)` |
+| New engine | `combined_engine.py` | V2 (#60): group games and playoffs in one CP-SAT model, same entry point and answer. **Off**: used only when the server setting `SCHEDULER_ENGINE` is `combined`; story V2.3b (#147) decides the switch |
 | Checker | `validator.py` | Checks a schedule against the hard rules; health report and comparison |
 | Server | `app.py` (Flask) | Serves `index.html`; `/api/generate`, `/api/validate`, `/api/health-report`, `/api/health`, `/api/progress`, `/api/solve-control`, `/api/games-per-team`, `/api/setup-check` |
 
@@ -43,9 +44,10 @@ python tools/check_all.py                # every check CI runs, in one command
 
 Separately:
 - `pytest` runs the fast Python tests; `pytest -m "slow or not slow"` runs all of them, solver included.
-- `pytest -m "slow or not slow" --cov` adds coverage of `app`, `scheduler`, `validator` and `solve_control`. CI fails below 57%.
+- `pytest -m "slow or not slow" --cov` adds coverage of `app`, `scheduler`, `combined_engine`, `validator` and `solve_control`. CI fails below 57%.
 - In `tests/`: `npm test` runs the page unit and smoke tests (offline jsdom), and `npm run lint` lints the page's script.
-- `ruff check app.py scheduler.py validator.py rule_numbers.py solve_control.py tests/python` lints Python (rules in `ruff.toml`).
+- `ruff check app.py scheduler.py combined_engine.py validator.py rule_numbers.py solve_control.py tests/python` lints Python (rules in `ruff.toml`).
+- `python tools/compare_engines.py --out <folder outside the repo>` runs today's engine and the new one on every test setup (2 and 8 cores, several seeds) and scores both with the referee and the quality scores (#60).
 
 Run every check before asking for a merge. CI runs the same checks on every pull request.
 
@@ -99,6 +101,10 @@ Code that walks games must handle both `d.groups[gk].games` and `d.games`, and m
 - No main venue (`noMainVenue`, off by default, #141): all venues are equal, and the main-venue rules (the group game there, the Final, 3rd place and semi-final venue rules, show courts, the second venue) are not used; the setup check lists them. The main venue is matched by its whole name (capitals and spaces at the ends ignored); empty means Blanes.
 - The page has no controls yet for `noMainVenue`, `mainVenueGroupGame` and `lunchBreak` (#58): it sends none of them, so the engine uses the defaults.
 - After solving, training games can fill a team's blank day, and blank days are rotated between teams.
+
+### The new engine (`combined_engine.py`, V2)
+
+The owner decided "go" on 30 December 2026 (#44): V2 is built on one combined model. It reads the setup with `scheduler._build_context` and ends with `scheduler._assemble_sched` and `_finish`, so its answer has the same shape; it reuses today's helpers and weights (a test checks each weight still equals scheduler.py's). It answers sooner, in three stages (`STAGES`), each starting from the one before: a quick first plan (every game placed), then a plan with no day without a game, then the full model, which improves every preference until the organiser says "use it" or the time ends. Only the first two stages stop by themselves; the last never does (#47). The organiser's step ("Use the best so far", the question after 15 quiet minutes) is shown once, from the full model's first plan (`_Watch`), or with the plan in hand when the full model has none after `OFFER_AFTER_SECONDS`; a schedule that is not the full model's carries a warning saying which plan it is (`plan_note`), and a stage without a plan never throws the plan in hand away. Each later stage keeps, as firm limits, what the plan in hand has (never fewer games placed, never more days without a game: `keep_the_plan_in_hand`) and starts from the whole plan, helper values included (`start_from_the_plan_in_hand`), so the full model's first plan is never worse and comes within seconds. When not every group game fits, it places what fits: group games may use the last day too, a division's playoffs are held back unless all its group games are placed, every team with a game keeps one at the main venue, and the steps after the solve run only for complete divisions (`_post_solve_context`). When a game is left out, a last check (`_fill`) places anything that still fits and proves the rest does not, so every reason given is true. Each hard rule of the model has a test that fails without it (`test_combined_engine.py`, "Each hard rule binds"; bug drill CE1 to CE29). The switch (`SCHEDULER_ENGINE=combined`, read by `app.py` at each Generate) stays off until #147; `/api/health` says which engine runs. A rule added to `scheduler.py` must also be added to `combined_engine.py` until today's engine is retired. It sets the solver option `keep_all_feasible_solutions_in_presolve`: without it OR-Tools 9.15 crashed now and then inside its own presolve on this model (the server process ends; [docs/trials/combined-engine-2026-12-30.md](docs/trials/combined-engine-2026-12-30.md)), so check again after every OR-Tools upgrade. Of the settings of #141 (V2.2a), no lunch break and the exact main venue name work; for no main venue, the main-venue group game at High Priority or Off, and venue-change rest off, Generate with the new engine stops with a plain message (`settings_not_here_yet`) until #147 adds them.
 
 ## Where things are going
 

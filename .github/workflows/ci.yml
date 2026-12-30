@@ -41,7 +41,7 @@ jobs:
         run: pip install -r requirements-dev.txt
 
       # -m on the command line replaces the "not slow" default in pytest.ini.
-      # Coverage measures app, scheduler and validator only (.coveragerc).
+      # Coverage measures app, scheduler, combined_engine, validator and solve_control only (.coveragerc).
       # The floor sits a few points under today's 60.9%.
       - name: All tests with coverage
         run: pytest -m "slow or not slow" --cov --cov-report=term-missing --cov-report=xml --cov-fail-under=57
@@ -103,4 +103,4 @@ jobs:
       - name: Lint Python (ruff, rules in ruff.toml)
         run: |
           pip install "ruff>=0.6"
-          ruff check app.py scheduler.py validator.py rule_numbers.py solve_control.py tests/python
+          ruff check app.py scheduler.py combined_engine.py validator.py rule_numbers.py solve_control.py tests/python
