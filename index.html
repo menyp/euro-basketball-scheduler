@@ -1152,6 +1152,13 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     solveQuestionText: function(c, q) { return _solveQuestionText(c, q); },
     solveStepText: function(c) { return _solveStepText(c); },
     setSolveSilenceMs: function(ms) { SOLVE_SILENCE_MS = ms; },
+    // A Generate is never lost (#151)
+    keptRun: function() { return _readKeptRun(); },
+    keptSnapshot: function() { return _keptSnapshot(); },
+    restoreKeptSetup: function(snapshot) { _restoreKeptSetup(snapshot); },
+    clockTime: function(ms) { return _clockTime(ms); },
+    followedRun: function() { return _followedRun; },
+    offerKeptRun: function() { _offerKeptRun(); },
     runScheduleAudit: function() { return runScheduleAudit(); },
     auditHtml: function() { renderAuditReport(runScheduleAudit()); return document.getElementById('auditContent').innerHTML; },
     moveWarnings: function(t1, t2, dayIdx, time, loc) { return WarningService.check(t1, t2, dayIdx, time, loc); },
@@ -5949,7 +5956,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     xhr.ontimeout = function() { finish(false); };
     try { xhr.send(); } catch (e) { finish(false); }
   }
-  _checkServer(2000);
+  // With the server there, a Generate kept from before a reload is offered
+  // again (#151).
+  _checkServer(2000, function(ok) { if (ok) _offerKeptRun(); });
 
   // ── Progress you can see (#54) ───────────────────────────────────────────
   // While Generate runs: a slim bar under the tabs (on every tab but Setup,
@@ -6005,12 +6014,18 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     _renderSolveBar();
     _refreshTitle();
   }
-  // How it ended: 'ready' or 'none'. An organiser who is away sees it in the
-  // title (and a pop-up, if turned on) until they come back.
+  // How it ended: 'ready' or 'none', or 'contact' when the page lost contact
+  // with the scheduler (the Generate may still end well, #151). An organiser
+  // who is away sees it in the title (and a pop-up, if turned on) until they
+  // come back.
   function solveUiOutcome(kind) {
-    _awayTitle = _pageAway() ? (kind === 'ready' ? '✅ Schedule ready' : '⚠️ No schedule') : '';
+    _awayTitle = !_pageAway() ? ''
+      : kind === 'ready' ? '✅ Schedule ready'
+      : kind === 'contact' ? '⚠️ Can’t reach the scheduler'
+      : '⚠️ No schedule';
     _refreshTitle();
     if (kind === 'ready') _notify('Schedule ready', 'The new schedule is on the Schedule tab.');
+    else if (kind === 'contact') _notify('Can’t reach the scheduler', 'Open the scheduler to try again.');
     else _notify('No schedule was made', 'Open the scheduler to see why.');
   }
   function _notify(title, body) {
@@ -6337,284 +6352,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
 
     // Everything that actually kicks off the solve lives here so the
     // unset-zones confirm (async via appConfirm) can call it on OK.
+    // The solve runs on the server as a job; the page follows it (#151).
     function _proceed() {
-      // Show loading state with live timer
-      var genBtn = document.getElementById('genBtn');
-      var origText = genBtn.innerHTML;
-      var _solveStart = Date.now();
-      // Live progress text populated by /api/progress poll (see below).
-      var _solveProgressText = '';
-      var _solveProgressPrev = '';
-      // The organiser decides when a long solve stops (#47). _runId ties the
-      // page's polls and answers to this Generate on the server.
-      var _runId = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-      var _control = null;             // the server's latest state of this Generate
-      var _solveControlText = '';
-      var _question = null;            // { id, handle } of the question on screen
-      var _answeredIds = {};
-      var _withdrawnSeen = 0;
-      var _lastPollOk = Date.now();
-      var _lastTick = Date.now();
-      var _pollBusy = false;
-      var _solveOver = false;
-      var _solveTimer = setInterval(function() {
-        var now = Date.now();
-        // A background tab runs its timers rarely, or not at all, so a long
-        // gap means the page was asleep, not that the server was silent:
-        // give the server a fresh chance.
-        if (now - _lastTick > SOLVE_ASLEEP_MS) _lastPollOk = now;
-        _lastTick = now;
-        if (now - _lastPollOk > SOLVE_SILENCE_MS) { _lostServer(); return; }
-        var elapsed = Math.floor((Date.now() - _solveStart) / 1000);
-        var progLine = _solveProgressText
-          ? '<div style="font-size:11px;opacity:.85;margin-top:4px;font-weight:600">' + _escForHtml(_solveProgressText) + '</div>'
-          : '';
-        var prevLine = _solveProgressPrev
-          ? '<div style="font-size:11px;opacity:.6;margin-top:1px">prev: ' + _escForHtml(_solveProgressPrev) + '</div>'
-          : '';
-        var ctlLine = _solveControlText
-          ? '<div class="solve-step-line" style="font-size:12px;margin-top:4px;font-weight:700;color:#fff">'
-            + _escForHtml(_solveControlText) + '</div>'
-          : '';
-        var lastLine = _lastSolveDurationSec > 0
-          ? ' &middot; last run: ' + _fmtMMSS(_lastSolveDurationSec)
-          : '';
-        // Progress-bar denominator: last-run duration if we have one, else
-        // a soft 300s assumption purely so the bar moves. Caps at 95%.
-        var _denom = _lastSolveDurationSec > 0 ? _lastSolveDurationSec : 300;
-        genBtn.innerHTML = '<div style="text-align:center;line-height:1.3">'
-          + '<div style="font-size:15px;font-weight:700">OPTIMIZING SCHEDULE</div>'
-          + '<div style="font-size:12px;opacity:.8;margin-top:2px">'
-          + _fmtMMSS(elapsed) + ' elapsed' + lastLine + '</div>'
-          + ctlLine
-          + progLine
-          + prevLine
-          + '<div style="background:rgba(255,255,255,.15);border-radius:4px;height:6px;margin-top:6px;overflow:hidden">'
-          + '<div style="background:#FF6B00;height:100%;width:' + Math.min(elapsed / _denom * 100, 95) + '%;border-radius:4px;transition:width .5s"></div>'
-          + '</div></div>';
-        _pushSolveUi();
-      }, 1000);
-      // Poll the server every 2s for live iteration/phase info.
-      var _progressPollTimer = setInterval(function() {
-        if (_pollBusy) return;
-        _pollBusy = true;
-        fetch('/api/progress?run=' + encodeURIComponent(_runId), { cache: 'no-store' })
-          .then(function(r) { return r.json(); })
-          .then(function(p) {
-            _pollBusy = false;
-            _lastPollOk = Date.now();
-            if (p && p.control) _onSolveControl(p.control);
-            if (!p || !p.active) { _solveProgressText = ''; return; }
-            var parts = [];
-            if (p.iteration) parts.push('Iteration ' + p.iteration + '/' + (p.max_iterations || 4));
-            if (p.phase) parts.push(p.phase);
-            _solveProgressText = parts.join(' • ');
-            _solveProgressPrev = p.last_result || '';
-          })
-          .catch(function() { _pollBusy = false; /* retried; a long silence is caught by the timer */ });
-      }, 2000);
-      genBtn.innerHTML = '<div style="text-align:center;line-height:1.3">'
-        + '<div style="font-size:15px;font-weight:700">OPTIMIZING SCHEDULE</div>'
-        + '<div style="font-size:12px;opacity:.8;margin-top:2px">Starting CP-SAT solver...</div>'
-        + '<div style="background:rgba(255,255,255,.15);border-radius:4px;height:6px;margin-top:6px"></div></div>';
-      genBtn.disabled = true;
-
-      // Cancel button: inserted as a sibling so the admin can abort the
-      // in-flight solve without losing the rest of the setup. The server is
-      // told to stop too (#47), and the xhr is aborted. The DOM state
-      // (divisions, rules, zones) is untouched.
-      var _cancelled = false;
-      var cancelBtn = document.createElement('button');
-      cancelBtn.id = '_cancelGenBtn';
-      cancelBtn.style.cssText = 'margin-top:8px;background:rgba(239,68,68,.12);'
-        + 'color:#fca5a5;padding:8px 16px;border:1px solid rgba(239,68,68,.4);'
-        + 'border-radius:6px;cursor:pointer;font-weight:700;font-size:12px;'
-        + 'width:100%;font-family:Montserrat,sans-serif;letter-spacing:.5px';
-      cancelBtn.innerHTML = '✕ CANCEL GENERATION';
-      cancelBtn.onclick = function() {
-        appConfirm({
-          title:       'Cancel generation?',
-          message:     'Your setup — divisions, rules, zones — will be kept intact. '
-                     + 'You can generate again any time.',
-          okLabel:     'Cancel generation',
-          cancelLabel: 'Keep running',
-          danger:      true
-        }, function(ok) {
-          if (!ok) return;
-          _cancelled = true;
-          _sendSolveControl('cancel');
-          try { xhr.abort(); } catch (e) {}
-          _stopSolveTimer();
-          showToast('Generation cancelled',
-            'The schedule generation was stopped. Your setup is preserved.',
-            'warn', false);
-        });
-      };
-      genBtn.parentNode.insertBefore(cancelBtn, genBtn.nextSibling);
-
-      // "Use the best so far" (#47): the same as answering "Use it" now.
-      // Shown only while the current step has a schedule to use.
-      var useBtn = document.createElement('button');
-      useBtn.id = '_useBestBtn';
-      useBtn.style.cssText = 'margin-top:8px;background:rgba(255,107,0,.12);'
-        + 'color:#FFB37A;padding:8px 16px;border:1px solid rgba(255,107,0,.45);'
-        + 'border-radius:6px;cursor:pointer;font-weight:700;font-size:12px;'
-        + 'width:100%;font-family:Montserrat,sans-serif;letter-spacing:.5px;display:none';
-      useBtn.innerHTML = '\u2713 USE THE BEST SO FAR';
-      useBtn.onclick = function() {
-        var c = _control || {};
-        var playoffs = c.step === 'playoffs';
-        // Early in the playoffs the best so far may leave games out: say so.
-        var missing = playoffs && c.total && c.placed < c.total
-          ? '<br><br><strong>Only ' + c.placed + ' of ' + c.total + ' playoff games are placed so far.</strong> '
-            + 'The other ' + (c.total - c.placed) + ' would be listed as not placed.'
-          : '';
-        appConfirm({
-          title:       'Use the best schedule so far?',
-          message:     playoffs
-            ? 'The scheduler stops and shows the best schedule it has found.' + missing
-            : 'The scheduler stops improving the group games and goes on to the playoffs.',
-          okLabel:     'Use it',
-          cancelLabel: 'Keep improving',
-          focusCancel: true
-        }, function(ok) { if (ok) _sendSolveControl('use'); });
-      };
-      genBtn.parentNode.insertBefore(useBtn, genBtn.nextSibling);
-
-      // The bar on the other tabs and the browser tab's title (#54). Its step
-      // line is the Generate button's: the solver step, or else the phase
-      // (between steps, the button shows only the phase).
-      function _pushSolveUi() {
-        if (_solveOver || _cancelled) return;
-        solveUiShow({ elapsed: (Date.now() - _solveStart) / 1000, step: _solveControlText || _solveProgressText,
-                      canUse: useBtn.style.display !== 'none', asking: !!_question });
-      }
-      _pushSolveUi();
-
-      function _stopSolveTimer() {
-        _solveOver = true;
-        solveUiStop();
-        clearInterval(_solveTimer);
-        clearInterval(_progressPollTimer);
-        genBtn.innerHTML = origText;
-        genBtn.disabled = false;
-        var cb = document.getElementById('_cancelGenBtn');
-        if (cb && cb.parentNode) cb.parentNode.removeChild(cb);
-        var ub = document.getElementById('_useBestBtn');
-        if (ub && ub.parentNode) ub.parentNode.removeChild(ub);
-        if (_question) { _question.handle.close(); _question = null; }
-      }
-
-      // The server has not answered a poll for SOLVE_SILENCE_MS.
-      function _lostServer() {
-        if (_cancelled || _solveOver) return;
-        _cancelled = true;
-        try { xhr.abort(); } catch (e) {}
-        _stopSolveTimer();
-        _showNoSchedule('Can\u2019t reach the scheduler',
-          'The scheduler server has not answered for ' + _solveMinutes(SOLVE_SILENCE_MS / 1000) + '.',
-          'check the internet connection, reload the page, then Generate again.');
-      }
-
-      // Sends the organiser's answer: 'keep', 'use' (with a question id, or
-      // alone for the progress-bar button) or 'cancel'.
-      function _sendSolveControl(action, questionId) {
-        var body = { run: _runId, action: action };
-        if (questionId != null) body.question = questionId;
-        return fetch('/api/solve-control', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-        }).then(function(r) { return r.json(); }).then(function(res) {
-          if (res && res.control) _onSolveControl(res.control);
-          if (res && res.ok === false && action === 'use' && !_solveOver) {
-            showToast('The scheduler kept going',
-              'A better schedule turned up just before your answer, so it keeps improving. '
-              + 'Press \u201CUse the best so far\u201D to stop it.', 'warn', false);
-          }
-        }).catch(function() { /* the next poll shows the state */ });
-      }
-
-      // The server's state of this Generate, from a poll or an answer.
-      function _onSolveControl(c) {
-        if (_solveOver || _cancelled) return;
-        _control = c;
-        _solveControlText = _solveStepText(c);
-        useBtn.style.display = (c.step && c.found && !c.stopping) ? '' : 'none';
-        if (c.withdrawn > _withdrawnSeen) {
-          _withdrawnSeen = c.withdrawn;
-          showToast('A better schedule turned up',
-            'The scheduler keeps improving. It asks again after ' + _solveMinutes(c.askAfter) + ' with nothing better.',
-            'info', false);
-        }
-        var q = c.question;
-        // Withdrawn, the step ended, or another dialog took its place.
-        if (_question && (!q || q.id !== _question.id || !_question.handle.isOpen())) {
-          _question.handle.close();
-          _question = null;
-        }
-        if (q && !_question && !_answeredIds[q.id] && !c.stopping && !_appConfirmOpen()) {
-          _askSolveQuestion(c, q);
-        }
-        _pushSolveUi();
-      }
-
-      function _askSolveQuestion(c, q) {
-        var t = _solveQuestionText(c, q);
-        var handle = appConfirm({
-          title:       t.title,
-          message:     t.message,
-          okLabel:     t.use,
-          cancelLabel: t.keep,
-          // Enter keeps improving: stopping is the choice that can lose something.
-          focusCancel: true
-        }, function(use) {
-          _answeredIds[q.id] = true;
-          _question = null;
-          _sendSolveControl(use ? 'use' : 'keep', q.id);
-          _pushSolveUi();
-        });
-        _question = { id: q.id, handle: handle };
-        _notify('The scheduler is asking you a question', t.title);
-      }
-
-      var xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/generate?run=' + encodeURIComponent(_runId), true);
-      xhr.setRequestHeader('Content-Type', 'application/json');
-      // No time limit here: the server ends each solver step itself (#47),
-      // and the progress poll notices when the server goes silent.
-      xhr.timeout = 0;
-      xhr.onload = function() {
-        if (_cancelled) return;
-        _stopSolveTimer();
-        try {
-          var data = JSON.parse(xhr.responseText);
-          if (data.error || !data.sched) {
-            var why = _explainSolverFailure(data);
-            _showNoSchedule(why.title, why.reason, why.what);
-            return;
-          }
-          // Record duration of this successful solve so the next run can
-          // show it as a reference in the progress overlay. Persist to
-          // localStorage so it survives reload.
-          _lastSolveDurationSec = Math.floor((Date.now() - _solveStart) / 1000);
-          try { window.localStorage.setItem(_LAST_SOLVE_KEY, String(_lastSolveDurationSec)); } catch (e) {}
-          // Import the solver's result
-          _importSolverResult(data, checkedSetupKey);
-          solveUiOutcome('ready');
-        } catch(e) {
-          _showNoSchedule('No schedule was made: unexpected answer',
-            'The scheduler answered something the page could not read.',
-            'try again. If it happens again, tell the developer.');
-        }
-      };
-      xhr.onerror = function() {
-        if (_cancelled) return;
-        _stopSolveTimer();
-        _showNoSchedule('Can\u2019t reach the scheduler',
-          'The page lost its connection to the scheduler server.',
-          'check the internet connection, reload the page, then Generate again.');
-      };
-      xhr.onabort = function() { /* user-initiated cancel — cleanup already done */ };
-      xhr.send(JSON.stringify(config));
+      _startSolverJob(config, checkedSetupKey);
     }
 
     // Chained pre-solve confirms: asymmetric groups first, then unset zones,
@@ -6682,6 +6422,597 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     } else {
       _runZonesCheck();
     }
+  }
+
+  // ── A Generate is never lost (#151) ───────────────────────────────────────
+  // The server runs each Generate as a job and keeps its answer for a day
+  // (app.py). The page starts it, follows it with the progress poll it has
+  // always made, and takes the schedule when the poll says it is ready: no
+  // request stays open for the whole solve. Until its answer is shown, the
+  // run is kept in the browser's storage with the setup it was started with,
+  // so after a reload (Chrome reloads a tab left in the background) the page
+  // offers it again. With no storage (private mode) all of this works except
+  // that offer after a reload.
+  var _KEPT_RUN_KEY = 'ebs.activeRun';
+  var _followedRun = null;   // the run this page follows now, if any
+
+  function _newRunId() {
+    return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+  // The kept run: { run, startedAt, checkedSetupKey, snapshot }, or null.
+  function _readKeptRun() {
+    try {
+      var k = JSON.parse(window.localStorage.getItem(_KEPT_RUN_KEY) || 'null');
+      return k && typeof k.run === 'string' && k.run && k.snapshot && typeof k.snapshot === 'object' ? k : null;
+    } catch (e) { return null; }
+  }
+  // Keeps a run for a reload; false when the browser has no storage or no room.
+  function _keepRun(kept) {
+    try { window.localStorage.setItem(_KEPT_RUN_KEY, JSON.stringify(kept)); return true; } catch (e) { return false; }
+  }
+  // Forgets the kept run, if it is this one: another tab may keep a newer one.
+  function _forgetRun(run) {
+    try {
+      var k = _readKeptRun();
+      if (!k || k.run === run) window.localStorage.removeItem(_KEPT_RUN_KEY);
+    } catch (e) { /* no storage: nothing is kept */ }
+  }
+  // The setup a Generate starts with, as Save JSON keeps it, without the
+  // schedule on the page: the one being made replaces it.
+  function _keptSnapshot() {
+    var s = Object.assign({}, buildSnapshot());
+    delete s.sched;
+    delete s.unscheduledGames;
+    delete s.ruleCheck;
+    delete s.engine;
+    return JSON.parse(JSON.stringify(s));
+  }
+  // Brings back a kept setup, with no schedule (Follow it, Show the schedule).
+  function _restoreKeptSetup(snapshot) {
+    try {
+      loadSnapshot(Object.assign({}, snapshot, { sched: {} }));
+    } catch (e) {
+      // The schedule still comes; the RULE CHECK box then says the setup differs.
+      showToast('The setup could not be brought back',
+        'The page could not read the setup this Generate was started with. Check the Setup tab.', 'warn');
+    }
+  }
+  // "09:26" in the organiser's own time; "09:26 on 29 Dec" on another day.
+  function _clockTime(ms) {
+    var d = new Date(typeof ms === 'number' && isFinite(ms) ? ms : Date.now());
+    var hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    if (d.toDateString() === new Date().toDateString()) return hm;
+    return hm + ' on ' + d.getDate() + ' '
+      + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
+  }
+
+  // Starts a Generate on the server as a job, and follows it. The server
+  // answers at once. replace: the organiser chose to stop the one running.
+  function _startSolverJob(config, checkedSetupKey, runId, replace) {
+    runId = runId || _newRunId();
+    var genBtn = document.getElementById('genBtn');
+    var idle = genBtn.innerHTML;
+    // acknowledged: the server said it has this Generate.
+    var job = { run: runId, startedAt: Date.now(), checkedSetupKey: checkedSetupKey,
+                snapshot: _keptSnapshot(), acknowledged: false };
+    function idleAgain() { genBtn.innerHTML = idle; genBtn.disabled = false; }
+    // No answer: it may have started all the same, so it is kept. Try again
+    // sends the same start, which the server takes as the same Generate.
+    function notReached() {
+      idleAgain();
+      _keepRun(job);
+      _showCantReach('The page could not reach the scheduler server to start Generate. '
+        + 'It may have started there all the same.', job, send);
+    }
+    function send() {
+      genBtn.innerHTML = '<div style="text-align:center;line-height:1.3">'
+        + '<div style="font-size:15px;font-weight:700">OPTIMIZING SCHEDULE</div>'
+        + '<div style="font-size:12px;opacity:.8;margin-top:2px">Starting CP-SAT solver...</div>'
+        + '<div style="background:rgba(255,255,255,.15);border-radius:4px;height:6px;margin-top:6px"></div></div>';
+      genBtn.disabled = true;
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/generate?run=' + encodeURIComponent(runId) + '&job=1' + (replace ? '&replace=1' : ''), true);
+      xhr.setRequestHeader('Content-Type', 'application/json');
+      xhr.timeout = 60000;
+      xhr.onload = function() {
+        var data = null;
+        try { data = JSON.parse(xhr.responseText); } catch (e) { /* not the scheduler's answer */ }
+        if (!data && (xhr.status === 0 || xhr.status >= 500)) { notReached(); return; }
+        idleAgain();
+        if (xhr.status === 202 && data && data.run === runId) {
+          if (typeof data.startedAt === 'number') job.startedAt = data.startedAt;
+          job.acknowledged = true;
+          _keepRun(job);
+          _followGenerate(job);
+        } else if (xhr.status === 409 && data && data.busy) {
+          _forgetRun(runId);
+          _askReplace(data.busy, config, checkedSetupKey, runId);
+        } else {
+          // The answer to this Generate as it is: a setup the server refused, an
+          // error, or (from a server before #151) the schedule itself.
+          _showGenerateAnswer(xhr.responseText, job);
+        }
+      };
+      xhr.onerror = notReached;
+      xhr.ontimeout = notReached;
+      xhr.send(JSON.stringify(config));
+    }
+    send();
+  }
+
+  // One Generate at a time: the scheduler is busy with another one.
+  // Enter keeps it running: stopping it loses its work.
+  function _askReplace(busy, config, checkedSetupKey, runId) {
+    appConfirm({
+      title:       'A Generate started at ' + _clockTime(busy.startedAt) + ' is still running',
+      message:     'The scheduler makes one schedule at a time: two at once would share its processor, '
+                 + 'and both would get worse schedules.'
+                 + '<br><br><strong>Keep it running</strong>: nothing changes, and yours does not start. '
+                 + '<strong>Stop it and start mine</strong>: the other Generate stops without a schedule, and yours starts.',
+      okLabel:     'Stop it and start mine',
+      cancelLabel: 'Keep it running',
+      danger:      true,
+      focusCancel: true
+    }, function(replace) {
+      if (replace) _startSolverJob(config, checkedSetupKey, runId, true);
+    });
+  }
+
+  // Follows a Generate on the server until its answer is shown: right after
+  // it starts, after a reload ("Follow it"), and again after "Try again".
+  function _followGenerate(job) {
+    _follow();
+    function _follow() {
+      // Show loading state with live timer
+      var genBtn = document.getElementById('genBtn');
+      var origText = genBtn.innerHTML;
+      // When it started. After a reload the page's clock may differ from the
+      // server's: each poll sets it right from the server's own count.
+      var _solveStart = typeof job.startedAt === 'number' ? job.startedAt : Date.now();
+      // Live progress text populated by /api/progress poll (see below).
+      var _solveProgressText = '';
+      var _solveProgressPrev = '';
+      // The organiser decides when a long solve stops (#47). _runId ties the
+      // page's polls and answers to this Generate on the server.
+      var _runId = job.run;
+      var _control = null;             // the server's latest state of this Generate
+      var _solveControlText = '';
+      var _question = null;            // { id, handle } of the question on screen
+      var _answeredIds = {};
+      var _withdrawnSeen = 0;
+      var _lastPollOk = Date.now();
+      var _lastTick = Date.now();
+      var _pollBusy = false;
+      var _collecting = false;
+      var _solveOver = false;
+      _followedRun = _runId;
+      var _solveTimer = setInterval(function() {
+        var now = Date.now();
+        // A background tab runs its timers rarely, or not at all, so a long
+        // gap means the page was asleep, not that the server was silent:
+        // give the server a fresh chance.
+        if (now - _lastTick > SOLVE_ASLEEP_MS) _lastPollOk = now;
+        _lastTick = now;
+        if (now - _lastPollOk > SOLVE_SILENCE_MS) { _lostServer(); return; }
+        var elapsed = Math.max(0, Math.floor((Date.now() - _solveStart) / 1000));
+        var progLine = _solveProgressText
+          ? '<div style="font-size:11px;opacity:.85;margin-top:4px;font-weight:600">' + escHtml(_solveProgressText) + '</div>'
+          : '';
+        var prevLine = _solveProgressPrev
+          ? '<div style="font-size:11px;opacity:.6;margin-top:1px">prev: ' + escHtml(_solveProgressPrev) + '</div>'
+          : '';
+        var ctlLine = _solveControlText
+          ? '<div class="solve-step-line" style="font-size:12px;margin-top:4px;font-weight:700;color:#fff">'
+            + escHtml(_solveControlText) + '</div>'
+          : '';
+        var lastLine = _lastSolveDurationSec > 0
+          ? ' &middot; last run: ' + _fmtMMSS(_lastSolveDurationSec)
+          : '';
+        // Progress-bar denominator: last-run duration if we have one, else
+        // a soft 300s assumption purely so the bar moves. Caps at 95%.
+        var _denom = _lastSolveDurationSec > 0 ? _lastSolveDurationSec : 300;
+        genBtn.innerHTML = '<div style="text-align:center;line-height:1.3">'
+          + '<div style="font-size:15px;font-weight:700">OPTIMIZING SCHEDULE</div>'
+          + '<div style="font-size:12px;opacity:.8;margin-top:2px">'
+          + _fmtMMSS(elapsed) + ' elapsed' + lastLine + '</div>'
+          + ctlLine
+          + progLine
+          + prevLine
+          + '<div style="background:rgba(255,255,255,.15);border-radius:4px;height:6px;margin-top:6px;overflow:hidden">'
+          + '<div style="background:#FF6B00;height:100%;width:' + Math.min(elapsed / _denom * 100, 95) + '%;border-radius:4px;transition:width .5s"></div>'
+          + '</div></div>';
+        _pushSolveUi();
+      }, 1000);
+      // Poll the server every 2s for live iteration/phase info, and for the
+      // job: when it says done, the answer is taken from the server (#151).
+      function _poll() {
+        if (_pollBusy || _solveOver || _cancelled) return;
+        _pollBusy = true;
+        fetch('/api/progress?run=' + encodeURIComponent(_runId), { cache: 'no-store' })
+          .then(function(r) { return r.json(); })
+          .then(function(p) {
+            _pollBusy = false;
+            _lastPollOk = Date.now();
+            if (_solveOver || _cancelled) return;
+            var onServer = (p && p.job) || {};
+            if (onServer.state === 'done') { _collect(); return; }
+            if (onServer.state === 'unknown') { _lostRun(); return; }
+            if (p && p.control) _onSolveControl(p.control);
+            if (onServer.waiting) {
+              _solveProgressText = 'Waiting for the other Generate to stop\u2026';
+              _solveProgressPrev = '';
+              return;
+            }
+            if (!p || !p.active) { _solveProgressText = ''; return; }
+            var parts = [];
+            if (p.iteration) parts.push('Iteration ' + p.iteration + '/' + (p.max_iterations || 4));
+            if (p.phase) parts.push(p.phase);
+            _solveProgressText = parts.join(' • ');
+            _solveProgressPrev = p.last_result || '';
+          })
+          .catch(function() { _pollBusy = false; /* retried; a long silence is caught by the timer */ });
+      }
+      var _progressPollTimer = setInterval(_poll, 2000);
+      genBtn.innerHTML = '<div style="text-align:center;line-height:1.3">'
+        + '<div style="font-size:15px;font-weight:700">OPTIMIZING SCHEDULE</div>'
+        + '<div style="font-size:12px;opacity:.8;margin-top:2px">Starting CP-SAT solver...</div>'
+        + '<div style="background:rgba(255,255,255,.15);border-radius:4px;height:6px;margin-top:6px"></div></div>';
+      genBtn.disabled = true;
+
+      // Cancel button: inserted as a sibling so the admin can abort the
+      // in-flight solve without losing the rest of the setup. The server is
+      // told to stop too (#47). The DOM state (divisions, rules, zones) is
+      // untouched.
+      var _cancelled = false;
+      var cancelBtn = document.createElement('button');
+      cancelBtn.id = '_cancelGenBtn';
+      cancelBtn.style.cssText = 'margin-top:8px;background:rgba(239,68,68,.12);'
+        + 'color:#fca5a5;padding:8px 16px;border:1px solid rgba(239,68,68,.4);'
+        + 'border-radius:6px;cursor:pointer;font-weight:700;font-size:12px;'
+        + 'width:100%;font-family:Montserrat,sans-serif;letter-spacing:.5px';
+      cancelBtn.innerHTML = '✕ CANCEL GENERATION';
+      cancelBtn.onclick = function() {
+        appConfirm({
+          title:       'Cancel generation?',
+          message:     'Your setup — divisions, rules, zones — will be kept intact. '
+                     + 'You can generate again any time.',
+          okLabel:     'Cancel generation',
+          cancelLabel: 'Keep running',
+          danger:      true
+        }, function(ok) {
+          if (!ok) return;
+          _cancelled = true;
+          _sendSolveControl('cancel');
+          _forgetRun(_runId);
+          _stopSolveTimer();
+          showToast('Generation cancelled',
+            'The schedule generation was stopped. Your setup is preserved.',
+            'warn', false);
+        });
+      };
+      genBtn.parentNode.insertBefore(cancelBtn, genBtn.nextSibling);
+
+      // "Use the best so far" (#47): the same as answering "Use it" now.
+      // Shown only while the current step has a schedule to use.
+      var useBtn = document.createElement('button');
+      useBtn.id = '_useBestBtn';
+      useBtn.style.cssText = 'margin-top:8px;background:rgba(255,107,0,.12);'
+        + 'color:#FFB37A;padding:8px 16px;border:1px solid rgba(255,107,0,.45);'
+        + 'border-radius:6px;cursor:pointer;font-weight:700;font-size:12px;'
+        + 'width:100%;font-family:Montserrat,sans-serif;letter-spacing:.5px;display:none';
+      useBtn.innerHTML = '\u2713 USE THE BEST SO FAR';
+      useBtn.onclick = function() {
+        var c = _control || {};
+        var playoffs = c.step === 'playoffs';
+        // Early in the playoffs the best so far may leave games out: say so.
+        var missing = playoffs && c.total && c.placed < c.total
+          ? '<br><br><strong>Only ' + c.placed + ' of ' + c.total + ' playoff games are placed so far.</strong> '
+            + 'The other ' + (c.total - c.placed) + ' would be listed as not placed.'
+          : '';
+        appConfirm({
+          title:       'Use the best schedule so far?',
+          message:     playoffs
+            ? 'The scheduler stops and shows the best schedule it has found.' + missing
+            : 'The scheduler stops improving the group games and goes on to the playoffs.',
+          okLabel:     'Use it',
+          cancelLabel: 'Keep improving',
+          focusCancel: true
+        }, function(ok) { if (ok) _sendSolveControl('use'); });
+      };
+      genBtn.parentNode.insertBefore(useBtn, genBtn.nextSibling);
+
+      // The bar on the other tabs and the browser tab's title (#54). Its step
+      // line is the Generate button's: the solver step, or else the phase
+      // (between steps, the button shows only the phase).
+      function _pushSolveUi() {
+        if (_solveOver || _cancelled) return;
+        solveUiShow({ elapsed: Math.max(0, (Date.now() - _solveStart) / 1000), step: _solveControlText || _solveProgressText,
+                      canUse: useBtn.style.display !== 'none', asking: !!_question });
+      }
+      _pushSolveUi();
+      _poll();   // at once: after a reload, or for a quick answer
+
+      function _stopSolveTimer() {
+        _solveOver = true;
+        solveUiStop();
+        clearInterval(_solveTimer);
+        clearInterval(_progressPollTimer);
+        if (_followedRun === _runId) _followedRun = null;
+        genBtn.innerHTML = origText;
+        genBtn.disabled = false;
+        var cb = document.getElementById('_cancelGenBtn');
+        if (cb && cb.parentNode) cb.parentNode.removeChild(cb);
+        var ub = document.getElementById('_useBestBtn');
+        if (ub && ub.parentNode) ub.parentNode.removeChild(ub);
+        if (_question) { _question.handle.close(); _question = null; }
+      }
+
+      // The server says the answer is ready: take it.
+      function _collect() {
+        if (_collecting) return;
+        _collecting = true;
+        _fetchAnswer(_runId, function(kind, text) {
+          _collecting = false;
+          if (_solveOver || _cancelled) return;
+          if (kind === 'running') return;            // not quite yet: the polls go on
+          if (kind === 'unknown') { _lostRun(); return; }
+          if (kind === 'unreachable') { _lostServer(_NO_ANSWER_FETCHED); return; }
+          _stopSolveTimer();
+          _showGenerateAnswer(text, job, _solveStart);
+        });
+      }
+
+      // The server has not answered a poll for SOLVE_SILENCE_MS, or its
+      // answer could not be fetched. The Generate may still run there, and
+      // stays kept: Try again follows it again.
+      function _lostServer(reason) {
+        if (_cancelled || _solveOver) return;
+        _cancelled = true;
+        _stopSolveTimer();
+        _showCantReach(reason || ('The scheduler server has not answered for ' + _solveMinutes(SOLVE_SILENCE_MS / 1000)
+          + '. Your Generate may still be running there.'), job, _follow);
+      }
+
+      // The server has no record of this Generate: it restarted since.
+      function _lostRun() {
+        if (_cancelled || _solveOver) return;
+        _cancelled = true;
+        _stopSolveTimer();
+        _forgetRun(_runId);
+        _showLostGenerate(job);
+      }
+
+      // Sends the organiser's answer: 'keep', 'use' (with a question id, or
+      // alone for the progress-bar button) or 'cancel'.
+      function _sendSolveControl(action, questionId) {
+        var body = { run: _runId, action: action };
+        if (questionId != null) body.question = questionId;
+        return fetch('/api/solve-control', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        }).then(function(r) { return r.json(); }).then(function(res) {
+          if (res && res.control) _onSolveControl(res.control);
+          if (res && res.ok === false && action === 'use' && !_solveOver) {
+            showToast('The scheduler kept going',
+              'A better schedule turned up just before your answer, so it keeps improving. '
+              + 'Press \u201CUse the best so far\u201D to stop it.', 'warn', false);
+          }
+        }).catch(function() { /* the next poll shows the state */ });
+      }
+
+      // The server's state of this Generate, from a poll or an answer.
+      function _onSolveControl(c) {
+        if (_solveOver || _cancelled) return;
+        _control = c;
+        // The server counts the seconds since this Generate started.
+        if (typeof c.elapsed === 'number') {
+          var start = Date.now() - c.elapsed * 1000;
+          if (Math.abs(start - _solveStart) > 2000) _solveStart = start;
+        }
+        _solveControlText = _solveStepText(c);
+        useBtn.style.display = (c.step && c.found && !c.stopping) ? '' : 'none';
+        if (c.withdrawn > _withdrawnSeen) {
+          _withdrawnSeen = c.withdrawn;
+          showToast('A better schedule turned up',
+            'The scheduler keeps improving. It asks again after ' + _solveMinutes(c.askAfter) + ' with nothing better.',
+            'info', false);
+        }
+        var q = c.question;
+        // Withdrawn, the step ended, or another dialog took its place.
+        if (_question && (!q || q.id !== _question.id || !_question.handle.isOpen())) {
+          _question.handle.close();
+          _question = null;
+        }
+        if (q && !_question && !_answeredIds[q.id] && !c.stopping && !_appConfirmOpen()) {
+          _askSolveQuestion(c, q);
+        }
+        _pushSolveUi();
+      }
+
+      function _askSolveQuestion(c, q) {
+        var t = _solveQuestionText(c, q);
+        var handle = appConfirm({
+          title:       t.title,
+          message:     t.message,
+          okLabel:     t.use,
+          cancelLabel: t.keep,
+          // Enter keeps improving: stopping is the choice that can lose something.
+          focusCancel: true
+        }, function(use) {
+          _answeredIds[q.id] = true;
+          _question = null;
+          _sendSolveControl(use ? 'use' : 'keep', q.id);
+          _pushSolveUi();
+        });
+        _question = { id: q.id, handle: handle };
+        _notify('The scheduler is asking you a question', t.title);
+      }
+    }
+  }
+
+  // Asks the server for a Generate's kept answer. cb(kind, text): 'answer'
+  // (the body /api/generate gives, as text), 'running' (not yet), 'unknown'
+  // (the server has no Generate of that name) or 'unreachable' (no answer, or
+  // a gateway's error page: the answer is still kept there).
+  function _fetchAnswer(run, cb) {
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', '/api/generate/result?run=' + encodeURIComponent(run), true);
+    xhr.timeout = 120000;
+    xhr.onload = function() {
+      var data = null;
+      try { data = JSON.parse(xhr.responseText); } catch (e) { /* not the scheduler's answer */ }
+      if (xhr.status === 202 && data) cb('running');
+      else if (xhr.status === 404 && data && data.unknown) cb('unknown');
+      else if (!data || xhr.status === 0 || xhr.status >= 502) cb('unreachable');
+      else cb('answer', xhr.responseText);
+    };
+    xhr.onerror = function() { cb('unreachable'); };
+    xhr.ontimeout = function() { cb('unreachable'); };
+    xhr.send();
+  }
+
+  // A Generate's answer, as /api/generate gives it: its schedule, or the
+  // plain-words reason there is none (#48). Once shown, the run is no longer
+  // kept for a reload.
+  function _showGenerateAnswer(text, job, solveStart) {
+    _forgetRun(job.run);
+    try {
+      var data = JSON.parse(text);
+      if (data.error || !data.sched) {
+        var why = _explainSolverFailure(data);
+        _showNoSchedule(why.title, why.reason, why.what);
+        return;
+      }
+      // Record duration of this successful solve so the next run can
+      // show it as a reference in the progress overlay. Persist to
+      // localStorage so it survives reload.
+      if (solveStart) {
+        _lastSolveDurationSec = Math.floor((Date.now() - solveStart) / 1000);
+        try { window.localStorage.setItem(_LAST_SOLVE_KEY, String(_lastSolveDurationSec)); } catch (e) {}
+      }
+      // Import the solver's result
+      _importSolverResult(data, job.checkedSetupKey);
+      solveUiOutcome('ready');
+    } catch(e) {
+      _showNoSchedule('No schedule was made: unexpected answer',
+        'The scheduler answered something the page could not read.',
+        'try again. If it happens again, tell the developer.');
+    }
+  }
+
+  // The page lost contact with the scheduler during a Generate. It may still
+  // run there, and the server keeps its answer: Try again goes back to
+  // waiting for it. Enter picks Try again, which loses nothing.
+  var _NO_ANSWER_FETCHED = 'The page could not get the schedule from the scheduler server, which keeps it.';
+  function _showCantReach(reasonHtml, job, onTryAgain) {
+    solveUiOutcome('contact');
+    var kept = _readKeptRun();
+    appConfirm({
+      title:       '\u26D4 Can\u2019t reach the scheduler',
+      message:     '<div class="no-schedule-msg">' + reasonHtml
+                 + '<br><br><strong>What you can do:</strong> check the internet connection, then press '
+                 + '<strong>Try again</strong>: the page goes back to waiting for the same Generate.'
+                 + (kept && kept.run === job.run && kept.acknowledged
+                     ? ' If you close this message, reloading the page offers this Generate again.' : '')
+                 + '</div>',
+      okLabel:     'Try again',
+      cancelLabel: 'OK'
+    }, function(again) { if (again) onTryAgain(); });
+  }
+
+  // The scheduler has no record of a Generate: it restarted since (a new
+  // release, for example), and a restart loses the Generate that was running.
+  function _showLostGenerate(job) {
+    _showNoSchedule('The Generate was lost',
+      'The scheduler has no record of the Generate started at ' + _clockTime(job.startedAt) + '. '
+      + 'It most likely restarted since (after a new release, for example), and a restart loses '
+      + 'the Generate that was running.',
+      'Generate again.');
+  }
+
+  // After a reload: a Generate this browser started and whose answer no page
+  // has shown yet. Asked once, when the server answered the page's first
+  // check; never without a server. A page that already shows a schedule (one
+  // loaded at once) is left alone: following would replace it.
+  function _offerKeptRun() {
+    var kept = _readKeptRun();
+    if (!kept || _followedRun || (sched && sched.gameDays)) return;
+    fetch('/api/progress?run=' + encodeURIComponent(kept.run), { cache: 'no-store' })
+      .then(function(r) { return r.json(); })
+      .then(function(p) {
+        var now = _readKeptRun();
+        // This page started one meanwhile, another tab showed it, or a
+        // schedule was loaded meanwhile.
+        if (_followedRun || !now || now.run !== kept.run || (sched && sched.gameDays)) return;
+        if (_appConfirmOpen()) { setTimeout(_offerKeptRun, 500); return; }
+        var state = p && p.job && p.job.state;
+        if (state === 'unknown') {
+          _forgetRun(kept.run);
+          // A start that never reached the scheduler was already explained.
+          if (kept.acknowledged) _showLostGenerate(kept);
+          return;
+        }
+        if (state !== 'running' && state !== 'done') return;   // a server before #151
+        if (!kept.acknowledged) { kept.acknowledged = true; _keepRun(kept); }
+        if (state === 'running') _askFollow(kept);
+        else _askShow(kept);
+      })
+      .catch(function() { /* no answer now: the next page load asks again */ });
+  }
+  // Enter follows it: that loses nothing.
+  function _askFollow(kept) {
+    appConfirm({
+      title:       'A Generate you started at ' + _clockTime(kept.startedAt) + ' is still running',
+      message:     'Following it brings back the setup it was started with, then shows its progress as before.'
+                 + '<br><br><strong>Stop it</strong>: it stops, and no schedule is made from it.',
+      okLabel:     'Follow it',
+      cancelLabel: 'Stop it'
+    }, function(follow) {
+      if (!follow) { _stopKeptRun(kept); return; }
+      _restoreKeptSetup(kept.snapshot);
+      _followGenerate(kept);
+    });
+  }
+  // Enter shows it: Discard is never the default.
+  function _askShow(kept) {
+    appConfirm({
+      title:       'A Generate you started at ' + _clockTime(kept.startedAt) + ' has finished',
+      message:     'It finished while the page was closed. Showing it brings back the setup it was made with, '
+                 + 'and its schedule.'
+                 + '<br><br><strong>Discard it</strong>: the page stays as it is, and that schedule is not shown.',
+      okLabel:     'Show the schedule',
+      cancelLabel: 'Discard it'
+    }, function(show) {
+      if (!show) { _forgetRun(kept.run); return; }
+      _showKeptAnswer(kept);
+    });
+  }
+  function _showKeptAnswer(kept) {
+    _fetchAnswer(kept.run, function(kind, text) {
+      if (kind === 'unknown') { _forgetRun(kept.run); _showLostGenerate(kept); return; }
+      if (kind === 'unreachable') {
+        _showCantReach(_NO_ANSWER_FETCHED, kept, function() { _showKeptAnswer(kept); });
+        return;
+      }
+      _restoreKeptSetup(kept.snapshot);
+      if (kind === 'running') _followGenerate(kept);   // not finished after all
+      else _showGenerateAnswer(text, kept);
+    });
+  }
+  // "Stop it": the server is told to stop that Generate.
+  function _stopKeptRun(kept) {
+    _forgetRun(kept.run);
+    var at = _clockTime(kept.startedAt);
+    fetch('/api/solve-control', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ run: kept.run, action: 'cancel' })
+    }).then(function(r) { return r.json(); }).then(function(res) {
+      showToast('Generate stopped', res && res.ok
+        ? 'The Generate you started at ' + at + ' was stopped. No schedule was made from it.'
+        : 'The Generate you started at ' + at + ' had already ended. Its schedule is not shown.', 'info');
+    }).catch(function() {
+      showToast('Can\u2019t reach the scheduler', 'The Generate you started at ' + at + ' could not be stopped: '
+        + 'it may still be running. If you Generate again, the page says so and lets you stop it.', 'warn');
+    });
   }
 
   // The games-per-team part of the server's rule check (story 3.8c, #108), or

@@ -24,6 +24,10 @@
  * sends nothing (story 3.8a, #106). Pages 1 and 2 use sample-default, the
  * page's own sample, because awkward-a can no longer be generated.
  *
+ * The fake server runs each Generate as a job, as the real one does (#151).
+ * Page 0i checks that a Generate is never lost: a reload is played by closing
+ * the page and opening another on the same browser storage and server.
+ *
  * Known engine/page bugs that later stories fix are checked with known():
  * they print KNOWN and do not fail. When one is fixed, the check fails with
  * "FIXED?" so the test gets tightened in the same pull request.
@@ -125,10 +129,39 @@ function scoreFor(t1, t2) {
 }
 
 // ── A page with a fake server ────────────────────────────────────────────────
-async function openPage() {
+// A browser storage kept in memory (#151): give the same one to two pages to
+// play a reload. full: every write fails, as in a full storage.
+function memoryStorage(full) {
+  const data = new Map();
+  return {
+    getItem: (k) => (data.has(k) ? data.get(k) : null),
+    setItem: (k, v) => {
+      if (full) { const e = new Error('The quota has been exceeded.'); e.name = 'QuotaExceededError'; throw e; }
+      data.set(k, String(v));
+    },
+    removeItem: (k) => { data.delete(k); },
+    clear: () => { data.clear(); },
+    key: (i) => Array.from(data.keys())[i] || null,
+    get length() { return data.size; },
+    data
+  };
+}
+
+// The fake server runs each Generate as a job, as app.py does (#151): the
+// start answers 202 at once, the progress poll says how the job stands, and
+// /api/generate/result gives its answer. routes['/api/generate'] says how a
+// Generate ends: [status, body] at once, 'hold' (it runs until the test calls
+// release() or finish()), or { start: [status, body] } for the start's own
+// answer (409 busy). With no such route the server can't be reached.
+// opts.storage: the page's browser storage (none by default: a file:// page
+// has none). opts.jobs: the server's jobs, shared with an earlier page to
+// play a reload.
+async function openPage(opts) {
+  opts = opts || {};
   const requests = [];
   const fetches = [];
-  const held = [];        // Generate requests a test answers later (#47)
+  const held = [];        // requests and Generate jobs a test answers later (#47)
+  const jobs = opts.jobs || {};
   const pageErrors = [];
   const downloads = { blobs: [], workbooks: [] };
   const vc = new VirtualConsole();
@@ -143,6 +176,34 @@ async function openPage() {
     '/api/health-report': () => [200, { metrics: [] }],
     '/api/setup-check': () => [200, { leftovers: [] }]
   };
+  function endJob(job, out) { job.answer = out; job.endedAt = Date.now(); }
+  function startJob(args) {
+    const route = routes['/api/generate'];
+    if (!route) return null;
+    const run = args.get('run');
+    if (jobs[run]) return [202, { run, startedAt: jobs[run].startedAt }];   // the same start again
+    const out = route(args);
+    if (out && out.start) return out.start;
+    const job = { run, startedAt: Date.now(), endedAt: null, answer: null, replace: args.get('replace') === '1' };
+    jobs[run] = job;
+    if (out === 'hold') held.push(job); else endJob(job, out);
+    return [202, { run, startedAt: job.startedAt }];
+  }
+  function jobAnswer(args) {
+    const job = jobs[args.get('run')];
+    if (!job) return [404, { error: 'The scheduler has no Generate of that name.', unknown: true }];
+    return job.answer || [202, { run: job.run, state: 'running' }];
+  }
+  function jobState(run) {
+    const job = jobs[run];
+    if (!job) return { state: 'unknown' };
+    return { state: job.answer ? 'done' : 'running', startedAt: job.startedAt, endedAt: job.endedAt, waiting: false };
+  }
+  function answer(xhr, status, data) {
+    xhr.readyState = 4; xhr.status = status;
+    xhr.responseText = typeof data === 'string' ? data : JSON.stringify(data);
+    if (xhr.onload) xhr.onload();
+  }
   // fetch: the progress poll and the organiser's answers (#47). A route may
   // return a Promise (one that never settles plays a silent server).
   const fetchRoutes = {};
@@ -153,6 +214,7 @@ async function openPage() {
       win.alert = win.prompt = win.scrollTo = function() {};
       win.confirm = function() { return true; };
       win.console = { log() {}, info() {}, warn() {}, error() {}, debug() {} };
+      if (opts.storage) Object.defineProperty(win, 'localStorage', { configurable: true, get: () => opts.storage });
       win.eval(XLSX_SRC);   // the page's own Excel library, offline
       win.XLSX.writeFile = function(wb, name) { downloads.workbooks.push({ wb, name }); };
       win.URL.createObjectURL = function(blob) { downloads.blobs.push(blob); return 'blob:test'; };
@@ -166,13 +228,14 @@ async function openPage() {
         const [url, query] = xhr._url.split('?');
         requests.push({ url, query: query || '', body: body ? JSON.parse(body) : null });
         setTimeout(function() {
-          const route = routes[url];
-          if (!route) { if (xhr.onerror) xhr.onerror(new Error('no route')); return; }
-          const out = route();
+          const args = new URLSearchParams(query || '');
+          let out;
+          if (url === '/api/generate' && args.get('job') === '1') out = startJob(args);
+          else if (url === '/api/generate/result' && !routes[url]) out = jobAnswer(args);
+          else out = routes[url] ? routes[url](args) : null;
+          if (!out) { if (xhr.onerror) xhr.onerror(new Error('no route')); return; }
           if (out === 'hold') { held.push(xhr); return; }
-          const [status, data] = out;
-          xhr.readyState = 4; xhr.status = status; xhr.responseText = JSON.stringify(data);
-          if (xhr.onload) xhr.onload();
+          answer(xhr, out[0], out[1]);
         }, 5);
       };
       win.XMLHttpRequest = FakeXHR;
@@ -181,8 +244,11 @@ async function openPage() {
         const body = opts && opts.body ? JSON.parse(opts.body) : null;
         fetches.push({ url: path, query: query || '', body });
         const route = fetchRoutes[path];
-        const data = route ? route(body, query || '') : { active: false };
+        let data = route ? route(body, query || '') : { active: false };
         if (data && typeof data.then === 'function') return data;
+        // The progress poll says how this Generate stands on the server (#151).
+        const run = path === '/api/progress' && new URLSearchParams(query || '').get('run');
+        if (run && data && typeof data === 'object' && !('job' in data)) data = Object.assign({}, data, { job: jobState(run) });
         return Promise.resolve({ json: () => Promise.resolve(data) });
       };
     }
@@ -190,13 +256,19 @@ async function openPage() {
   const win = dom.window;
   await until(() => win.document.readyState !== 'loading');
   await tick(100);
-  // Answers the oldest held Generate request.
+  // Answers the oldest held request, or ends the oldest held Generate job.
   function release(status, data) {
-    const xhr = held.shift();
-    xhr.readyState = 4; xhr.status = status; xhr.responseText = JSON.stringify(data);
-    if (xhr.onload) xhr.onload();
+    const h = held.shift();
+    if ('answer' in h && 'run' in h) endJob(h, [status, data]);
+    else answer(h, status, data);
   }
-  return { dom, win, doc: win.document, requests, fetches, fetchRoutes, held, release, pageErrors, downloads, routes };
+  // Ends a Generate job, held or not (a reload loses the page's held list).
+  function finish(run, status, data) {
+    const i = held.indexOf(jobs[run]);
+    if (i >= 0) held.splice(i, 1);
+    endJob(jobs[run], [status, data]);
+  }
+  return { dom, win, doc: win.document, requests, fetches, fetchRoutes, held, release, finish, jobs, pageErrors, downloads, routes };
 }
 
 // Clicks OK on the page's own confirm dialogs until none is open.
@@ -603,12 +675,32 @@ async function pageZeroB() {
   p.doc.getElementById('genBtn').click();
   msg = await stopMessage(p);
   check('When the server can\u2019t be reached, it says what to do', msg &&
-    msg.title === '\u26D4 Can\u2019t reach the scheduler' && /reload the page, then Generate again/.test(msg.body),
-    msg ? msg.title : 'no message');
-  p.doc.getElementById('appConfirmOk').click();
+    msg.title === '\u26D4 Can\u2019t reach the scheduler' &&
+    msg.body.indexOf('The page could not reach the scheduler server to start Generate. It may have started there all the same.') === 0 &&
+    /check the internet connection, then press Try again/.test(msg.body),
+    msg ? msg.title + ' / ' + msg.body.slice(0, 120) : 'no message');
+  await tick(20);
+  check('… with "Try again" and "OK", and Enter tries again (#151)', msg && !msg.okOnly &&
+    p.doc.getElementById('appConfirmOk').textContent === 'Try again' &&
+    p.doc.getElementById('appConfirmCancel').textContent === 'OK' &&
+    p.doc.activeElement === p.doc.getElementById('appConfirmOk'));
+  check('Without browser storage it promises nothing after a reload', msg && !/reloading the page/.test(msg.body));
+  p.doc.getElementById('appConfirmCancel').click();
   await tick(100);
   check('After every failed Generate the first schedule is still there',
     p.win._testExports.getSched() === first && madeBy(p) === 'Made by: full scheduler (all rules)');
+
+  // Try again sends the same start: the server takes it as the same Generate.
+  p.doc.getElementById('genBtn').click();
+  msg = await stopMessage(p);
+  const lost = p.requests.filter((r) => r.url === '/api/generate').pop();
+  p.routes['/api/generate'] = () => [200, plain(savedResult)];
+  p.doc.getElementById('appConfirmOk').click();
+  await until(() => p.win._testExports.getSched() !== first, 3000);
+  const again = p.requests.filter((r) => r.url === '/api/generate').pop();
+  check('"Try again" starts the same Generate, and its schedule comes', !!msg && again !== lost &&
+    again.query === lost.query && canon(again.body) === canon(lost.body) &&
+    !!p.win._testExports.getSched().gameDays && !dialog(p), again ? again.query : 'no request');
   check('No script errors on page 0b', p.pageErrors.length === 0, p.pageErrors.join(' | '));
   p.win.close();
 
@@ -662,7 +754,7 @@ async function pageZeroD() {
   p.doc.getElementById('genBtn').click();
   await acceptDialogs(p, 400);
   const gen = p.requests.filter((r) => r.url === '/api/generate').pop();
-  const run = gen ? gen.query.replace(/^run=/, '') : '';
+  const run = gen ? new URLSearchParams(gen.query).get('run') : '';
   check('Generate is waiting for the server', p.held.length === 1 && run.length > 6);
   const stepLine = () => { const el = p.doc.querySelector('#genBtn .solve-step-line'); return el ? el.textContent : ''; };
   await until(() => /no schedule yet/.test(stepLine()), 4000);
@@ -774,12 +866,13 @@ async function pageZeroD() {
     !dialog(p) && !p.doc.getElementById('_useBestBtn') && !p.doc.getElementById('_cancelGenBtn'));
   const first = p.win._testExports.getSched();
 
-  // Cancel stops the server too.
+  // Cancel stops the server too. (A new Generate has no question yet: the
+  // page polls at once, so the server's state is set first.)
+  ctl = Object.assign({}, base);
   p.doc.getElementById('genBtn').click();
   await acceptDialogs(p, 400);
-  const run2 = p.requests.filter((r) => r.url === '/api/generate').pop().query.replace(/^run=/, '');
+  const run2 = new URLSearchParams(p.requests.filter((r) => r.url === '/api/generate').pop().query).get('run');
   check('Each Generate has its own name', run2 && run2 !== run);
-  ctl = Object.assign({}, base);
   p.doc.getElementById('_cancelGenBtn').click();
   d = dialog(p);
   d.ok.click();
@@ -824,18 +917,39 @@ async function pageZeroD() {
     !dialog(p) && p.held.length === 1 && !!p.doc.getElementById('_cancelGenBtn'));
   p.win.Date.now = realNow;
   p.release(200, plain(savedResult));
-  await until(() => !p.doc.getElementById('_cancelGenBtn'), 2000);
+  await until(() => !p.doc.getElementById('_cancelGenBtn'), 5000);
   await tick(50);
 
   // The server goes silent.
-  p.fetchRoutes['/api/progress'] = () => new Promise(() => {});
+  let silentServer = true;
+  p.fetchRoutes['/api/progress'] = () => (silentServer ? new Promise(() => {}) : { active: true, control: Object.assign({}, base) });
   p.routes['/api/generate'] = () => 'hold';
+  const beforeSilent = p.win._testExports.getSched();
   p.doc.getElementById('genBtn').click();
   const silent = await stopMessage(p, 5000);
   check('When the server stops answering, the page says so instead of waiting forever', silent &&
     silent.title === '\u26D4 Can\u2019t reach the scheduler' && /has not answered for 1 minute\./.test(silent.body),
     silent ? silent.body.slice(0, 100) : 'no message');
+  await tick(20);
+  check('… it says the Generate may still run there, and Enter tries again (#151)', silent &&
+    /Your Generate may still be running there\./.test(silent.body) && !silent.okOnly &&
+    p.doc.activeElement === p.doc.getElementById('appConfirmOk') && p.doc.getElementById('appConfirmOk').textContent === 'Try again');
+  check('While the message is open the page waits for nothing', !p.doc.getElementById('_cancelGenBtn'));
+  // The server answers again: Try again goes back to following the same Generate.
+  silentServer = false;
+  p.win._testExports.setSolveSilenceMs(3 * 60 * 1000);   // longer than a poll again
+  const pollsBefore = p.fetches.filter((f) => f.url === '/api/progress').length;
   p.doc.getElementById('appConfirmOk').click();
+  await until(() => p.fetches.filter((f) => f.url === '/api/progress').length > pollsBefore, 3000);
+  const resumed = p.fetches.filter((f) => f.url === '/api/progress').pop();
+  check('"Try again" follows the same Generate again (#151)', !!p.doc.getElementById('_cancelGenBtn') &&
+    p.held.length === 1 && resumed.query === 'run=' + encodeURIComponent(p.held[0].run) && !dialog(p),
+    resumed ? resumed.query : 'no poll');
+  p.release(200, plain(savedResult));
+  await until(() => !p.doc.getElementById('_cancelGenBtn'), 5000);
+  await tick(50);
+  check('… and its schedule comes as usual', !dialog(p) && p.win._testExports.getSched() !== beforeSilent &&
+    !!p.win._testExports.getSched().gameDays);
   check('No script errors on page 0d', p.pageErrors.length === 0, p.pageErrors.join(' | '));
   p.win.close();
 }
@@ -990,6 +1104,309 @@ async function pageZeroE() {
   away = false;
   check('No script errors on page 0e', p.pageErrors.length === 0, p.pageErrors.join(' | '));
   p.win.close();
+}
+
+// ── Page 0i ──────────────────────────────────────────────────────────────────
+// A Generate is never lost (#151). The server runs each Generate as a job;
+// the page follows it and keeps it in the browser's storage until its answer
+// is shown, so a reload (as Chrome does to a tab left in the background)
+// offers it again. A reload is played by closing the page and opening a new
+// one on the same storage and the same server.
+const KEPT_KEY = 'ebs.activeRun';
+function lastStart(p) {
+  const r = p.requests.filter((x) => x.url === '/api/generate').pop();
+  return r ? { run: new URLSearchParams(r.query).get('run'), query: r.query, body: plain(r.body) } : null;
+}
+// Clicks OK on the dialogs before the solve until one whose title matches re opens.
+async function dialogTitled(p, re, ms) {
+  const end = Date.now() + (ms || 3000);
+  while (Date.now() < end) {
+    const d = dialog(p);
+    if (d && re.test(d.title)) return d;
+    if (d) d.ok.click();
+    await tick(20);
+  }
+  return null;
+}
+const ruleState = (p) => { const b = p.doc.getElementById('ruleCheckBox'); return b ? b.getAttribute('data-state') : 'no box'; };
+
+async function pageZeroI() {
+  section('FLOW 0i — A Generate is never lost: dropped connection or page reload (#151)');
+  const storage = memoryStorage();
+  const jobs = {};
+  const base = { step: 'group', iteration: 1, elapsed: 30, stepElapsed: 30, found: true, lastBetterAt: 26,
+    betterCount: 3, placed: null, total: 108, askAfter: 900, kept: false, keptAt: null, betterSinceKept: 3,
+    question: null, withdrawn: 0, stopping: false, cancelled: false };
+  const answers = [];
+  const pages = [];
+  async function open(opts) {
+    const p = await openPage(opts || { storage, jobs });
+    pages.push(p);
+    p.fetchRoutes['/api/progress'] = () => ({ active: true, control: Object.assign({}, base) });
+    p.fetchRoutes['/api/solve-control'] = (body) => { answers.push(body); return { ok: true, control: base }; };
+    return p;
+  }
+  // Generate, with the solve held on the server until the test ends it.
+  async function startHeld(p) {
+    p.routes['/api/generate'] = () => 'hold';
+    p.doc.getElementById('genBtn').click();
+    await acceptDialogs(p, 400);
+    await until(() => !!p.doc.getElementById('_cancelGenBtn'), 2000);
+    return lastStart(p);
+  }
+  async function reload(p) {
+    p.win.close();
+    return open();
+  }
+  let p = await open();
+  const fn = () => p.win._testExports;
+  await loadSample(p);
+  await until(() => p.requests.some((r) => r.url === '/api/health'), 2000);
+  await tick(50);
+  check('"09:26" for a time today, with the day for another day',
+    /^\d\d:\d\d$/.test(fn().clockTime(Date.now())) && /^\d\d:\d\d on \d{1,2} [A-Z][a-z]{2}$/.test(fn().clockTime(Date.now() - 3 * 86400000)),
+    fn().clockTime(Date.now() - 3 * 86400000));
+
+  // 1. Start, follow, done: the schedule arrives as before.
+  let start = await startHeld(p);
+  let kept = fn().keptRun();
+  check('Generate starts a job on the server and follows it', !!start && /^run=r[0-9a-z]{6,}&job=1$/.test(start.query) &&
+    !!jobs[start.run] && fn().followedRun() === start.run, start ? start.query : 'no start');
+  const savedSetup = plain(fn().buildSnapshot());
+  ['sched', 'unscheduledGames', 'ruleCheck', 'engine'].forEach((k) => { delete savedSetup[k]; });
+  check('The run is kept in the browser with the setup Save JSON would keep, without the schedule', !!kept &&
+    kept.run === start.run && kept.startedAt === jobs[start.run].startedAt && kept.acknowledged === true &&
+    kept.checkedSetupKey === fn().setupKey() && canon(kept.snapshot) === canon(savedSetup),
+    kept ? Object.keys(kept.snapshot).join(',') : 'nothing kept');
+  p.finish(start.run, 200, plain(savedResult));
+  await until(() => fn().getSched().gameDays, 5000);
+  await tick(50);
+  check('When the server says it is done, the page takes the schedule exactly as before',
+    canon(plain(fn().getSched())) === canon(savedResult.sched) && madeBy(p) === 'Made by: full scheduler (all rules)' &&
+    ruleState(p) === 'checked', ruleState(p));
+  check('Once the schedule is shown, the run is no longer kept, and the page follows nothing',
+    fn().keptRun() === null && storage.getItem(KEPT_KEY) === null && fn().followedRun() === null);
+  // A page that already shows a schedule is not offered a kept Generate: following would replace it.
+  jobs.rother02 = { run: 'rother02', startedAt: Date.now(), endedAt: null, answer: null };
+  storage.setItem(KEPT_KEY, JSON.stringify(Object.assign({}, kept, { run: 'rother02' })));
+  fn().offerKeptRun();
+  await tick(300);
+  check('A page that already shows a schedule is not offered a kept Generate', !dialog(p) &&
+    !!fn().keptRun() && fn().keptRun().run === 'rother02' && !p.fetches.some((f) => f.query === 'run=rother02'));
+  storage.removeItem(KEPT_KEY);
+
+  // 2. A reload while it runs: "still running", Enter follows it.
+  start = await startHeld(p);
+  p = await reload(p);
+  let d = await until(() => dialog(p), 3000) && dialog(p);
+  check('After a reload the page says the Generate is still running', d &&
+    d.title === 'A Generate you started at ' + fn().clockTime(jobs[start.run].startedAt) + ' is still running' &&
+    d.body.indexOf('Following it brings back the setup it was started with, then shows its progress as before.') === 0,
+    d ? d.title : 'no dialog');
+  await tick(20);
+  check('… with "Follow it" and "Stop it", and Enter follows it', d && d.ok.textContent === 'Follow it' &&
+    d.cancel.textContent === 'Stop it' && d.cancel.style.display !== 'none' && p.doc.activeElement === d.ok);
+  p.doc.getElementById('maxGPD').value = '1';   // the reloaded page has a setup of its own
+  check('The reloaded page has another setup', canon(setupData(fn().buildSolverConfig())) !== canon(setupData(start.body)));
+  d.ok.click();
+  await tick(100);
+  check('"Follow it" brings back the setup Generate was started with',
+    canon(setupData(fn().buildSolverConfig())) === canon(setupData(start.body)),
+    firstDiff(setupData(start.body), setupData(fn().buildSolverConfig())) || '');
+  check('… and follows that Generate, without starting another', fn().followedRun() === start.run &&
+    !!p.doc.getElementById('_cancelGenBtn') && !p.requests.some((r) => r.url === '/api/generate') &&
+    p.fetches.some((f) => f.url === '/api/progress' && f.query === 'run=' + start.run));
+  p.finish(start.run, 200, plain(savedResult));
+  await until(() => fn().getSched().gameDays, 5000);
+  await tick(50);
+  check('Its schedule comes, and the rule check says it matches the setup on screen',
+    canon(plain(fn().getSched())) === canon(savedResult.sched) && ruleState(p) === 'checked' && fn().keptRun() === null,
+    ruleState(p));
+
+  // 3. It finished while the page was closed: Enter shows it.
+  start = await startHeld(p);
+  p.win.close();
+  p.finish(start.run, 200, plain(savedResult));
+  p = await open();
+  d = await until(() => dialog(p), 3000) && dialog(p);
+  check('After a reload, a Generate that finished meanwhile is offered', d &&
+    d.title === 'A Generate you started at ' + fn().clockTime(jobs[start.run].startedAt) + ' has finished' &&
+    d.body.indexOf('It finished while the page was closed. Showing it brings back the setup it was made with, and its schedule.') === 0,
+    d ? d.title : 'no dialog');
+  await tick(20);
+  check('… with "Show the schedule" and "Discard it": Discard is never the default', d &&
+    d.ok.textContent === 'Show the schedule' && d.cancel.textContent === 'Discard it' && p.doc.activeElement === d.ok);
+  check('Nothing is taken before the organiser answers', !p.requests.some((r) => r.url === '/api/generate/result'));
+  d.ok.click();
+  await until(() => fn().getSched().gameDays, 3000);
+  await tick(50);
+  check('"Show the schedule" brings back its setup and its schedule',
+    canon(setupData(fn().buildSolverConfig())) === canon(setupData(start.body)) &&
+    canon(plain(fn().getSched())) === canon(savedResult.sched) && ruleState(p) === 'checked' && fn().keptRun() === null,
+    ruleState(p));
+
+  // 4. Discard it.
+  start = await startHeld(p);
+  p.win.close();
+  p.finish(start.run, 200, plain(savedResult));
+  p = await open();
+  d = await until(() => dialog(p), 3000) && dialog(p);
+  if (d) d.cancel.click();
+  await tick(100);
+  check('"Discard it" forgets the run and leaves the page as it is', !!d && !fn().getSched().gameDays &&
+    fn().keptRun() === null && !p.requests.some((r) => r.url === '/api/generate/result') && !dialog(p));
+
+  // 5. Stop it.
+  await loadSample(p);
+  start = await startHeld(p);
+  p = await reload(p);
+  d = await until(() => dialog(p), 3000) && dialog(p);
+  const setupBefore = plain(fn().buildSolverConfig());
+  if (d) d.cancel.click();
+  await until(() => toastsSaying(p, /Generate stopped/) === 1, 2000);
+  check('"Stop it" tells the server to stop that Generate', answers.some((a) => a.run === start.run && a.action === 'cancel'),
+    JSON.stringify(answers[answers.length - 1]));
+  check('… forgets it, leaves the page as it is, and says so', fn().keptRun() === null && !fn().followedRun() &&
+    canon(plain(fn().buildSolverConfig())) === canon(setupBefore) &&
+    toastsSaying(p, /was stopped\. No schedule was made from it\./) === 1);
+
+  // 6. The server restarted (a new release) while the page was closed.
+  await loadSample(p);
+  start = await startHeld(p);
+  const lostAt = jobs[start.run].startedAt;
+  p.win.close();
+  delete jobs[start.run];
+  p = await open();
+  let msg = await stopMessage(p, 3000);
+  check('After a reload, a Generate the server no longer knows: one plain message, OK only', msg &&
+    msg.title === '\u26D4 The Generate was lost' && msg.okOnly &&
+    msg.body.indexOf('The scheduler has no record of the Generate started at ' + fn().clockTime(lostAt) + '.') === 0 &&
+    /restarted since \(after a new release, for example\)/.test(msg.body), msg ? msg.title + ' / ' + msg.body.slice(0, 90) : 'no message');
+  check('… and the run is forgotten', fn().keptRun() === null);
+  if (msg) p.doc.getElementById('appConfirmOk').click();
+  await tick(50);
+
+  // 7. The server restarts while the page follows: the same message, at once.
+  await loadSample(p);
+  start = await startHeld(p);
+  delete jobs[start.run];
+  msg = await stopMessage(p, 4000);
+  check('While following, a Generate the server no longer knows gives the same message', msg &&
+    msg.title === '\u26D4 The Generate was lost' && msg.okOnly && fn().keptRun() === null &&
+    !p.doc.getElementById('_cancelGenBtn'), msg ? msg.title : 'no message');
+  if (msg) p.doc.getElementById('appConfirmOk').click();
+  await tick(50);
+
+  // 8. The connection is lost; OK keeps the run, and a reload offers it.
+  fn().setSolveSilenceMs(1500);
+  let silent = true;
+  p.fetchRoutes['/api/progress'] = () => (silent ? new Promise(() => {}) : { active: true, control: Object.assign({}, base) });
+  start = await startHeld(p);
+  msg = await stopMessage(p, 5000);
+  check('A silent server: "Can’t reach the scheduler", and a reload would offer the Generate again', msg &&
+    msg.title === '\u26D4 Can\u2019t reach the scheduler' &&
+    /If you close this message, reloading the page offers this Generate again\./.test(msg.body),
+    msg ? msg.body.slice(0, 120) : 'no message');
+  if (msg) p.doc.getElementById('appConfirmCancel').click();   // "OK"
+  await tick(50);
+  check('Closing it with OK keeps the run', !!fn().keptRun() && fn().keptRun().run === start.run && !fn().followedRun());
+  silent = false;
+  p = await reload(p);
+  d = await until(() => dialog(p), 3000) && dialog(p);
+  check('After the reload it is offered again', d && / is still running$/.test(d.title), d ? d.title : 'no dialog');
+  if (d) d.ok.click();
+  await tick(100);
+  p.finish(start.run, 200, plain(savedResult));
+  await until(() => fn().getSched().gameDays, 5000);
+  await tick(50);
+  check('… and its schedule comes', canon(plain(fn().getSched())) === canon(savedResult.sched) && fn().keptRun() === null);
+
+  // 9. A second browser tab offers the same Generate; both get its schedule.
+  start = await startHeld(p);
+  const first = p;
+  const second = await open();
+  d = await until(() => dialog(second), 3000) && dialog(second);
+  check('A second tab offers to follow the same Generate', d && / is still running$/.test(d.title));
+  if (d) d.ok.click();
+  await tick(100);
+  check('… and follows it', second.win._testExports.followedRun() === start.run && first.win._testExports.followedRun() === start.run);
+  const firstSched = first.win._testExports.getSched();
+  first.finish(start.run, 200, plain(savedResult));
+  await until(() => first.win._testExports.getSched() !== firstSched && second.win._testExports.getSched().gameDays, 5000);
+  await tick(50);
+  check('Both tabs get the same schedule, and the run is no longer kept',
+    canon(plain(first.win._testExports.getSched())) === canon(savedResult.sched) &&
+    canon(plain(second.win._testExports.getSched())) === canon(savedResult.sched) && storage.getItem(KEPT_KEY) === null &&
+    !dialog(first) && !dialog(second));
+  second.win.close();
+
+  // 10. The answer can't be fetched (a gateway's page): Try again takes it.
+  start = await startHeld(p);
+  const schedNow = fn().getSched();
+  p.routes['/api/generate/result'] = () => [502, '<html><body>Bad gateway</body></html>'];
+  p.finish(start.run, 200, plain(savedResult));
+  msg = await stopMessage(p, 5000);
+  check('An answer the page can’t fetch: "Can’t reach the scheduler", which keeps it', msg &&
+    msg.title === '\u26D4 Can\u2019t reach the scheduler' &&
+    msg.body.indexOf('The page could not get the schedule from the scheduler server, which keeps it.') === 0 &&
+    !!fn().keptRun() && fn().getSched() === schedNow, msg ? msg.body.slice(0, 100) : 'no message');
+  delete p.routes['/api/generate/result'];
+  if (msg) p.doc.getElementById('appConfirmOk').click();   // "Try again"
+  await until(() => fn().getSched() !== schedNow, 5000);
+  await tick(50);
+  check('"Try again" takes it', canon(plain(fn().getSched())) === canon(savedResult.sched) && fn().keptRun() === null && !dialog(p));
+
+  // 11. Cancel forgets the run.
+  start = await startHeld(p);
+  p.doc.getElementById('_cancelGenBtn').click();
+  d = dialog(p);
+  if (d) d.ok.click();
+  await tick(50);
+  check('Cancel forgets the run', !!d && fn().keptRun() === null && answers.some((a) => a.run === start.run && a.action === 'cancel'));
+
+  // 12. One Generate at a time.
+  const other = { run: 'rother01', startedAt: Date.now() - 5 * 60 * 1000 };
+  p.routes['/api/generate'] = (args) => (args.get('replace') === '1' ? [200, plain(savedResult)] : { start: [409, { busy: other }] });
+  const schedBusy = fn().getSched();
+  p.doc.getElementById('genBtn').click();
+  d = await dialogTitled(p, /is still running$/, 3000);
+  check('A second Generate gets "A Generate started at … is still running"', d &&
+    d.title === 'A Generate started at ' + fn().clockTime(other.startedAt) + ' is still running' &&
+    /makes one schedule at a time/.test(d.body), d ? d.title : 'no dialog');
+  await tick(20);
+  check('… with "Stop it and start mine" and "Keep it running", and Enter keeps it running', d &&
+    d.ok.textContent === 'Stop it and start mine' && d.cancel.textContent === 'Keep it running' && p.doc.activeElement === d.cancel);
+  const starts = p.requests.filter((r) => r.url === '/api/generate').length;
+  if (d) d.cancel.click();
+  await tick(100);
+  check('"Keep it running" starts nothing and keeps nothing', fn().getSched() === schedBusy && fn().keptRun() === null &&
+    !fn().followedRun() && p.requests.filter((r) => r.url === '/api/generate').length === starts);
+  p.doc.getElementById('genBtn').click();
+  d = await dialogTitled(p, /is still running$/, 3000);
+  const refused = lastStart(p);
+  if (d) d.ok.click();
+  await until(() => fn().getSched() !== schedBusy, 4000);
+  await tick(50);
+  const replaced = lastStart(p);
+  check('"Stop it and start mine" asks the server to stop the other one and start this one, under the same name',
+    !!d && replaced.query === 'run=' + refused.run + '&job=1&replace=1' && jobs[refused.run] && jobs[refused.run].replace === true,
+    replaced ? replaced.query : 'no request');
+  check('… and its schedule comes', canon(plain(fn().getSched())) === canon(savedResult.sched) && fn().keptRun() === null);
+  p.win.close();
+
+  // 13. A browser storage that is full: everything works but the recovery.
+  const q = await open({ storage: memoryStorage(true) });
+  await loadSample(q);
+  await until(() => q.requests.some((r) => r.url === '/api/health'), 2000);
+  await tick(50);
+  q.doc.getElementById('genBtn').click();
+  await acceptDialogs(q, 400);
+  await until(() => q.win._testExports.getSched().gameDays, 3000);
+  check('With a full browser storage Generate still works, and nothing is kept',
+    canon(plain(q.win._testExports.getSched())) === canon(savedResult.sched) && q.win._testExports.keptRun() === null);
+  q.win.close();
+  const errors = [].concat(...pages.map((pg) => pg.pageErrors));
+  check('No script errors on page 0i', errors.length === 0, errors.join(' | '));
 }
 
 async function pageZeroF() {
@@ -1201,8 +1618,11 @@ async function pageOne() {
   check('The page sends exactly the saved setup', gen && canon(sentSetup) === canon(config),
     gen ? firstDiff(config, sentSetup) || '' : 'no request');
   check('The request carries no time limit: the server sets it (#47)', gen && !('solverTimeLimit' in gen.body));
-  check('The request names this Generate, so the page can answer its questions (#47)',
-    gen && /^run=r[0-9a-z]{6,}$/.test(gen.query), gen ? gen.query : '');
+  check('The request names this Generate, so the page can answer its questions (#47), and runs it as a job (#151)',
+    gen && /^run=r[0-9a-z]{6,}&job=1$/.test(gen.query), gen ? gen.query : '');
+  const took = p.requests.filter((r) => r.url === '/api/generate/result');
+  check('The page took the schedule from the server once, by that name (#151)',
+    took.length === 1 && took[0].query === gen.query.replace('&job=1', ''), took.map((r) => r.query).join(' | '));
   check('No show-court warning: the U18 Finals are on the show courts (#107)',
     !p.doc.querySelector('.show-court-note') &&
     !Array.from(p.doc.querySelectorAll('#toast-stack .toast')).some((t) => /Show courts/.test(t.textContent)));
@@ -1459,6 +1879,7 @@ async function pageTwo(savedText, beforeSave) {
   await pageZeroB();
   await pageZeroD();
   await pageZeroE();
+  await pageZeroI();
   await pageZeroF();
   await pageZeroG();
   await pageZeroH();

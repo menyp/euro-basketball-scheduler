@@ -22,7 +22,8 @@
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { JSDOM } = require(path.resolve(__dirname, '..', 'node_modules', 'jsdom'));
+// tests/node_modules, found from here (the bug drill's copy has none: it sets NODE_PATH).
+const { JSDOM, VirtualConsole } = require('jsdom');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const FIXTURES = path.join(ROOT, 'tests', 'fixtures');
@@ -56,7 +57,6 @@ function anonymise(cfg) {
 async function openPage(html) {
   const htmlPath = path.join(ROOT, 'index.html');
   const errors = [];
-  const { VirtualConsole } = require(path.resolve(__dirname, '..', 'node_modules', 'jsdom'));
   const vc = new VirtualConsole();
   vc.on('jsdomError', (e) => { if (!/Not implemented/.test(e.message)) errors.push(e.message); });
   const dom = new JSDOM(html, {
