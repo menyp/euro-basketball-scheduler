@@ -774,19 +774,22 @@ def client(monkeypatch):
 
 
 def _double_book(real):
-    """The engine's output with one bug planted: a team's second group game
-    moved into the slot of its first one, on another court."""
+    """The engine's output with one bug planted: a group game of a team moved
+    into the slot of another game of that team, on a court free at that time
+    (the first such pair, whatever plan the solver found)."""
     def planted(ctx, built, values):
         rr_res, po_res, unscheduled = real(ctx, built, values)
-        first = rr_res[0]
-        for g in rr_res[1:]:
-            if g['divName'] == first['divName'] and {g['t1'], g['t2']} & {first['t1'], first['t2']}:
-                used = {(x['day'], x['slotIdx'], x['courtIdx']) for x in rr_res + po_res}
-                free = [c for c in range(ctx['num_courts']) if (first['day'], first['slotIdx'], c) not in used]
-                g.update(day=first['day'], slotIdx=first['slotIdx'], time=first['time'], minutes=first['minutes'],
-                         courtIdx=free[0], court=ctx['courts'][free[0]]['name'], loc=ctx['courts'][free[0]]['venue'])
-                break
-        return rr_res, po_res, unscheduled
+        used = {(x['day'], x['slotIdx'], x['courtIdx']) for x in rr_res + po_res}
+        for first in rr_res:
+            free = [c for c in range(ctx['num_courts']) if (first['day'], first['slotIdx'], c) not in used]
+            other = next((g for g in rr_res if g is not first and g['divName'] == first['divName']
+                          and {g['t1'], g['t2']} & {first['t1'], first['t2']}), None)
+            if free and other is not None:
+                other.update(day=first['day'], slotIdx=first['slotIdx'], time=first['time'],
+                             minutes=first['minutes'], courtIdx=free[0], court=ctx['courts'][free[0]]['name'],
+                             loc=ctx['courts'][free[0]]['venue'])
+                return rr_res, po_res, unscheduled
+        raise AssertionError('no game could be double-booked')
     return planted
 
 
