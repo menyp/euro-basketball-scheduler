@@ -1998,21 +1998,29 @@ async function runRuleNumbersTests() {
   setGames([{ day: 0, time: '09:00', loc: 'Blanes' }, { day: 0, time: '13:30', loc: 'Pineda' }]);
   check('Audit: a venue change 270 min after is fine', rowOf('Venue-change rest').pass);
 
-  // High Priority: listed as a note, not a failure.
+  // The venue-change rest has no High Priority choice (#58): Generate always
+  // kept it, so a short venue change is always a failure, never a note.
   setGames([{ day: 0, time: '09:00', loc: 'Blanes' }, { day: 0, time: '12:00', loc: 'Pineda' }]);
-  vrPriority.checked = true; vrMandatory.checked = false;
   r = rowOf('Venue-change rest');
-  const failedSoft = fn.runScheduleAudit().failed;
-  check('High Priority: the short venue change is listed as a note, not a failure',
-    r && r.pass && r.soft && r.count === 1 && / — High Priority$/.test(r.label) &&
-    fn.auditHtml().indexOf('1 allowed (High Priority)') >= 0, r && r.label);
-  vrMandatory.checked = true; vrPriority.checked = false;
-  check('Mandatory again: it is a failure', !rowOf('Venue-change rest').pass && fn.runScheduleAudit().failed === failedSoft + 1 &&
-    fn.auditHtml().indexOf('1 violation') >= 0);
+  check('Venue-change rest is always Mandatory: a short venue change is a failure, not a note',
+    r && !r.pass && !r.soft && fn.auditHtml().indexOf('1 violation') >= 0 && fn.auditHtml().indexOf('High Priority') === -1 &&
+    vrMandatory.checked && !vrPriority.checked && vrPriority.disabled, r && r.label);
+
+  // Venue-change rest OFF, the same-venue rest on (#58, the engine since #141):
+  // a venue change still needs the same-venue rest, 180 min start to start.
+  document.getElementById('ruleVenueRest').checked = false;
+  setGames([{ day: 0, time: '09:00', loc: 'Blanes' }, { day: 0, time: '10:30', loc: 'Pineda' }]);
+  r = rowOf('Venue-change rest');
+  check('Venue-change rest OFF: a venue change one slot later (09:00, 10:30) is still a break (need 180)',
+    r && !r.pass && r.count === 1 && /venue change Blanes → Pineda, only 90 min apart .*need 180/.test(r.violations[0]) &&
+    r.label === 'Venue-change rest OFF: a venue change still needs 180 min start-to-start (90 min of actual rest), as at the same venue',
+    r && (r.label + ' / ' + (r.violations[0] || '')));
+  check('… the same-venue row does not count it twice', rowOf('Team rest at the same venue').pass);
+  setGames([{ day: 0, time: '09:00', loc: 'Blanes' }, { day: 0, time: '12:00', loc: 'Pineda' }]);
+  check('Venue-change rest OFF: a venue change with one free slot (09:00, 12:00) is fine', rowOf('Venue-change rest').pass);
 
   // Rules switched off: no row.
   document.getElementById('ruleRest').checked = false;
-  document.getElementById('ruleVenueRest').checked = false;
   check('With both rest rules off, the Audit has no rest rows', !rowOf('Team rest') && !rowOf('Venue-change rest'));
 
   // Edit Mode warnings, with the rules off and on.
@@ -2029,6 +2037,13 @@ async function runRuleNumbersTests() {
   w = warn('12:00', 'Pineda');
   check('Edit Mode: a venue change at 12:00 warns (need 270)', w.length === 1 && w[0].type === 'venue' && /need 270/.test(w[0].msg), w.map((x) => x.msg).join(' | '));
   check('Edit Mode: a venue change at 13:30 is fine', warn('13:30', 'Pineda').length === 0);
+  // Venue-change rest OFF, the same-venue rest on (#58): as the solver counts it.
+  document.getElementById('ruleVenueRest').checked = false;
+  w = warn('10:30', 'Pineda');
+  check('Edit Mode, venue-change rest OFF: a venue change at 10:30 still warns (need 180)',
+    w.length === 1 && /need 180/.test(w[0].msg), w.map((x) => x.msg).join(' | '));
+  check('Edit Mode, venue-change rest OFF: a venue change at 12:00 is fine', warn('12:00', 'Pineda').length === 0);
+  document.getElementById('ruleVenueRest').checked = true;
 
   // Semi-finals: the later games of a bracket start 180 min after (270 at another venue).
   const sf = [{ day: 1, time: '09:00', loc: 'Blanes', lbl: 'SF1', t1: '1st Group A', t2: '2nd Group B' },
@@ -2047,6 +2062,18 @@ async function runRuleNumbersTests() {
   check('Audit: 180 min after, at another venue, is a break (need 270)', !r.pass && /need 270/.test(r.violations[0]), r.violations[0]);
   setGames([], sf.concat([final('13:30', 'Pineda')]));
   check('Audit: 270 min after, at another venue, is fine', sfRow().pass);
+  // Venue-change rest OFF (#58): the solver keeps the same-venue rest across venues here too (#141).
+  document.getElementById('ruleVenueRest').checked = false;
+  setGames([], sf.concat([final('12:00', 'Pineda')]));
+  r = sfRow();
+  check('Audit, venue-change rest OFF: a Final 180 min after its semi-finals at another venue is fine, as the solver counts it',
+    r && r.pass && r.label === 'Final and later bracket games ≥ 180 min after their semi-finals (also after a venue change: venue-change rest OFF)',
+    r && (r.label + ' / ' + (r.violations[0] || '')));
+  setGames([], sf.concat([final('10:30', 'Pineda')]));
+  r = sfRow();
+  check('Audit, venue-change rest OFF: 90 min after, at another venue, is still a break (need 180)',
+    r && !r.pass && /need 180/.test(r.violations[0]), r && r.violations[0]);
+  document.getElementById('ruleVenueRest').checked = true;
   setGames([], sf.concat([final('17:30', 'Blanes', 0)]));
   r = sfRow();
   check('Audit: a Final the day before its semi-finals is a break', !r.pass && /is not after/.test(r.violations[0]), r.violations[0]);

@@ -200,6 +200,17 @@ footer span{color:var(--o)}
 .setup-use-show{background:transparent;border:none;color:#FF6B00;text-decoration:underline;cursor:pointer;font-size:12px;padding:0 2px}
 .setup-use-note{margin-top:10px;font-size:12px;opacity:.75}
 .not-in-setup{font-size:12px;color:#fbbf24;margin-top:4px}
+/* The event settings (#58): the rows they show and hide. A switched-off
+   setting hides by style only, so what was set is kept and comes back when
+   it is switched on. The hiding rules are last in this sheet, so nothing
+   later shows a hidden row again. */
+.ev-toggle-row{display:flex;align-items:flex-start;gap:14px}
+.ev-bus-row{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.mv-unused{opacity:.45}
+.setup-use-unused,.setup-use-clash{margin-top:12px;padding:10px 12px;border-radius:8px;font-size:13px}
+.setup-use-unused{border:1px solid #fbbf24;background:rgba(251,191,36,.08);color:#fde68a}
+.setup-use-clash{border:1px solid #f87171;background:rgba(248,113,113,.08);color:#fecaca}
+.setup-use-unused ul,.setup-use-clash ul{margin:6px 0 0 18px;padding:0}
 /* Setup in six areas (#140): each area is one line when closed. */
 .setup-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .setup-top .help{margin:0;flex:1;min-width:240px}
@@ -368,6 +379,9 @@ footer span{color:var(--o)}
 #schedOut.empty-only .cg-table td.cg-game-cell{background:rgba(255,255,255,.015);border-left:3px solid transparent !important;pointer-events:none}
 #schedOut.empty-only .cg-table td.cg-game-cell>*{visibility:hidden}
 #schedOut.empty-only .cg-table td.cg-empty-cell{background:rgba(255,107,0,.18);color:#FF6B00}
+/* Hidden by an event setting that is off (#58): keep these last. */
+body.no-shuttles .shuttle-only,body.no-zones .zone-only,body:not(.no-zones) .no-zone-only,body.no-main-venue .main-venue-only,
+body.no-lunch .lunch-only{display:none!important}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 </head>
@@ -454,15 +468,53 @@ footer span{color:var(--o)}
         </div>
         <p class="help">The dates at the top right and the date of each day in <strong>4 Days</strong> follow these two boxes.</p>
 
+        <!-- Event settings (#58): shuttles and zones on/off, and the one bus
+             size Generate plans with. Off hides the fields and Generate does
+             not get them; what was set is kept and comes back when switched on. -->
+        <div class="area-sub">This event has</div>
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div style="display:flex;align-items:flex-start;gap:14px">
+            <label class="rule-toggle" style="margin:0">
+              <input type="checkbox" id="shuttlesOn" checked aria-label="Shuttles">
+              <span class="rule-slider"></span>
+            </label>
+            <div class="rule-lbl" style="flex:1">
+              <strong>Shuttles</strong>
+              <ul class="onoff">
+                <li><b>ON:</b> teams go to the venues by shuttle bus. Set the bus size here and each team's zone and people count in <strong>2 Teams</strong>.</li>
+                <li><b>OFF:</b> no shuttles: the bus size, the zones, the people counts and the bus plan are hidden, and Generate does not plan around buses.</li>
+              </ul>
+              <div class="shuttle-only ev-bus-row" id="busSizeRow">
+                <label for="busCapacity" style="margin:0;text-transform:none;letter-spacing:0;font-size:12px;color:#e2e8f0">Bus size Generate plans with:</label>
+                <input type="number" id="busCapacity" min="1" max="200" step="1" value="55" style="width:70px;padding:3px 6px;font-size:13px">
+                <span style="font-size:12px;color:var(--g)">seats</span>
+              </div>
+              <p class="help shuttle-only" style="margin-top:4px">Generate uses it with the zones and the people counts: at a venue other than the main venue, it tries to keep each zone's people at one time within one bus.
+                The bus plan uses it for every bus that has no size of its own.</p>
+            </div>
+          </div>
+          <div class="shuttle-only ev-toggle-row" id="zonesRow">
+            <label class="rule-toggle" style="margin:0">
+              <input type="checkbox" id="zonesOn" checked aria-label="Zones">
+              <span class="rule-slider"></span>
+            </label>
+            <div class="rule-lbl" style="flex:1">
+              <strong>Zones (White and Black)</strong>
+              <ul class="onoff">
+                <li><b>ON:</b> each team has a shuttle zone, the hotel area its bus leaves from, set in <strong>2 Teams</strong>. Generate spreads each zone's teams over the venues and times.</li>
+                <li><b>OFF:</b> no zones: the zone buttons, the people counts, the zone rules and the bus plan are hidden, and Generate does not get them, so it does not balance the buses.
+                  What you set is kept and comes back when zones are on again.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="zone-only" id="busPlanBlock">
         <div class="area-sub">Shuttle bus plan</div>
         <p class="help" style="margin-bottom:10px">Only for the Shuttle Load Planner (Schedule tab &rarr; <em>Export Shuttle Load Planner</em>): Generate does not read these boxes.
           Each cell lists the bus numbers for that zone and venue (e.g. <code>8-11</code> or <code>8, 9, 10, 11</code>). The planner adds up each game's people counts
           (set per team in <strong>2 Teams</strong>), compares them with the bus seats, and marks each slot 🔴/🟡/🟢.</p>
         <div style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:12px;font-size:12px;color:#cbd5e0">
-          <label style="display:flex;align-items:center;gap:6px;margin:0;text-transform:none;letter-spacing:0;font-size:12px">
-            <span style="color:var(--g)">Seats per bus</span>
-            <input type="number" id="busCapacity" min="1" max="200" step="1" value="55" style="width:60px;padding:3px 6px;font-size:13px">
-          </label>
           <label style="display:flex;align-items:center;gap:6px;margin:0;text-transform:none;letter-spacing:0;font-size:12px">
             <span style="color:var(--g)">Bus leaves</span>
             <input type="number" id="outLeadMin" min="0" max="180" step="5" value="60" style="width:60px;padding:3px 6px;font-size:13px">
@@ -476,9 +528,11 @@ footer span{color:var(--o)}
         </div>
         <div id="shuttleFleetMatrix"></div>
         <div style="margin-top:14px">
-          <div style="font-weight:700;font-size:11px;color:var(--g);letter-spacing:1.2px;text-transform:uppercase;margin-bottom:6px">Bus seats <span style="font-weight:400;text-transform:none;letter-spacing:0;opacity:.75">(per bus, per day; leave blank to use “Seats per bus”)</span></div>
+          <div style="font-weight:700;font-size:11px;color:var(--g);letter-spacing:1.2px;text-transform:uppercase;margin-bottom:6px">Bus seats <span style="font-weight:400;text-transform:none;letter-spacing:0;opacity:.75">(per bus, per day; leave blank to use the bus size above)</span></div>
           <div id="shuttleCapacityMatrix"></div>
         </div>
+        </div>
+        <p class="ro-note shuttle-only no-zone-only" id="busPlanNeedsZones">The bus plan lists the buses per zone, so it is hidden while zones are off.</p>
       </div>
     </div>
 
@@ -499,10 +553,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         <p class="paste-hint">Format: <code>Division Name: Team1, Team2, Team3</code> &mdash; one division per line</p>
         <button class="parse-btn" id="parseBtn">Parse Teams from List</button>
         <div id="divSummary"></div>
-        <p class="help">On each team: <strong>W</strong> / <strong>B</strong> = its shuttle zone (White or Black); the number box = the people on its shuttle (PAX).
+        <p class="help zone-only">On each team: <strong>W</strong> / <strong>B</strong> = its shuttle zone (White or Black); the number box = the people on its shuttle (PAX).
           Both are optional. Generate uses them to spread each zone's buses over the venues and times.</p>
         <div class="div-list" id="divList"></div>
-        <details class="pax-bulk" style="margin-top:14px">
+        <details class="pax-bulk zone-only" style="margin-top:14px">
           <summary style="cursor:pointer;font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;color:var(--g);text-transform:uppercase;letter-spacing:1px">Bulk-set people counts (PAX, optional)</summary>
           <p class="paste-hint" style="margin-top:8px">Paste from your PAX sheet: division headers (e.g. <code>U12 (mix)</code>, <code>U14 BOYS</code>) followed by <code>Team Name, 32</code> rows (comma or tab between name and number). <code>GROUP</code>/<code>TOTAL</code> lines are ignored. Matched by division + team name; review unmatched lines reported after applying.</p>
           <textarea id="paxPasteBox" rows="6" style="width:100%;box-sizing:border-box;background:#0c1424;color:#e2e8f0;border:1px solid var(--b);border-radius:6px;padding:10px;font-family:monospace;font-size:12px" placeholder="U12 (mix)&#10;GLOUCESTER SAXONS (ENG), 32&#10;ST. JOSEPHS BASKETBALL CLUB (IRE), 38&#10;U14 BOYS&#10;CORK 1 (IRE), 30"></textarea>
@@ -517,8 +571,15 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         <span class="area-name">3 Venues</span><span class="area-line" id="areaLine-venues"></span><span class="area-chev">Open</span>
       </button>
       <div class="area-body" id="areaBody-venues">
-        <p class="help" style="margin-bottom:12px">Each venue: its name and number of courts. Tick <strong>main venue</strong> on the venue where the Finals and the most games are played.
+        <p class="help" style="margin-bottom:12px">Each venue: its name and number of courts. Tick <strong>main venue</strong> on the venue where the Finals and the most games are played,
+          or tick <strong>No main venue</strong> when all venues are equal.
           The court names under each venue are the ones Generate uses (they can't be changed yet).</p>
+        <!-- No main venue (#58): sent as setupFields.noMainVenue. The main venue
+             chosen before is kept (hidden) and comes back when it is unticked. -->
+        <label id="noMainVenueRow" style="display:inline-flex;align-items:center;gap:8px;margin:0 0 6px;text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;color:#e2e8f0;cursor:pointer">
+          <input type="checkbox" id="noMainVenue" style="width:auto;margin:0;accent-color:var(--o)"> No main venue: all venues are equal</label>
+        <p class="help" id="noMainVenueHelp" style="margin:0 0 12px">When ticked, no venue is special: no group game, Final, 3rd place or semi-final has to be at one venue, there are no show courts,
+          and the main-venue rules in <strong>6 Rules</strong> are not used (they are kept for when you choose a main venue again).</p>
         <div id="siteList"></div>
         <!-- The main venue's value: written by the "main venue" tick on each venue (#140). Kept as
              the one place every part of the page reads it from. -->
@@ -541,14 +602,28 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           The number of days is set in <strong>1 Event</strong>.
         </p>
         <label style="margin-top:14px">Hours per day</label>
-        <p class="help" style="margin-top:0">A game starts every <span data-rn="slot"></span> minutes from the first game; no game starts after “last game start” or in the lunch break. The game times are shown on each day.</p>
+        <p class="help" style="margin-top:0">A game starts every <span data-rn="slot"></span> minutes from the first game; no game starts after “last game start”<span class="lunch-only"> or in the lunch break</span>. The game times are shown on each day.</p>
         <div id="dayHoursContainer"></div>
-        <label style="margin-top:18px">Lunch break</label>
-        <div class="row">
-          <div><input type="time" id="lS" value="13:30"></div>
-          <div><input type="time" id="lE" value="14:30"></div>
+        <!-- Lunch on/off (#58): sent as setupFields.lunchBreak. Off hides the
+             times; they are kept and come back when lunch is on again. -->
+        <div class="area-sub">Lunch break</div>
+        <div style="display:flex;align-items:flex-start;gap:14px">
+          <label class="rule-toggle" style="margin:0">
+            <input type="checkbox" id="lunchBreak" checked aria-label="Lunch break">
+            <span class="rule-slider"></span>
+          </label>
+          <div class="rule-lbl" style="flex:1">
+            <strong>Lunch break</strong>
+            <ul class="onoff">
+              <li><b>ON:</b> no game starts in the lunch break, on every day.</li>
+              <li><b>OFF:</b> no lunch break: the games go on all day, one slot after another.</li>
+            </ul>
+            <div class="row lunch-only" style="margin-top:8px">
+              <div><input type="time" id="lS" value="13:30" aria-label="Lunch starts"></div>
+              <div><input type="time" id="lE" value="14:30" aria-label="Lunch ends"></div>
+            </div>
+          </div>
         </div>
-        <p class="help">No game starts in the lunch break.</p>
         <div class="area-sub">A venue is closed</div>
         <p class="help" style="margin-bottom:10px">Close a venue on one day: no game before a time, and/or no game from a time on. By default every venue is open all day.</p>
         <div id="venueBlackoutList" style="display:flex;flex-direction:column;gap:8px"></div>
@@ -597,27 +672,23 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
 
           <div style="display:flex;align-items:flex-start;gap:14px">
             <label class="rule-toggle" style="margin:0">
-              <input type="checkbox" id="ruleVenueRest" checked onchange="document.getElementById('venueRestModeWrap').style.display=this.checked?'flex':'none'">
+              <input type="checkbox" id="ruleVenueRest" checked>
               <span class="rule-slider"></span>
             </label>
             <div class="rule-lbl" style="flex:1" id="ruleVenueRestText">
               <strong>Rest when changing venue</strong>
               <ul class="onoff">
                 <li><b>ON:</b> at least <b><span data-rn="venueEmpty"></span></b> when a team's next game that day is at another venue: their start times are at least <span data-rn="venueStart"></span> minutes apart, so <span data-rn="venueReal"></span> minutes of actual rest, to pack, travel, eat and warm up.</li>
-                <li><b>OFF:</b> no rest at all between games at two different venues: a team may play one slot after another at two venues. (The same-venue rest does not cover a change of venue.)</li>
+                <li><b>OFF:</b> a change of venue still keeps the rest at the same venue, <b><span data-rn="sameEmpty"></span></b> (when that rule is on): a team never plays one slot after another at two venues.</li>
               </ul>
-              <div id="venueRestModeWrap" style="display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">
-                <span style="font-family:'Montserrat',sans-serif;font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--g);white-space:nowrap">Mode:</span>
-                <label style="margin:0;display:flex;align-items:center;gap:6px;cursor:pointer">
-                  <input type="radio" name="venueRestMode" id="venueRestModeMandatory" value="mandatory" checked onchange="updateVenueRestDesc()" style="width:auto;margin:0;accent-color:var(--o)">
-                  <span style="font-size:12px;font-family:'Montserrat',sans-serif;font-weight:700;color:#fff">Mandatory</span>
-                </label>
-                <label style="margin:0;display:flex;align-items:center;gap:6px;cursor:not-allowed;opacity:.45" title="Not available: Generate always keeps this rest as Mandatory">
-                  <input type="radio" name="venueRestMode" id="venueRestModePriority" value="priority" disabled onchange="updateVenueRestDesc()" style="width:auto;margin:0;accent-color:var(--o)">
-                  <span style="font-size:12px;font-family:'Montserrat',sans-serif;font-weight:700;color:#fff;text-decoration:line-through">High Priority</span>
-                </label>
-                <span style="font-size:11px;color:var(--g)">High Priority is not available: Generate always keeps this rest as Mandatory.</span>
-                <span id="venueRestModeDesc" style="font-size:11px;color:var(--g);width:100%;margin-top:2px">Mandatory: a game that can't keep this rest is left out and shown in red.</span>
+              <p class="help" style="margin:6px 0 0">Generate always keeps this rest (Mandatory): a game that can't keep it is left out and shown in red.</p>
+              <!-- The Mandatory / High Priority choice is gone (#58): Generate
+                   always kept the rest as Mandatory. The old inputs stay, hidden,
+                   so Generate and Save JSON still send "Mandatory" as before. -->
+              <div id="venueRestModeWrap" style="display:none" aria-hidden="true">
+                <input type="radio" name="venueRestMode" id="venueRestModeMandatory" value="mandatory" checked tabindex="-1">
+                <input type="radio" name="venueRestMode" id="venueRestModePriority" value="priority" disabled tabindex="-1">
+                <span id="venueRestModeDesc">Mandatory</span>
               </div>
             </div>
           </div>
@@ -656,11 +727,25 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
 
         <div class="area-sub">Where each division plays</div>
         <p class="help" style="margin-bottom:10px">Per division, tick one or more venues. <strong>Mandatory</strong>: all its games, playoffs too, only at those venues.
-          <strong>High Priority</strong>: those venues first. A division without a rule plays anywhere. A new team list gets “U18 BOYS only at the main venue, Mandatory” on its own; you can remove it.</p>
+          <strong>High Priority</strong>: those venues first. A division without a rule plays anywhere. A new team list gets “U18 BOYS only at the main venue, Mandatory” on its own (not when there is no main venue); you can remove it.</p>
         <div id="venueRulesList" style="display:flex;flex-direction:column;gap:8px"></div>
         <button class="add-btn" id="addVenueRuleBtn" style="margin-top:10px">+ Add a division rule</button>
 
         <div class="area-sub">At the main venue (<span class="mv-name"></span>, chosen in 3 Venues)</div>
+        <!-- With "No main venue" (#58) these settings are not used: shown
+             dimmed, with the reason, and kept for when a main venue is chosen. -->
+        <p class="ro-note" id="mainVenueUnusedNote" style="display:none;color:#fbbf24"></p>
+        <div id="mainVenueRules">
+        <!-- "Every team plays at least 1 group game at the main venue" (#58):
+             sent as setupFields.mainVenueGroupGame. Mandatory = as always. -->
+        <div id="mainVenueGroupRow" style="display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin:4px 0 2px">
+          <span style="font-size:13px;font-weight:600;color:#e2e8f0">Every team plays at least 1 group game at <span class="mv-name"></span></span>
+          <span class="mvg-mode" style="display:inline-flex;gap:14px;font-size:11px">
+            <label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px"><input type="radio" name="mainVenueGroupGame" id="mainVenueGroupGameOff" value="off">Off</label>
+            <label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px"><input type="radio" name="mainVenueGroupGame" id="mainVenueGroupGamePriority" value="high-priority">High Priority</label>
+            <label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px"><input type="radio" name="mainVenueGroupGame" id="mainVenueGroupGameMandatory" value="mandatory" checked>Mandatory</label>
+          </span>
+        </div>
         <p class="ro-note" id="mainVenueGroupRule"></p>
         <p style="font-size:11px;color:var(--g);margin:6px 0 4px 0;line-height:1.5">
           For each playoff round, all divisions: <strong>Mandatory</strong> = the game must be at <span class="mv-name"></span> (otherwise it is left out).
@@ -732,6 +817,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           <span style="font-size:12px;color:#e2e8f0">If a High Priority game can't be at <span class="mv-name"></span>, try next:</span>
           <select id="secondaryVenue" style="width:200px;margin:0"></select>
         </div>
+        </div>
 
         <div class="area-sub">Who goes first when there is not enough room</div>
         <p class="help" style="margin:0 0 6px">Today's order, as in past events. It can't be changed yet.</p>
@@ -739,15 +825,18 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
 
         <div class="area-sub">Teams that can't play at a venue</div>
         <p class="help" style="margin-bottom:10px">Pick teams and the venues they can't play at. <strong>Mandatory</strong>: never there in group games, and the playoff games of their whole group stay away from those venues too (who goes through is not known yet).
-          <strong>High Priority</strong>: avoided in group games only. The main venue can't be blocked: every team plays a group game there.</p>
+          <strong>High Priority</strong>: avoided in group games only. While every team must play a group game at the main venue (Mandatory, above), the main venue can't be blocked.</p>
         <div id="teamVenueRulesList" style="display:flex;flex-direction:column;gap:8px"></div>
         <button class="add-btn" id="addTeamVenueRuleBtn" style="margin-top:10px">+ Teams that can't play at a venue</button>
 
+        <!-- Zone rules: only with shuttles and zones on (#58); kept when hidden. -->
+        <div class="zone-only" id="zoneRulesBlock">
         <div class="area-sub">Shuttle zones that can't play at a venue</div>
         <p class="help" style="margin-bottom:10px">The same for every team of a shuttle zone (<strong>White</strong> or <strong>Black</strong>, set per team in <strong>2 Teams</strong>); a team with no zone is not affected.
-          Mandatory and High Priority work as for teams (Mandatory also keeps their groups' playoff games away). The main venue can't be blocked.</p>
+          Mandatory and High Priority work as for teams (Mandatory also keeps their groups' playoff games away). The main venue can be blocked only when the group game there is not Mandatory.</p>
         <div id="zoneVenueRulesList" style="display:flex;flex-direction:column;gap:8px"></div>
         <button class="add-btn" id="addZoneVenueRuleBtn" style="margin-top:10px">+ A zone that can't play at a venue</button>
+        </div>
 
         <div class="area-sub">Late arrivals <span style="font-weight:400;text-transform:none;letter-spacing:0">(always Mandatory)</span></div>
         <p class="help" style="margin-bottom:10px">For teams that arrive late: on that day no game of theirs starts before the time (a game at exactly that time is allowed).
@@ -965,11 +1054,13 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       <select id="atgFreeTextDiv" style="width:100%;padding:8px 10px;background:rgba(255,255,255,.06);color:#fff;border:1px solid rgba(255,255,255,.12);border-radius:6px;font-family:inherit;font-size:13px;margin-bottom:10px">
         <option value="">— select a division —</option>
       </select>
+      <div class="zone-only" id="atgZoneRow">
       <div style="font-size:11px;color:#94a3b8;margin-bottom:6px">Shuttle zone (optional):</div>
       <div style="display:flex;gap:14px;font-size:13px;color:#fff">
         <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="radio" name="atgZone" value="" checked> None</label>
         <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="radio" name="atgZone" value="white"> White</label>
         <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="radio" name="atgZone" value="black"> Black</label>
+      </div>
       </div>
     </div>
     <div class="modal-buttons">
@@ -1030,11 +1121,18 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // Actual rest: from the end of one game to the start of the next.
   function realRest(startToStart) { return startToStart - SLOT_MINUTES; }
   // The rest a team needs between two games on the same day, start to start,
-  // as the solver and the referee count it: 0 when that rule is off.
+  // as the solver and the referee count it: 0 when that rule is off. With
+  // venue-change rest off, a venue change still needs the same-venue rest
+  // (#141, scheduler.py _venue_change_rest).
   function restNeeded(sameVenue, rules) {
-    if (sameVenue) return rules.rest ? REST_SAME_VENUE : 0;
-    return rules.venueRest ? REST_VENUE_CHANGE : 0;
+    if (sameVenue || !rules.venueRest) return rules.rest ? REST_SAME_VENUE : 0;
+    return REST_VENUE_CHANGE;
   }
+  // A Final (or a later bracket game) and its semi-finals at two venues, start
+  // to start, as the solver's phase 2 keeps it (scheduler.py
+  // po_venue_change_rest): the venue-change rest, or with that rule off the
+  // same-venue rest (#141). At one venue it is always REST_SAME_VENUE.
+  function poRestAcrossVenues(venueRest) { return venueRest ? REST_VENUE_CHANGE : REST_SAME_VENUE; }
   // Show courts (story #107): the Finals of the ticked divisions try to use
   // the main venue's last SHOW_COURT_COUNT courts. A preference only: a Final
   // that can't get one plays on another court and the page warns the
@@ -1175,7 +1273,23 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     mainVenueOrder: function() { return _saMainVenueOrder(divisions); },
     bestTimeTiers: function() { return _saBestTimeTiers(divisions); },
     longGameDivs: function() { return SA_LONG_GAME_DIVS.slice(); },
-    ageWeights: function() { return JSON.parse(JSON.stringify(SA_AGE_WEIGHT)); }
+    ageWeights: function() { return JSON.parse(JSON.stringify(SA_AGE_WEIGHT)); },
+    // The event settings (#58)
+    eventSettings: function() {
+      return { shuttlesOn: shuttlesOn(), zonesOn: zonesOn(), noMainVenue: noMainVenue(), lunchBreak: lunchBreakOn(),
+               mainVenueGroupGame: mainVenueGroupGame(), groupGameInUse: mainGroupGameInUse(), mainVenueBlockable: mainVenueBlockable() };
+    },
+    readBusSize: function() { return readBusSize(); },
+    busSeatsDefault: function() { return DEFAULT_BUS_SEATS; },
+    busSeatsLimit: function() { return BUS_SEATS_LIMIT; },
+    isMainVenueName: function(loc, main) { return isMainVenueName(loc, main); },
+    isTeamBlockedFromVenue: function(div, team, venue) { return isTeamBlockedFromVenue(div, team, venue); },
+    getTeamZones: function() { return JSON.parse(JSON.stringify(teamZones)); },
+    getTeamPax: function() { return JSON.parse(JSON.stringify(teamPax)); },
+    getZoneVenueRules: function() { return JSON.parse(JSON.stringify(zoneVenueRules)); },
+    algorithmSummary: function() { return getAlgorithmSummary(); },
+    renderSetupUsePanel: function() { _renderSetupUsePanel(); },
+    setSetupUseState: function(st) { _setupUseState = st; _renderSetupUsePanel(); }
   };
   var sched = {};
   var scheduleWarnings = [];  // amber / soft warnings (club conflicts etc.)
@@ -1248,15 +1362,14 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       });
       return warnings;
     },
-    formatHTML: function(warnings, venueMode) {
+    // The venue-change rest is always Mandatory (#58: Generate always kept
+    // it; the High Priority choice is gone), on or off.
+    formatHTML: function(warnings) {
       if (!warnings.length) return '';
       return '<div class="conflict-box"><strong>\u26a0 Conflicts detected:</strong><ul style="margin:4px 0 0 16px;padding:0">'
         + warnings.map(function(w) {
             if (w.type === 'venue') {
-              var tag = (venueMode === 'mandatory')
-                ? '<strong style="color:#f87171">[Mandatory Violation]</strong> '
-                : '<strong style="color:#fbbf24">[High Priority Violation]</strong> ';
-              return '<li>' + tag + w.msg + '</li>';
+              return '<li><strong style="color:#f87171">[Mandatory Violation]</strong> ' + w.msg + '</li>';
             }
             return '<li>' + w.msg + '</li>';
           }).join('')
@@ -1474,11 +1587,12 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         + d.teams.map(function (t, ti) {
             var z = _zoneMap[d.name + '\x00' + t] || '';
             var px = _paxMap[d.name + '\x00' + t] || '';
+            // Zone and people count: shown only with shuttles and zones on (#58).
             return '<div class="team-tag">' + t
-              + '<button class="zone-btn' + (z === 'white' ? ' sel' : '') + '" data-zdi="' + di + '" data-zti="' + ti + '" data-zone="white" title="Set shuttle zone: White">W</button>'
-              + '<button class="zone-btn' + (z === 'black' ? ' sel' : '') + '" data-zdi="' + di + '" data-zti="' + ti + '" data-zone="black" title="Set shuttle zone: Black">B</button>'
-              + (z ? '' : '<span class="zone-unset" title="Shuttle zone not set">●</span>')
-              + '<input type="number" class="pax-in" min="0" max="199" data-pdi="' + di + '" data-pti="' + ti + '" value="' + px + '" placeholder="PAX" title="Passengers on this team\'s shuttle (for seat balance)">'
+              + '<button class="zone-btn zone-only' + (z === 'white' ? ' sel' : '') + '" data-zdi="' + di + '" data-zti="' + ti + '" data-zone="white" title="Set shuttle zone: White">W</button>'
+              + '<button class="zone-btn zone-only' + (z === 'black' ? ' sel' : '') + '" data-zdi="' + di + '" data-zti="' + ti + '" data-zone="black" title="Set shuttle zone: Black">B</button>'
+              + (z ? '' : '<span class="zone-unset zone-only" title="Shuttle zone not set">●</span>')
+              + '<input type="number" class="pax-in zone-only" min="0" max="199" data-pdi="' + di + '" data-pti="' + ti + '" value="' + px + '" placeholder="PAX" title="Passengers on this team\'s shuttle (for seat balance)">'
               + '<span class="trm" data-rdi="' + di + '" data-rti="' + ti + '">x</span></div>';
           }).join('')
         + '</div></div>';
@@ -1690,15 +1804,24 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   }
   // ── Show courts (#107) ─────────────────────────────────
   // The main venue's last SHOW_COURT_COUNT courts, found the way scheduler.py
-  // finds them (the venue name contains the main venue's name, any case).
-  // Empty when the main venue has fewer courts than that.
+  // finds them (the venue with the main venue's whole name, any case, #141).
+  // Empty when the main venue has fewer courts than that, or there is no
+  // main venue (#58).
   function _mainVenueName() {
     var mvEl = document.getElementById('mainVenue');
     return ((mvEl && mvEl.value) || '').trim() || 'Blanes';
   }
+  // The main venue is the venue with exactly that name, upper/lower case and
+  // outer spaces aside, as the engine and the referee match it (#141):
+  // "Blanes Annex" is not "Blanes".
+  function isMainVenueName(loc, main) {
+    var m = String(main == null ? '' : main).trim().toLowerCase();
+    return !!m && String(loc == null ? '' : loc).trim().toLowerCase() === m;
+  }
   function showCourtList() {
-    var main = _mainVenueName().toLowerCase();
-    var mine = getCourts().filter(function (c) { return (c.loc || '').toLowerCase().indexOf(main) !== -1; });
+    if (noMainVenue()) return [];
+    var main = _mainVenueName();
+    var mine = getCourts().filter(function (c) { return isMainVenueName(c.loc, main); });
     return mine.length >= SHOW_COURT_COUNT ? mine.slice(mine.length - SHOW_COURT_COUNT) : [];
   }
   // The ticked divisions that are in the team list: exactly what the solver
@@ -1722,8 +1845,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var courts = showCourtList();
     var h;
     if (!courts.length) {
-      h = '<span class="sc-none" style="color:#ffd494">' + escHtml(main) + ' has fewer than ' + SHOW_COURT_COUNT
-        + ' courts, so there are no show courts. This setting does nothing.</span>';
+      h = '<span class="sc-none" style="color:#ffd494">' + (noMainVenue()
+        ? 'There is no main venue (3 Venues), so there are no show courts. This setting is not used.'
+        : escHtml(main) + ' has fewer than ' + SHOW_COURT_COUNT + ' courts, so there are no show courts. This setting does nothing.') + '</span>';
     } else {
       h = '<div class="sc-courts">The Finals of these divisions try to use <strong style="color:#fff">'
         + escHtml(_courtNamesText(courts.map(function (c) { return c.court; })))
@@ -1819,7 +1943,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       d.innerHTML = '<span class="site-icon">&#128205;</span>'
         + '<input type="text" class="sname" placeholder="Venue name" value="' + (s.name || '') + '" data-si="' + i + '">'
         + '<input type="number" class="snum" min="1" max="30" value="' + (s.numCourts || 1) + '" data-si="' + i + '" title="Courts at this venue">'
-        + '<label class="site-main" title="The main venue: the Finals and the most games are played here">'
+        + '<label class="site-main main-venue-only" title="The main venue: the Finals and the most games are played here">'
         + '<input type="radio" name="siteMainPick" class="smain" data-si="' + i + '"> main venue</label>'
         + '<button class="rm-btn" data-rmi="' + i + '"' + (sites.length === 1 ? ' disabled' : '') + '>x</button>'
         + '<div class="site-courts" data-si="' + i + '"></div>';
@@ -1983,17 +2107,6 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     };
   }
 
-  // Update venue rest mode description text when radio changes.
-  // Exposed globally so inline onchange="updateVenueRestDesc()" works inside the IIFE.
-  window.updateVenueRestDesc = function updateVenueRestDesc() {
-    var el = document.getElementById('venueRestModeDesc');
-    if (!el) return;
-    var mandatory = document.getElementById('venueRestModeMandatory').checked;
-    el.textContent = mandatory
-      ? 'Mandatory: a game that can\u2019t keep the ' + realRest(REST_VENUE_CHANGE) + ' minutes of actual rest is left out and shown in red.'
-      : 'This setup says High Priority, but Generate keeps this rest as Mandatory anyway. Only the rule check after Generate and the Audit list a short venue change as a note.';
-  };
-
   // venueRules: per-category Blanes priority rules set by the admin.
   // Each entry: { divName: string, prio: 'blanes-only' | 'blanes-pref-1' }
   // Any division not listed is implicitly 'any' (Flexible).
@@ -2042,8 +2155,12 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // fleet[zone][venue] is an array of bus numbers (e.g. [8,9,10,11]) — length
   // gives the bus count; numbers drive the "Bus" column label in the report.
   // slotOverrides keys: "OUT|<day>|<HH:MM>|<Venue>" / "RET|..."  → "HH:MM".
+  // busCapacity is also the bus size Generate plans with (#58: sent as
+  // setupFields.busSeats; the engine's default is the same 55).
+  var DEFAULT_BUS_SEATS = 55;
+  var BUS_SEATS_LIMIT = 200;
   var shuttleConfig = {
-    busCapacity: 55,
+    busCapacity: DEFAULT_BUS_SEATS,
     // Per-day per-bus seat overrides: busCapacities[dayIdx][busNumber] = seats.
     // Empty / missing cells fall back to busCapacity (the default).
     busCapacities: {},
@@ -2054,6 +2171,90 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     defaults: { outLeadMin: 60, retLastSlotExtendMin: 90 },
     slotOverrides: {}
   };
+
+  // ── Event settings (#58) ───────────────────────────────
+  // 1 Event: shuttles and zones on/off, and the one bus size Generate plans
+  // with. 3 Venues: no main venue. 4 Days: lunch on/off. 6 Rules: "every
+  // team plays at least 1 group game at the main venue". Each is a Setup
+  // field. A switch that is off hides what depends on it, by style only, so
+  // what was set is kept and comes back when it is switched on; Generate
+  // does not get it. At its default each sends what the page sent before.
+  function _isChecked(id, dflt) { var el = document.getElementById(id); return el ? !!el.checked : dflt; }
+  function shuttlesOn() { return _isChecked('shuttlesOn', true); }
+  // Zones (with them the people counts, the zone rules and the bus plan,
+  // which works per zone) exist only with shuttles.
+  function zonesOn() { return shuttlesOn() && _isChecked('zonesOn', true); }
+  function noMainVenue() { return _isChecked('noMainVenue', false); }
+  function lunchBreakOn() { return _isChecked('lunchBreak', true); }
+  // The lunch break as Setup has it ({ s, e } as "HH:MM"), or null when off.
+  function lunchWindow() {
+    if (!lunchBreakOn()) return null;
+    return { s: getFieldVal('lS') || '13:30', e: getFieldVal('lE') || '14:30' };
+  }
+  // The same in minutes, for buildTimeSlots: -1, -1 with no lunch break (no
+  // slot is skipped), as the engine reads lunchBreak off.
+  function lunchMinutes() {
+    var w = lunchWindow();
+    return w ? { s: toM(w.s), e: toM(w.e) } : { s: -1, e: -1 };
+  }
+  var MAIN_GROUP_GAME_MODES = ['off', 'high-priority', 'mandatory'];
+  function mainVenueGroupGame() {
+    var r = document.querySelector('input[name=mainVenueGroupGame]:checked');
+    return r && MAIN_GROUP_GAME_MODES.indexOf(r.value) !== -1 ? r.value : 'mandatory';
+  }
+  // The group-game rule as Generate applies it: off with no main venue.
+  function mainGroupGameInUse() { return noMainVenue() ? 'off' : mainVenueGroupGame(); }
+  // A team or zone block takes in the main venue only when no team has to
+  // play a group game there: while that rule is Mandatory the engine leaves
+  // the main venue out of every block (scheduler.py keep_main_open).
+  function mainVenueBlockable() { return mainGroupGameInUse() !== 'mandatory'; }
+  // The bus size box: a whole number of seats from 1 to BUS_SEATS_LIMIT.
+  // { seats, problem }: while the box is wrong, seats is the last good size.
+  function readBusSize() {
+    var el = document.getElementById('busCapacity');
+    var raw = String(el && el.value != null ? el.value : '').trim();
+    var n = /^\d+$/.test(raw) ? parseInt(raw, 10) : NaN;
+    if (!isNaN(n) && n >= 1 && n <= BUS_SEATS_LIMIT) return { seats: n, problem: '' };
+    return { seats: parseInt(shuttleConfig.busCapacity, 10) || DEFAULT_BUS_SEATS,
+             problem: 'it must be a whole number of seats from 1 to ' + BUS_SEATS_LIMIT
+               + (raw ? ' (it says \u201C' + raw + '\u201D)' : ' (the box is empty, or not a number)') };
+  }
+  // The bus size Generate is sent: the box with shuttles on. With shuttles
+  // off nothing uses it, so the default goes, as before #58.
+  function busSeatsToSend() { return shuttlesOn() ? readBusSize().seats : DEFAULT_BUS_SEATS; }
+  // Generate stops (one message, OK only, nothing changed) when the bus size
+  // can't be used. Returns false when it stopped.
+  function validateBusSize() {
+    var b = readBusSize();
+    if (!shuttlesOn() || !b.problem) return true;
+    appConfirm({
+      title: '\u26D4 Can\u2019t generate yet: check the bus size',
+      message: '<div style="font-size:13px;line-height:1.5;margin-bottom:12px">The bus size Generate plans with can\u2019t be used: '
+        + escHtml(b.problem) + '.</div>'
+        + '<div style="color:#ffd494">Fix it under Setup \u2192 1 Event, or switch shuttles off, then Generate again.</div>',
+      okLabel: 'OK',
+      hideCancel: true
+    });
+    return false;
+  }
+  // Shows and hides what the switches control. Text and style only: nothing
+  // here changes a value Generate reads.
+  function applyEventSettings() {
+    var b = document.body;
+    b.classList.toggle('no-shuttles', !shuttlesOn());
+    b.classList.toggle('no-zones', !zonesOn());
+    b.classList.toggle('no-main-venue', noMainVenue());
+    b.classList.toggle('no-lunch', !lunchBreakOn());
+    var none = noMainVenue();
+    var rules = document.getElementById('mainVenueRules');
+    if (rules) rules.classList.toggle('mv-unused', none);
+    var note = document.getElementById('mainVenueUnusedNote');
+    if (note) {
+      note.style.display = none ? '' : 'none';
+      note.textContent = none ? 'Not used: there is no main venue (3 Venues, \u201CNo main venue\u201D). '
+        + 'These settings are kept for when you choose a main venue again.' : '';
+    }
+  }
 
   // ── Per-day operating hours ────────────────────────────
   // Returns [{start:'09:00', end:'19:00'}, ...] for each tournament day.
@@ -2114,6 +2315,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // Re-runs whenever finals-day operating hours or lunch window change so the
   // option set never goes stale. The selected value is sent to the CP-SAT solver
   // as setupFields.finalTimes and drives FINAL_TARGET / THIRD_TARGET there.
+  // The time the organiser picked (or a file or a reset set) is remembered:
+  // while it is not a game time (lunch switched off, other hours) the last
+  // game time is used, and when it is one again it comes back (#58).
+  var _finalTimeWanted = '';
   function renderFinalsDropdown() {
     var sel = document.getElementById('finalTimes');
     if (!sel) return;
@@ -2121,16 +2326,16 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var dh = getDayHours();
     if (!dh.length) return;
     var lastDay = dh[dh.length - 1];
-    var lS = (document.getElementById('lS') || {}).value || '13:30';
-    var lE = (document.getElementById('lE') || {}).value || '14:30';
-    var slots = buildTimeSlots(toM(lastDay.start), toM(lastDay.end), toM(lS), toM(lE));
+    var lun = lunchMinutes();   // no lunch break: no slot is skipped (#58)
+    var slots = buildTimeSlots(toM(lastDay.start), toM(lastDay.end), lun.s, lun.e);
     var slotStrs = slots.map(toT);
     sel.innerHTML = slotStrs.map(function(s) {
       return '<option value="' + s + '">' + s + '</option>';
     }).join('');
     // Restore previous selection if still valid; otherwise default to the last slot
     // (matches the "as late as possible" intent admins expect).
-    if (slotStrs.indexOf(prev) !== -1) sel.value = prev;
+    if (_finalTimeWanted && slotStrs.indexOf(_finalTimeWanted) !== -1) sel.value = _finalTimeWanted;
+    else if (slotStrs.indexOf(prev) !== -1) sel.value = prev;
     else sel.value = slotStrs[slotStrs.length - 1] || '';
   }
 
@@ -2723,13 +2928,16 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
 
   // Check 7: every later game of a bracket starts at least REST_SAME_VENUE
   // after each of its semi-finals, or REST_VENUE_CHANGE when it is at another
-  // venue, as the solver places them (Rule 4, #46).
+  // venue, as the solver places them (Rule 4, #46). With venue-change rest
+  // off the solver keeps REST_SAME_VENUE at another venue too (#141), so the
+  // Audit passes that number (#58).
   // Covers Championship FINAL + 3rd Place, Silver/Bronze medal games, and any other
   // playoff game that is structurally downstream of its bracket's semifinals.
   // IMPORTANT: the bucket key combines division + bracket — different divisions'
   // brackets must NOT be mixed (e.g., U18 BOYS Silver and U14 GIRLS Silver are
   // independent). Mixing them would compute a meaningless cross-division latest SF.
-  function auditCheckFinalsSequencing() {
+  function auditCheckFinalsSequencing(acrossVenues) {
+    var across = acrossVenues || REST_VENUE_CHANGE;   // at another venue (#58: less with venue-change rest off)
     var violations = [];
     var byBracket = {};
     allSchedGames(sched).forEach(function(x) {
@@ -2748,7 +2956,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         // One line per later game, against the latest semi-final it is too close to.
         var worst = null;
         bucket.sfs.forEach(function(sf) {
-          var need = (sf.loc && d.loc && sf.loc !== d.loc) ? REST_VENUE_CHANGE : REST_SAME_VENUE;
+          var need = (sf.loc && d.loc && sf.loc !== d.loc) ? across : REST_SAME_VENUE;
           var ok = sf.day < d.day || (sf.day === d.day && d.timeM - sf.timeM >= need);
           if (!ok && (!worst || sf.day > worst.sf.day || (sf.day === worst.sf.day && sf.timeM > worst.sf.timeM))) {
             worst = { sf: sf, need: need };
@@ -2782,13 +2990,13 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   }
 
   function auditCheckMainVenueGuarantee(mainVenueName) {
-    var mv = (mainVenueName || 'Blanes').toLowerCase();
+    var mv = mainVenueName || 'Blanes';
     var allTeams = {}, teamHasMV = {};
     allSchedGames(sched).forEach(function(x) {
       var g = x.g;
       if (g.lbl) return; // skip PO
       if (!g.loc) return;
-      var isMV = (g.loc || '').toLowerCase().indexOf(mv) !== -1;
+      var isMV = isMainVenueName(g.loc, mv);   // the whole name, as the engine (#141)
       [g.t1, g.t2].forEach(function(t) {
         if (!t) return;
         var k = x.divName + ' | ' + t;
@@ -2847,14 +3055,26 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     row('No team double-booked (same time)', auditCheckNoDoubleBooking());
     if (rules.rest)      row('Team rest at the same venue \u2265 ' + REST_SAME_VENUE + ' min start-to-start (' + realRest(REST_SAME_VENUE) + ' min of actual rest)',
                              auditCheckRestBetweenGames(REST_SAME_VENUE));
-    if (rules.venueRest) row('Venue-change rest \u2265 ' + realRest(REST_VENUE_CHANGE) + ' min of actual rest (' + REST_VENUE_CHANGE + ' min start-to-start)'
-                             + (rules.venueRestMandatory ? '' : ' \u2014 High Priority'),
-                             auditCheckVenueChangeRest(REST_VENUE_CHANGE), !rules.venueRestMandatory);
+    // The venue-change rest is always Mandatory (#58). Switched off, a venue
+    // change still needs the same-venue rest (#141), so that is checked.
+    if (rules.venueRest) row('Venue-change rest \u2265 ' + realRest(REST_VENUE_CHANGE) + ' min of actual rest (' + REST_VENUE_CHANGE + ' min start-to-start)',
+                             auditCheckVenueChangeRest(REST_VENUE_CHANGE));
+    else if (rules.rest) row('Venue-change rest OFF: a venue change still needs ' + REST_SAME_VENUE + ' min start-to-start ('
+                             + realRest(REST_SAME_VENUE) + ' min of actual rest), as at the same venue',
+                             auditCheckVenueChangeRest(REST_SAME_VENUE));
     row('Max ' + gpd + ' games per team per day', auditCheckMaxGamesPerDay(gpd));
     row('All RR games before any playoff (per division)', auditCheckChronologicalIntegrity());
-    row('Final and later bracket games \u2265 ' + REST_SAME_VENUE + ' min after their semi-finals (' + REST_VENUE_CHANGE + ' after a venue change)', auditCheckFinalsSequencing());
+    row('Final and later bracket games \u2265 ' + REST_SAME_VENUE + ' min after their semi-finals ('
+        + (rules.venueRest ? REST_VENUE_CHANGE + ' after a venue change' : 'also after a venue change: venue-change rest OFF') + ')',
+        auditCheckFinalsSequencing(poRestAcrossVenues(rules.venueRest)));
     row('No duplicate RR matchups', auditCheckNoDuplicateMatchups());
-    row('Every team plays \u22651 RR game at main venue (' + rules.mainVenue + ')', auditCheckMainVenueGuarantee(rules.mainVenue));
+    // "Every team plays at least 1 group game at the main venue" (#58): a
+    // break when Mandatory, a note when High Priority, no row when it is off
+    // or there is no main venue.
+    var mvg = mainGroupGameInUse();
+    if (mvg !== 'off') row('Every team plays \u22651 RR game at main venue (' + rules.mainVenue + ')'
+                             + (mvg === 'high-priority' ? ' \u2014 High Priority' : ''),
+                             auditCheckMainVenueGuarantee(rules.mainVenue), mvg === 'high-priority');
     row('Every game within its division\u2019s mandatory venues', auditCheckMandatoryVenues());
 
     // Stats
@@ -2900,9 +3120,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var stats = report.stats;
     // Compute shuttle-risk summary inline so the audit modal surfaces RED/YELLOW
     // counts without forcing the admin to export the workbook.
+    // Not with zones off (#58): the bus plan works per zone.
     var shuttleSummary = null;
     try {
-      var rpt = _shuttleBuildReport();
+      var rpt = zonesOn() ? _shuttleBuildReport() : null;
       if (rpt) shuttleSummary = rpt.summary.all;
     } catch (e) { /* leave null */ }
     var html = ''
@@ -3015,10 +3236,11 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         || ((divGirls(a) ? 1 : 0) - (divGirls(b) ? 1 : 0))
         || a.localeCompare(b);
     });
-    var mv = (getRuleToggles().mainVenue || '').toLowerCase();
+    // The main venue first (its whole name, #141); none with no main venue (#58).
+    var mv = noMainVenue() ? '' : (getRuleToggles().mainVenue || '');
     venues.sort(function(a, b) {
-      var am = (mv && a.toLowerCase().indexOf(mv) !== -1) ? 0 : 1;
-      var bm = (mv && b.toLowerCase().indexOf(mv) !== -1) ? 0 : 1;
+      var am = isMainVenueName(a, mv) ? 0 : 1;
+      var bm = isMainVenueName(b, mv) ? 0 : 1;
       return (am - bm) || a.localeCompare(b);
     });
 
@@ -3305,14 +3527,22 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     lines.push('1. Every team plays every other team in its group exactly once (round robin)');
     lines.push('2. No team can be in two games at the same time on any day');
     lines.push('3. All round-robin games for a division must complete BEFORE any of that division\'s playoff games');
-    lines.push('4. The later games of a bracket (Final, 3rd Place, medal games) start at least ' + REST_SAME_VENUE + ' min after each of its semi-finals start, or ' + REST_VENUE_CHANGE + ' min when they are at another venue');
+    lines.push('4. The later games of a bracket (Final, 3rd Place, medal games) start at least ' + REST_SAME_VENUE + ' min after each of its semi-finals start'
+      + (rules.venueRest ? ', or ' + REST_VENUE_CHANGE + ' min when they are at another venue' : ', at the same venue or another (venue-change rest is OFF)'));
     lines.push('5. Max **' + gpd + '** games per team per day');
     if (rules.rest)      lines.push('6. At the same venue, a team\'s games on the same day start at least **' + REST_SAME_VENUE + ' min apart** (one free slot, ' + realRest(REST_SAME_VENUE) + ' min of actual rest)');
     if (rules.venueRest) lines.push('7. At least **' + realRest(REST_VENUE_CHANGE) + ' min of actual rest** (' + REST_VENUE_CHANGE + ' min start-to-start) when a team switches venues between same-day games — time for the team to pack, travel, eat, and warm up at the new venue');
-    lines.push('8. Lunch break **' + lS + '–' + lE + '** — no games start during this window');
+    // Venue-change rest off still keeps the same-venue rest (#58).
+    else if (rules.rest) lines.push('7. Venue-change rest is OFF: a team that switches venues between same-day games still needs the same-venue rest (**' + REST_SAME_VENUE + ' min start-to-start**)');
+    var mvNone = noMainVenue(), mvGroup = mainGroupGameInUse();
+    lines.push(lunchBreakOn() ? '8. Lunch break **' + lS + '–' + lE + '** — no games start during this window'
+      : '8. No lunch break — games may start in any slot of the day');
     lines.push('9. Each group has at most ' + MAX_GROUP_SIZE + ' teams');
     lines.push('10. Court capacity: no more games per slot than courts available');
-    lines.push('10b. Every team plays at least **one RR game at the main venue** (**' + (rules.mainVenue || 'Blanes') + '**)');
+    // The main-venue group game (#58): Mandatory, High Priority or off.
+    if (mvNone) lines.push('10b. There is **no main venue**: all venues are equal, and no rule keeps a game at one venue');
+    else if (mvGroup === 'mandatory') lines.push('10b. Every team plays at least **one RR game at the main venue** (**' + (rules.mainVenue || 'Blanes') + '**)');
+    else if (mvGroup === 'high-priority') lines.push('10b. Every team SHOULD play at least one RR game at the main venue (**' + (rules.mainVenue || 'Blanes') + '**) (High Priority — soft preference; a team that misses it is not a violation)');
     lines.push('10c. **PO-day safety:** If a division has playoff games (SFs) on a day, each team in that division should play at most **' + (gpd - 1) + ' RR games** on that day — so an advancing team doesn\'t exceed ' + gpd + ' total games (RR + SF)');
     var nbdEl = document.getElementById('ruleNoBlankDay');
     if (nbdEl && nbdEl.checked) {
@@ -3321,7 +3551,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var mvName = rules.mainVenue || 'Blanes';
     var secName = rules.secondaryVenue || '';
     function _vexLine(num, label, on, mode) {
-      if (!on) return null;
+      if (!on || mvNone) return null;
       if (mode === 'high-priority') {
         var fallback = secName ? (mvName + ' → ' + secName + ' → anywhere') : (mvName + ' → anywhere');
         return num + '. ' + label + ' SHOULD be at the main venue (High Priority — soft preference, fallback order: ' + fallback + ')';
@@ -3332,7 +3562,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var l12 = _vexLine(12, '3rd Place',  rules.mainVenue3rd,   rules.mainVenue3rdMode);
     var l_sf = _vexLine(13, 'Semifinals', rules.mainVenueSF,   rules.mainVenueSFMode);
     if (l11) lines.push(l11);
-    lines.push('11b. Show courts: ' + _showCourtsSummary());
+    if (!mvNone) lines.push('11b. Show courts: ' + _showCourtsSummary());
     if (l12) lines.push(l12);
     if (l_sf) lines.push(l_sf);
     if (venueRules && venueRules.length) {
@@ -3352,9 +3582,11 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     if (Array.isArray(teamVenueRules) && teamVenueRules.length) {
       var _tvrMvEl = document.getElementById('mainVenue');
       var _tvrMainVenue = (_tvrMvEl && _tvrMvEl.value) ? _tvrMvEl.value.trim().toLowerCase() : 'blanes';
+      // The main venue leaves a block only while its group game is Mandatory (#58).
+      var _tvrKeepMain = !mainVenueBlockable();
       teamVenueRules.forEach(function(r) {
         var venues = (Array.isArray(r.venues) ? r.venues : [])
-          .filter(function(v) { return v && v.toLowerCase() !== _tvrMainVenue; });
+          .filter(function(v) { return v && !(_tvrKeepMain && isMainVenueName(v, _tvrMainVenue)); });
         var teams = Array.isArray(r.teams) ? r.teams : [];
         if (!venues.length || !teams.length) return;
         var teamLabels = teams.map(function(t) { return t.team + ' (' + t.div + ')'; }).join('; ');
@@ -3390,16 +3622,21 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     lines.push('');
     lines.push('## Soft Preferences (not hard rules — won\'t fail the audit, but inform what a "good" schedule looks like)');
     lines.push('');
-    lines.push('1. **Blanes priority by age/gender:** Older age groups and boys should get MORE Blanes games than younger/girls. Priority order (highest to lowest): U18 BOYS > U18 GIRLS > U16 BOYS > U16 GIRLS > U14 BOYS > U14 GIRLS > U12 MIXED');
-    lines.push('2. **Blanes saturation:** ' + (rules.mainVenue || 'Blanes') + ' should be at or near 100% capacity at all times — never send a game to an external venue when ' + (rules.mainVenue || 'Blanes') + ' has an empty court at that time slot');
-    lines.push('3. **Finals day atmosphere:** Championship Finals and 3rd Place games should be at prime ' + (rules.mainVenue || 'Blanes') + ' time slots (late afternoon, e.g. 16:00–17:30), not morning slots');
+    if (mvNone) {
+      lines.push('1. **No main venue:** all venues are equal, so no venue is preferred for any division or round');
+    } else {
+      lines.push('1. **Blanes priority by age/gender:** Older age groups and boys should get MORE Blanes games than younger/girls. Priority order (highest to lowest): U18 BOYS > U18 GIRLS > U16 BOYS > U16 GIRLS > U14 BOYS > U14 GIRLS > U12 MIXED');
+      lines.push('2. **Blanes saturation:** ' + (rules.mainVenue || 'Blanes') + ' should be at or near 100% capacity at all times — never send a game to an external venue when ' + (rules.mainVenue || 'Blanes') + ' has an empty court at that time slot');
+      lines.push('3. **Finals day atmosphere:** Championship Finals and 3rd Place games should be at prime ' + (rules.mainVenue || 'Blanes') + ' time slots (late afternoon, e.g. 16:00–17:30), not morning slots');
+    }
     lines.push('');
 
     // Config
     lines.push('## Configuration');
     lines.push('');
     lines.push('- **Dates:** ' + nDays + ' days');
-    lines.push('- **Main venue:** ' + (rules.mainVenue || 'Blanes'));
+    lines.push('- **Main venue:** ' + (mvNone ? 'none (all venues are equal)' : (rules.mainVenue || 'Blanes')
+      + ' (every team plays a group game there: ' + (mvGroup === 'off' ? 'Off' : mvGroup === 'high-priority' ? 'High Priority' : 'Mandatory') + ')'));
     lines.push('- **Courts:** ' + crts.length + ' total');
     Object.keys(venueMap).forEach(function(v) {
       lines.push('  - ' + v + ': ' + venueMap[v].length + ' court' + (venueMap[v].length === 1 ? '' : 's') + ' (' + venueMap[v].join(', ') + ')');
@@ -3408,10 +3645,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     dayHours.forEach(function(h, i) {
       lines.push('  - Day ' + (i+1) + ': ' + h.start + ' – ' + h.end);
     });
-    lines.push('- **Lunch break:** ' + lS + ' – ' + lE);
+    lines.push('- **Lunch break:** ' + (lunchBreakOn() ? lS + ' – ' + lE : 'none'));
     lines.push('- **Max games/team/day:** ' + gpd);
     lines.push('- **Team rest (' + REST_SAME_VENUE + ' min start-to-start at the same venue):** ' + (rules.rest ? 'ON' : 'OFF'));
-    lines.push('- **Venue-change rest (' + realRest(REST_VENUE_CHANGE) + ' min actual rest, ' + REST_VENUE_CHANGE + ' min start-to-start):** ' + (rules.venueRest ? 'ON (' + (rules.venueRestMandatory ? 'Mandatory' : 'High Priority') + ')' : 'OFF'));
+    lines.push('- **Venue-change rest (' + realRest(REST_VENUE_CHANGE) + ' min actual rest, ' + REST_VENUE_CHANGE + ' min start-to-start):** ' + (rules.venueRest ? 'ON (Mandatory)' : 'OFF' + (rules.rest ? ' (a venue change still needs the same-venue rest)' : '')));
     lines.push('');
 
     // Divisions
@@ -3594,6 +3831,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     lateArrival:   ['late-arrival note', 'late-arrival notes', 'about a team or day not in your setup'],
     trainingGame:  ['training game request', 'training game requests', 'that match no team or group']
   };
+  // The setup check's notes about settings, not old entries (#58): a playoff
+  // game a venue block leaves no place for, and main-venue settings that are
+  // not used (no main venue, a main or second venue that is not a venue).
+  var SETTING_NOTE_KINDS = { mainVenueClash: 'clash', mainVenue: 'unused', secondVenue: 'unused' };
   var _setupUseAsked = 0;
   var _setupUseTimer = null;
   var _setupUseState = null;   // null, 'checking', { leftovers: [...] } or { notChecked: why }
@@ -3658,12 +3899,19 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       [cfg.teamAvailability.length, 'late-arrival rule', 'late-arrival rules']
     ].filter(function(r) { return r[0] > 0; }).map(function(r) { return _count(r[0], r[1], r[2]); });
     var zones = forTeams(cfg.teamZones), pax = forTeams(cfg.teamPax);
+    // Shuttles as Generate gets them (#58): off, zones off, or the zones and
+    // people counts it balances with, and the bus size.
+    var shuttles = !shuttlesOn() ? 'off'
+      : (!zonesOn() ? 'zones off'
+        : (zones || pax) ? _count(zones, 'zone', 'zones') + ' · ' + _count(pax, 'people count', 'people counts') : 'none set')
+        + ' · bus size ' + _count(sf.busSeats, 'seat', 'seats');
     var rows = [
       ['Teams', nTeams + ' in ' + _count(cfg.divisions.length, 'division', 'divisions')],
       ['Venues', _count(cfg.sites.length, 'venue', 'venues') + ' · ' + _count(nCourts, 'court', 'courts')
-        + ' · ' + _count(parseInt(sf.nDays, 10) || 0, 'day', 'days') + ' · lunch ' + sf.lS + '–' + sf.lE],
+        + ' · ' + _count(parseInt(sf.nDays, 10) || 0, 'day', 'days') + ' · ' + (sf.lunchBreak === false ? 'no lunch break' : 'lunch ' + sf.lS + '–' + sf.lE)
+        + (sf.noMainVenue ? ' · no main venue' : '')],
       ['Rules', rules.length ? rules.join(' · ') : 'none'],
-      ['Shuttles', (zones || pax) ? _count(zones, 'zone', 'zones') + ' · ' + _count(pax, 'people count', 'people counts') : 'none set']
+      ['Shuttles', shuttles]
     ];
     var html = '<div class="stitle">What Generate will use</div><div class="setup-use-rows">'
       + rows.map(function(r) { return '<span class="k">' + r[0] + '</span><span>' + escHtml(r[1]) + '</span>'; }).join('')
@@ -3674,24 +3922,41 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     } else if (st && st.notChecked) {
       html += '<div class="setup-use-note">Old entries were not checked: ' + escHtml(st.notChecked) + '.</div>';
     } else if (st && st.leftovers && st.leftovers.length) {
-      var byKind = {}, order = [];
-      st.leftovers.forEach(function(it) {
-        var k = (it && it.kind) || 'other';
-        if (!byKind[k]) { byKind[k] = []; order.push(k); }
-        byKind[k].push(it && it.text);
-      });
+      // Three kinds of note (#58), each under its own heading: settings that
+      // clash (the games Generate will leave out), settings that are set but
+      // not used, and old entries that match nothing today.
+      var parts = { clash: [], unused: [], old: [] };
+      st.leftovers.forEach(function(it) { parts[SETTING_NOTE_KINDS[it && it.kind] || 'old'].push(it); });
       var li = function(t) { return '<li>' + escHtml(t) + '</li>'; };
-      var items = order.map(function(k) {
-        var texts = byKind[k], g = LEFTOVER_GROUPS[k];
-        if (texts.length === 1 || !g) return texts.map(li).join('');
-        var open = !!_setupUseOpen[k];
-        return '<li>' + _count(texts.length, g[0], g[1]) + ' ' + g[2]
-          + ' <button type="button" class="setup-use-show" data-kind="' + k + '">' + (open ? 'hide' : 'show') + '</button>'
-          + (open ? '<ul>' + texts.map(li).join('') + '</ul>' : '') + '</li>';
-      }).join('');
-      var n = st.leftovers.length;
-      html += '<div class="setup-use-warn">⚠ ' + _count(n, 'entry doesn’t', 'entries don’t')
-        + ' match today’s setup. Generate won’t use ' + (n === 1 ? 'it' : 'them') + ':<ul>' + items + '</ul></div>';
+      var plainList = function(list) { return '<ul>' + list.map(function(it) { return li(it && it.text); }).join('') + '</ul>'; };
+      if (parts.clash.length) {
+        html += '<div class="setup-use-clash">⛔ <b>Settings that clash.</b> As they stand, '
+          + (parts.clash.length === 1 ? 'this game' : 'these games') + ' can’t be placed, so Generate will leave '
+          + (parts.clash.length === 1 ? 'it' : 'them') + ' out:' + plainList(parts.clash) + '</div>';
+      }
+      if (parts.unused.length) {
+        html += '<div class="setup-use-unused">⚠ <b>Settings not used.</b> They are set, but with today’s setup Generate won’t use them:'
+          + plainList(parts.unused) + '</div>';
+      }
+      if (parts.old.length) {
+        var byKind = {}, order = [];
+        parts.old.forEach(function(it) {
+          var k = (it && it.kind) || 'other';
+          if (!byKind[k]) { byKind[k] = []; order.push(k); }
+          byKind[k].push(it && it.text);
+        });
+        var items = order.map(function(k) {
+          var texts = byKind[k], g = LEFTOVER_GROUPS[k];
+          if (texts.length === 1 || !g) return texts.map(li).join('');
+          var open = !!_setupUseOpen[k];
+          return '<li>' + _count(texts.length, g[0], g[1]) + ' ' + g[2]
+            + ' <button type="button" class="setup-use-show" data-kind="' + k + '">' + (open ? 'hide' : 'show') + '</button>'
+            + (open ? '<ul>' + texts.map(li).join('') + '</ul>' : '') + '</li>';
+        }).join('');
+        var n = parts.old.length;
+        html += '<div class="setup-use-warn">⚠ ' + _count(n, 'entry doesn’t', 'entries don’t')
+          + ' match today’s setup. Generate won’t use ' + (n === 1 ? 'it' : 'them') + ':<ul>' + items + '</ul></div>';
+      }
     }
     el.innerHTML = html;
   }
@@ -3801,23 +4066,24 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     if (!el) return;
     el.innerHTML = '';
     var mainVenueName = (document.getElementById('mainVenue').value || '').trim() || 'Blanes';
-    var mainVenueLower = mainVenueName.toLowerCase();
     var siteNames = sites.map(function(s) { return s.name; }).filter(Boolean);
     zoneVenueRules.forEach(function(rule, idx) {
       // Zone dropdown (White / Black)
       var zoneOpts =
           '<option value="white"' + (rule.zone === 'white' ? ' selected' : '') + '>White</option>'
         + '<option value="black"' + (rule.zone === 'black' ? ' selected' : '') + '>Black</option>';
-      // Venue checkboxes (built from sites[]; main venue disabled — blocking
-      // it would break the at-least-one-Blanes RR guarantee)
+      // Venue checkboxes (built from sites[]). The main venue can't be
+      // blocked while every team must play a group game there (Mandatory):
+      // the engine leaves it out of the block then (#58).
       var venuesList = rule.venues || [];
+      var mainLocked = !mainVenueBlockable();
       var venueChecks = siteNames.length
         ? siteNames.map(function(v) {
             var esc = v.replace(/"/g,'&quot;');
-            var isMain = v.toLowerCase() === mainVenueLower;
+            var isMain = mainLocked && isMainVenueName(v, mainVenueName);
             var checked = !isMain && venuesList.indexOf(v) !== -1 ? ' checked' : '';
             var disabled = isMain ? ' disabled' : '';
-            var label = isMain ? ' <span style="opacity:.55;font-size:11px">(main — not blockable)</span>' : '';
+            var label = isMain ? ' <span style="opacity:.55;font-size:11px">(main venue: not blockable while every team must play a group game there)</span>' : '';
             return '<label style="display:inline-flex;align-items:center;gap:4px;margin-right:12px;cursor:' + (isMain ? 'not-allowed' : 'pointer') + (isMain ? ';opacity:0.55' : '') + '">'
               + '<input type="checkbox" class="zvr-venue" data-idx="' + idx + '" data-venue="' + esc + '"' + checked + disabled + '>'
               + v + label + '</label>';
@@ -3968,7 +4234,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       el.innerHTML = '<div style="opacity:.65;font-style:italic;padding:6px;font-size:12px">No buses assigned yet — fill the fleet matrix above first.</div>';
       return;
     }
-    var def = parseInt(shuttleConfig.busCapacity, 10) || 55;
+    var def = parseInt(shuttleConfig.busCapacity, 10) || DEFAULT_BUS_SEATS;
     var rowStyle = 'padding:4px 8px;border-bottom:1px solid rgba(255,255,255,.04);font-size:12px';
     var thStyle  = 'padding:6px 8px;text-align:right;color:var(--g);font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:1.2px;border-bottom:1px solid var(--b)';
     var html = '<table style="width:100%;border-collapse:collapse;background:rgba(255,255,255,.02);border:1px solid var(--b);border-radius:6px;overflow:hidden">'
@@ -4038,7 +4304,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var cap = document.getElementById('busCapacity');
     var out = document.getElementById('outLeadMin');
     var ret = document.getElementById('retLastSlotExtendMin');
-    if (cap) cap.value = shuttleConfig.busCapacity || 55;
+    if (cap) cap.value = shuttleConfig.busCapacity || DEFAULT_BUS_SEATS;
     if (out) out.value = (shuttleConfig.defaults && shuttleConfig.defaults.outLeadMin) || 60;
     if (ret) ret.value = (shuttleConfig.defaults && shuttleConfig.defaults.retLastSlotExtendMin) || 90;
   }
@@ -4046,10 +4312,12 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var cap = document.getElementById('busCapacity');
     var out = document.getElementById('outLeadMin');
     var ret = document.getElementById('retLastSlotExtendMin');
+    // The bus size (#58): kept only when it is a size Generate can use, so
+    // the bus plan and Generate always have the same one.
     if (cap) cap.addEventListener('input', function() {
-      var v = parseInt(this.value, 10);
-      if (Number.isFinite(v) && v > 0) {
-        shuttleConfig.busCapacity = v;
+      var b = readBusSize();
+      if (!b.problem) {
+        shuttleConfig.busCapacity = b.seats;
         renderShuttleCapacityMatrix(); // placeholders + totals depend on the default
       }
     });
@@ -4108,14 +4376,17 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       teamPanel += _notInSetupNote('team list', _goneTeams(rule.teams));
 
       // Venue checkboxes (blocked venues)
+      // The main venue can't be blocked while every team must play a group
+      // game there (Mandatory): the engine leaves it out of the block (#58).
       var mvNow = (document.getElementById('mainVenue') || {}).value || 'Blanes';
+      var mainLocked = !mainVenueBlockable();
       var venueChecks = siteNames.length
         ? siteNames.map(function(v) {
             var esc = v.replace(/"/g, '&quot;');
-            var isMain = (v || '').toLowerCase() === (mvNow || '').toLowerCase();
-            var checked = rule.venues.indexOf(v) !== -1 ? ' checked' : '';
+            var isMain = mainLocked && isMainVenueName(v, mvNow);
+            var checked = !isMain && rule.venues.indexOf(v) !== -1 ? ' checked' : '';
             var disabledAttr = isMain ? ' disabled' : '';
-            var tooltip = isMain ? ' title="Main venue cannot be blocked (Blanes guarantee)"' : '';
+            var tooltip = isMain ? ' title="The main venue can\u2019t be blocked while every team must play a group game there (6 Rules)"' : '';
             return '<label style="display:inline-flex;align-items:center;gap:4px;margin-right:12px;cursor:' + (isMain ? 'not-allowed' : 'pointer') + ';' + (isMain ? 'opacity:0.45' : '') + '"' + tooltip + '>'
               + '<input type="checkbox" class="tvr-venue" data-idx="' + idx + '" data-venue="' + esc + '"' + checked + disabledAttr + '>'
               + v + (isMain ? ' (cannot block)' : '') + '</label>';
@@ -4234,7 +4505,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       var already = venueRules.some(function(r) { return r.divName === d.name; });
       if (already) return;
       var n = d.name.toUpperCase(), isGirls = /GIRL|WOMEN/.test(n);
-      if (!isGirls && n.indexOf('18') !== -1) {
+      // With no main venue (#58) there is no main venue to keep U18 BOYS at.
+      if (!isGirls && n.indexOf('18') !== -1 && !noMainVenue()) {
         venueRules.push({ divName: d.name, venues: [main], mode: 'mandatory' });
       }
       // All other categories start as Flexible (no rule entry)
@@ -5140,7 +5412,11 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     // Read current rule state so the description reflects what is actually active
     var ruleRest      = document.getElementById('ruleRest') && document.getElementById('ruleRest').checked;
     var ruleVR        = document.getElementById('ruleVenueRest') && document.getElementById('ruleVenueRest').checked;
-    var vrMandatory   = document.getElementById('venueRestModeMandatory') && document.getElementById('venueRestModeMandatory').checked;
+    // The event settings (#58): no lunch break, no main venue, and the
+    // main-venue group game (Off / High Priority / Mandatory).
+    var lun           = lunchMinutes();
+    var mvNone        = noMainVenue();
+    var mvGroup       = mainGroupGameInUse();
     var ruleNBD       = !!(document.getElementById('ruleNoBlankDay') && document.getElementById('ruleNoBlankDay').checked);
     var mvFinal       = document.getElementById('mainVenueFinal') && document.getElementById('mainVenueFinal').checked;
     var mv3rd         = document.getElementById('mainVenue3rd')   && document.getElementById('mainVenue3rd').checked;
@@ -5164,25 +5440,25 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
 
     var pillList = [
       'Slot interval: ' + SLOT_MINUTES + ' min',
-      'Lunch: ' + lS + '\u2013' + lE,
+      lunchBreakOn() ? 'Lunch: ' + lS + '\u2013' + lE : 'No lunch break',
       'Tournament days: ' + nDays,
       'Round-robin days: ' + rrDays,
       'Max games / team / day: ' + maxGPD,
       'Games / team (tournament): ' + (function() { var g = readGamesPerTeam(); return g.problems.length ? 'not set' : g.min + '–' + g.max; })(),
       'Max group size: 5',
       'Courts: ' + crts.length,
-      'Main venue: ' + mv
+      mvNone ? 'No main venue' : 'Main venue: ' + mv
     ];
-    if (secV) pillList.push('Secondary venue: ' + secV);
+    if (secV && !mvNone) pillList.push('Secondary venue: ' + secV);
     var pills = pillList.map(pill).join('');
 
     // Build per-day slot pills
     var regularSlots = buildTimeSlots(
-      toM(dayHours[0].start), toM(dayHours[0].end), toM(lS), toM(lE)
+      toM(dayHours[0].start), toM(dayHours[0].end), lun.s, lun.e
     ).map(function(m) { return toT(m); });
     var finalHours = dayHours[dayHours.length - 1];
     var finalSlots = buildTimeSlots(
-      toM(finalHours.start), toM(finalHours.end), toM(lS), toM(lE)
+      toM(finalHours.start), toM(finalHours.end), lun.s, lun.e
     ).map(function(m) { return toT(m); });
     var slotsMatch = regularSlots.join() === finalSlots.join();
     var slotHtml = regularSlots.map(pill).join('');
@@ -5257,7 +5533,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<p>Every game is placed at one of these fixed <strong>' + SLOT_MINUTES + '-minute slots</strong>:</p>'
       + '<div class="algo-config" style="margin-bottom:0">' + slotHtml + '</div>'
       + finalSlotHtml
-      + '<p style="margin-top:8px">The lunch window (<strong>' + lS + '\u2013' + lE + '</strong>) is blocked automatically. '
+      + '<p style="margin-top:8px">' + (lunchBreakOn() ? 'The lunch window (<strong>' + lS + '\u2013' + lE + '</strong>) is blocked automatically. '
+        : 'There is <strong>no lunch break</strong> (Setup \u2192 4 Days): the games go on all day, one slot after another. ')
       + 'No game can start outside a day\'s configured operating hours.</p></div>'
 
       // ── 3. Game Spread + Daily Limits ──────────────────────────────────────
@@ -5266,7 +5543,12 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<p><strong>Rule 5 — Max games per team per day:</strong> at most <strong>' + maxGPD + '</strong>. Configurable in Setup \u2192 5 Games under <em>Max games per team per day</em>.</p>'
       + '<p><strong>Rule 5b — Games per team (whole tournament):</strong> ' + esc(_gamesPerTeamSummary()) + ' Configurable in Setup under <em>Games per team</em>.</p>'
       + '<p><strong>Rule 10 — Court capacity:</strong> at most one game per court per time slot.</p>'
-      + '<p><strong>Rule 10b — Main-venue guarantee:</strong> every team plays at least <strong>one round-robin game</strong> at <strong>' + mv + '</strong>. The engine guarantees this even when the team\'s division is otherwise scheduled at external courts.</p>'
+      + '<p><strong>Rule 10b — Main-venue guarantee</strong> (Setup \u2192 6 Rules): '
+        + (mvNone ? 'there is <strong>no main venue</strong> (Setup \u2192 3 Venues), so this rule is not used.'
+          : mvGroup === 'off' ? '<strong>Off</strong>: a team may play all its group games away from <strong>' + mv + '</strong>.'
+          : mvGroup === 'high-priority' ? '<strong>High Priority</strong>: the engine tries hard to give every team at least <strong>one round-robin game</strong> at <strong>' + mv + '</strong>; a team that gets none is named in the rule check, and it is not a broken rule.'
+          : '<strong>Mandatory</strong>: every team plays at least <strong>one round-robin game</strong> at <strong>' + mv + '</strong>. The engine guarantees this even when the team\'s division is otherwise scheduled at external courts.')
+      + '</p>'
       + '<p><strong>Rule 10c — PO-day safety:</strong> on a day where a division has playoff games (semi-finals or finals), each team in that division plays at most <strong>' + Math.max(0, maxGPD - 1) + '</strong> round-robin games on that day. This caps an advancing team\'s total games per day at maxGPD (RR + playoff).</p>'
       + '<p><strong>Rule 3 — RR before playoffs (per division):</strong> all of a division\'s round-robin games must complete before any of that division\'s playoff games begin. Different divisions may run RR and playoffs on the same day if their schedules permit.</p>'
       + '<p>If the engine cannot fit every game within these constraints, the remaining games are shown as '
@@ -5284,13 +5566,13 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<p style="margin-top:10px"><strong>Rule 7 — Venue Change Rest (' + realRest(REST_VENUE_CHANGE) + ' min actual rest)</strong> ' + on(ruleVR) + '<br>'
       + (ruleVR
           ? 'When a team\'s next game is at a <em>different venue</em>, the team must have at least <strong>' + realRest(REST_VENUE_CHANGE) + ' minutes of actual rest</strong> between the end of the previous game and the tip-off of the next one (' + REST_VENUE_CHANGE + ' min start-to-start). '
-            + 'Mode: <strong>' + (vrMandatory ? 'Mandatory' : 'High Priority') + '</strong>. '
-            + (vrMandatory
-                ? 'Hard constraint — any game that cannot satisfy the gap is left unscheduled rather than violating the rule.'
-                : 'The full scheduler keeps this rest as Mandatory anyway (it has no High Priority version); only the rule check after Generate and the Audit list a short venue change as a note.')
-          : 'Currently <em>OFF</em> — there is <strong>no rest at all</strong> between games at two different venues: the same-venue rest (Rule 6) does not cover a change of venue, so a team may play one slot after another at two venues.')
+            + 'Hard constraint (Mandatory) — any game that cannot satisfy the gap is left unscheduled rather than violating the rule.'
+          : ruleRest
+          ? 'Currently <em>OFF</em> — a change of venue still keeps the same-venue rest (Rule 6): the games start at least <strong>' + REST_SAME_VENUE + ' min apart</strong> (one free slot), so a team never plays one slot after another at two venues.'
+          : 'Currently <em>OFF</em>, and Rule 6 is off too — there is <strong>no rest at all</strong> between games at two different venues: a team may play one slot after another at two venues.')
       + '</p>'
-      + '<p style="margin-top:10px"><strong>Rule 4 — Semi-final timing:</strong> the later games of a bracket (Final, 3rd Place, or medal) begin at least <strong>' + REST_SAME_VENUE + ' min after</strong> each of its semi-finals starts, or ' + REST_VENUE_CHANGE + ' min when they are at another venue.</p>'
+      + '<p style="margin-top:10px"><strong>Rule 4 — Semi-final timing:</strong> the later games of a bracket (Final, 3rd Place, or medal) begin at least <strong>' + REST_SAME_VENUE + ' min after</strong> each of its semi-finals starts'
+        + (ruleVR ? ', or ' + REST_VENUE_CHANGE + ' min when they are at another venue.' : ', at the same venue or another (venue-change rest is OFF).') + '</p>'
       + '<p style="margin-top:10px"><strong>Daily Game Distribution (No Blank Days)</strong> ' + on(ruleNBD) + '<br>'
       + (ruleNBD
           ? 'The solver minimizes blank days (a team having 0 games on a day). Any blanks that survive are auto-filled with <strong>training games</strong> &mdash; pairing two same-division teams on the same day on a free court. Training games are flagged distinctly in the schedule and Excel export, are excluded from standings, brackets, and the audit. If a team has no same-division partner on its blank day (odd-team-out or no free slot), it is flagged in red in the Schedule view for manual handling.'
@@ -5314,7 +5596,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<p><strong>Modes &amp; interactions:</strong></p><ul>'
       + '<li><strong>Mandatory</strong> — the team cannot be placed at the blocked venues in group games (hard constraint), and the playoff games of its <strong>whole group</strong> are kept off those venues too, because who goes through is not known yet.</li>'
       + '<li><strong>High Priority</strong> — the team should avoid the blocked venues in group games; soft penalty so the engine falls back to those venues only when no better slot exists. Playoffs are not affected.</li>'
-      + '<li>The main venue <strong>(' + mv + ')</strong> cannot be blocked — every team must play at least one RR there.</li>'
+      + (mvNone ? '<li>There is no main venue: every venue can be blocked.</li>'
+        : mvGroup === 'mandatory' ? '<li>The main venue <strong>(' + mv + ')</strong> cannot be blocked — every team must play at least one RR there (Rule 10b, Mandatory).</li>'
+        : '<li>The main venue <strong>(' + mv + ')</strong> can be blocked, because Rule 10b is not Mandatory. A Final, 3rd place or semi-final that must be at ' + mv + ' (Mandatory) can then have nowhere to go: the panel above the Generate button names it.</li>')
       + '<li>Combines with a division’s Mandatory venue list: effective allowed = division Mandatory venues minus the blocked venues.</li>'
       + '</ul>'
       + (Array.isArray(teamVenueRules) && teamVenueRules.length
@@ -5332,6 +5616,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       // ── 6. Venue Exclusivity ───────────────────────────────────────────────
       + '<div class="algo-section"><h4>Venue Exclusivity (Final / 3rd / Semi-finals) <span style="font-weight:400;font-size:11px">(Setup \u2192 6 Rules \u2192 At the main venue)</span></h4>'
       + '<p>Each playoff category has its own toggle. When ON, choose between <strong>Mandatory</strong> (hard) and <strong>High Priority</strong> (soft, falls back to the Secondary Venue then to anywhere). When OFF, the game can land on any allowed court.</p>'
+      + (mvNone ? '<p style="color:#fbbf24"><strong>Not used:</strong> there is no main venue (Setup \u2192 3 Venues), so none of these settings is used. They are kept for when you choose a main venue again.</p>' : '')
       + '<p><strong>Main venue:</strong> <strong>' + mv + '</strong>'
         + (secV ? ' &middot; <strong>Secondary venue:</strong> <strong>' + secV + '</strong>' : ' &middot; <em>Secondary venue not configured</em>')
         + '</p>'
@@ -5375,7 +5660,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<p><strong>Semi-final timing:</strong> the engine tries up to three placement options in order of preference — '
       + 'SFs on the day before the final (freeing the finals day), SFs on the finals day at external courts (main venue reserved for medals), '
       + 'and SFs on the finals day with a fallback to main venue if external courts are full. '
-      + 'The Championship Final and 3rd Place game always start at least <strong>' + REST_SAME_VENUE + ' minutes</strong> after their semi-finals begin (' + REST_VENUE_CHANGE + ' at another venue).</p>'
+      + 'The Championship Final and 3rd Place game always start at least <strong>' + REST_SAME_VENUE + ' minutes</strong> after their semi-finals begin ('
+      + (ruleVR ? REST_VENUE_CHANGE + ' at another venue' : 'at another venue too: venue-change rest is OFF') + ').</p>'
       + '<p><strong>Finals target slot:</strong> <em>' + esc(finalTimesVal) + '</em>. '
       + 'Each Championship Final is pulled toward this slot by a symmetric distance penalty; 3rd Place games target the slot one step earlier (' + esc(_xlsxThirdTargetLabel(finalTimesVal)) + '). '
       + 'Older brackets (U18 first) get priority for the Finals slot when capacity is tight; younger brackets overflow one slot earlier. '
@@ -5405,23 +5691,28 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<li>\u2705 <strong>Rule 1 \u2014 RR completeness.</strong> Within every group, every team plays every other team exactly once.</li>'
       + '<li>\u2705 <strong>Rule 2 \u2014 No double-booking.</strong> A team is never on two courts at the same time, and never plays against itself.</li>'
       + '<li>\u2705 <strong>Rule 3 \u2014 RR before playoffs (per division).</strong> A division\'s round-robin completes before any of its playoff games begin.</li>'
-      + '<li>\u2705 <strong>Rule 4 \u2014 Semi-final timing.</strong> The Final and 3rd Place games begin at least ' + REST_SAME_VENUE + ' min after their semi-finals (' + REST_VENUE_CHANGE + ' at another venue).</li>'
+      + '<li>\u2705 <strong>Rule 4 \u2014 Semi-final timing.</strong> The Final and 3rd Place games begin at least ' + REST_SAME_VENUE + ' min after their semi-finals ('
+      + (ruleVR ? REST_VENUE_CHANGE + ' at another venue' : 'at another venue too: venue-change rest is OFF') + ').</li>'
       + '<li>\u2705 <strong>Rule 5 \u2014 Max games per team per day:</strong> at most <strong>' + maxGPD + '</strong>.</li>'
       + '<li>✅ <strong>Rule 5b — Games per team (whole tournament):</strong> ' + esc(_gamesPerTeamSummary()) + '</li>'
       + (ruleRest ? '<li>\u2705 <strong>Rule 6 \u2014 Team rest:</strong> one free slot between a team\'s games at the same venue on the same day (' + REST_SAME_VENUE + ' min start-to-start).</li>' : '<li>\u26A0\uFE0F <strong>Rule 6 — Team rest</strong> is currently <strong>OFF</strong> (back-to-back games allowed).</li>')
-      + (ruleVR   ? '<li>\u2705 <strong>Rule 7 \u2014 Venue-change rest:</strong> ' + realRest(REST_VENUE_CHANGE) + ' min actual rest (' + REST_VENUE_CHANGE + ' min start-to-start) when a team switches venues on the same day (hard' + (vrMandatory ? '' : ': the setup says High Priority, but the full scheduler keeps it as Mandatory') + ').</li>' : '<li>\u26A0\uFE0F <strong>Rule 7 — Venue-change rest</strong> is currently <strong>OFF</strong>.</li>')
+      + (ruleVR   ? '<li>\u2705 <strong>Rule 7 \u2014 Venue-change rest:</strong> ' + realRest(REST_VENUE_CHANGE) + ' min actual rest (' + REST_VENUE_CHANGE + ' min start-to-start) when a team switches venues on the same day (hard).</li>'
+        : '<li>\u26A0\uFE0F <strong>Rule 7 — Venue-change rest</strong> is currently <strong>OFF</strong>' + (ruleRest ? ': a change of venue keeps the same-venue rest (' + REST_SAME_VENUE + ' min start-to-start).' : '.') + '</li>')
       + '<li>\u2705 <strong>Rule 8 \u2014 Venue blackouts.</strong> Configured blackout windows are honoured; the engine will never place a game in a blacked-out slot.</li>'
       + '<li>\u2705 <strong>Rule 9 \u2014 Max group size:</strong> at most 5 teams per group.</li>'
       + '<li>\u2705 <strong>Rule 10 \u2014 Court capacity:</strong> at most one game per court per slot.</li>'
-      + '<li>\u2705 <strong>Rule 10b \u2014 Main-venue guarantee:</strong> every team plays at least one round-robin game at <strong>' + mv + '</strong>.</li>'
+      + (mvGroup === 'mandatory' ? '<li>\u2705 <strong>Rule 10b \u2014 Main-venue guarantee:</strong> every team plays at least one round-robin game at <strong>' + mv + '</strong>.</li>'
+        : '<li>\u26A0\uFE0F <strong>Rule 10b \u2014 Main-venue guarantee</strong> is ' + (mvNone ? 'not used: there is no main venue.' : mvGroup === 'off' ? '<strong>Off</strong>.' : '<strong>High Priority</strong>: a team may miss it, and it is named in the rule check.') + '</li>')
       + '<li>\u2705 <strong>Rule 10c \u2014 PO-day RR cap:</strong> on a day with playoff games, a division\'s teams play at most ' + Math.max(0, maxGPD - 1) + ' RR games that day.</li>'
       + '<li>\u2705 Divisions set to <strong>Mandatory</strong> in Venue Priority Rules are always at their listed venues.</li>'
-      + '<li>\u2705 <strong>Rule 11 \u2014 Final venue:</strong> ' + (mvFinal ? (mvFinalMode === 'mandatory' ? 'Championship Final must be at <strong>' + mv + '</strong> (Mandatory).' : 'Championship Final prefers <strong>' + mv + '</strong>' + (secV ? ' \u2192 ' + secV : '') + ' \u2192 anywhere (High Priority).') : 'no preference (toggle is OFF).') + '</li>'
+      + (mvNone ? '<li>\u26A0\uFE0F <strong>Rules 11 to 13 \u2014 Final, 3rd Place and semi-final venues, and the show courts</strong> are not used: there is no main venue.</li>' : '')
+      + (mvNone ? '' : '<li>\u2705 <strong>Rule 11 \u2014 Final venue:</strong> ' + (mvFinal ? (mvFinalMode === 'mandatory' ? 'Championship Final must be at <strong>' + mv + '</strong> (Mandatory).' : 'Championship Final prefers <strong>' + mv + '</strong>' + (secV ? ' \u2192 ' + secV : '') + ' \u2192 anywhere (High Priority).') : 'no preference (toggle is OFF).') + '</li>'
       + '<li>\u2705 <strong>Rule 11b \u2014 Show courts:</strong> ' + esc(_showCourtsSummary()) + '</li>'
       + '<li>\u2705 <strong>Rule 12 \u2014 3rd Place venue:</strong> ' + (mv3rd ? (mv3rdMode === 'mandatory' ? '3rd Place must be at <strong>' + mv + '</strong> (Mandatory).' : '3rd Place prefers <strong>' + mv + '</strong>' + (secV ? ' \u2192 ' + secV : '') + ' \u2192 anywhere (High Priority).') : 'no preference (toggle is OFF).') + '</li>'
-      + '<li>\u2705 <strong>Rule 13 \u2014 Semi-final venue:</strong> ' + (mvSF ? (mvSFMode === 'mandatory' ? 'Semi-finals must be at <strong>' + mv + '</strong> (Mandatory).' : 'Semi-finals prefer <strong>' + mv + '</strong>' + (secV ? ' \u2192 ' + secV : '') + ' \u2192 anywhere (High Priority).') : 'no preference (toggle is OFF).') + '</li>'
+      + '<li>\u2705 <strong>Rule 13 \u2014 Semi-final venue:</strong> ' + (mvSF ? (mvSFMode === 'mandatory' ? 'Semi-finals must be at <strong>' + mv + '</strong> (Mandatory).' : 'Semi-finals prefer <strong>' + mv + '</strong>' + (secV ? ' \u2192 ' + secV : '') + ' \u2192 anywhere (High Priority).') : 'no preference (toggle is OFF).') + '</li>')
       + '<li>\u2705 Each day\'s games respect that day\'s operating hours (finals day ends at <strong>' + finalHours.end + '</strong>).</li>'
-      + '<li>\u2705 No games are placed during the lunch break (<strong>' + lS + '\u2013' + lE + '</strong>).</li>'
+      + (lunchBreakOn() ? '<li>\u2705 No games are placed during the lunch break (<strong>' + lS + '\u2013' + lE + '</strong>).</li>'
+        : '<li>\u26A0\uFE0F There is <strong>no lunch break</strong>: games may start in any slot of the day.</li>')
       + '<li>\u26A0\uFE0F If a game cannot be placed without breaking a rule, it is reported as <strong>Failed / Unscheduled</strong> — no constraint is silently violated.</li>'
       + '</ul></div>';
   }
@@ -5580,11 +5871,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       _agSelected.t1, _agSelected.t2,
       _agPending.dayIdx, _agPending.time, _agPending.loc
     );
-    var _venueOn = document.getElementById('ruleVenueRest') && document.getElementById('ruleVenueRest').checked;
-    var _venueMode = _venueOn
-      ? (document.getElementById('venueRestModeMandatory').checked ? 'mandatory' : 'priority')
-      : 'off';
-    document.getElementById('agWarnings').innerHTML = WarningService.formatHTML(warnings, _venueMode);
+    document.getElementById('agWarnings').innerHTML = WarningService.formatHTML(warnings);
     var hasConflict = warnings.length > 0;
     document.getElementById('agPlace').disabled = hasConflict;
     document.getElementById('agOverride').style.display = hasConflict ? '' : 'none';
@@ -5695,13 +5982,13 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   function renderMgSlotGrid(dayIdx) {
     var courts = sched.courts || [];
     var slots = (sched.daySlots && sched.daySlots[Math.min(dayIdx, sched.daySlots.length - 1)]) || [];
-    var lS = document.getElementById('lS').value || '13:30';
-    var lE = document.getElementById('lE').value || '14:30';
-    var lSm = toM(lS), lEm = toM(lE);
+    var lun = lunchWindow();   // null: no lunch break, no lunch row (#58)
+    var lS = lun ? lun.s : '', lE = lun ? lun.e : '';
+    var lSm = toM(lS);
     var h = '<table class="mg-grid"><thead><tr><th class="mg-th-time"></th>';
     courts.forEach(function(c) { h += '<th class="mg-th-court" title="' + c.court + '">' + shortCourt(c.court) + '</th>'; });
     h += '</tr></thead><tbody>';
-    var lunchShown = false;
+    var lunchShown = !lun;
     slots.forEach(function(t) {
       var tM = toM(t);
       if (!lunchShown && tM >= lSm) {
@@ -5889,12 +6176,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     _mgGameRef.t1 = '\x00'; _mgGameRef.t2 = '\x00';
     var warnings = WarningService.check(_mgContext.t1, _mgContext.t2, dayIdx, time, loc);
     _mgGameRef.t1 = s1; _mgGameRef.t2 = s2;
-    var venueMode = 'off';
-    var vrEl = document.getElementById('ruleVenueRest');
-    if (vrEl && vrEl.checked) venueMode = document.getElementById('venueRestModeMandatory').checked ? 'mandatory' : 'priority';
     document.getElementById('mgSelInfo').textContent = fmt(time) + ' \u00b7 ' + court;
     document.getElementById('mgWarnings').innerHTML = warnings.length
-      ? WarningService.formatHTML(warnings, venueMode)
+      ? WarningService.formatHTML(warnings)
       : '<div style="color:#68d391;font-size:12px;padding:4px 0">&#10003; No conflicts detected</div>';
     document.getElementById('mgSelected').style.display = '';
     var hasConflict = warnings.length > 0;
@@ -6267,14 +6551,22 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         showCourtDivs: showCourtDivsInUse(),
         dayHours: getDayHours(),
         finalTimes: (document.getElementById('finalTimes').value || '').trim(),
+        // The event settings (#58), always sent; each default is the rule
+        // as it was before them (scheduler.py, "Event settings (#141)").
+        busSeats: busSeatsToSend(),
+        noMainVenue: noMainVenue(),
+        mainVenueGroupGame: mainVenueGroupGame(),
+        lunchBreak: lunchBreakOn(),
       },
       venueRules: venueRules,
       teamVenueRules: teamVenueRules,
-      zoneVenueRules: zoneVenueRules,
+      // Zones off (or shuttles off): no zones, people counts or zone rules,
+      // so the engine has no shuttle balance to make. Kept on the page.
+      zoneVenueRules: zonesOn() ? zoneVenueRules : [],
       venueBlackouts: venueBlackouts,
       teamAvailability: teamAvailability,
-      teamZones: teamZones,
-      teamPax: teamPax,
+      teamZones: zonesOn() ? teamZones : [],
+      teamPax: zonesOn() ? teamPax : [],
       // For each asymmetric [4,3,3,3] division, request a training game on
       // the last day for the 4th-place team in the oversized group with a
       // TBD opponent. t1 carries a placeholder string ('4th Group X') that
@@ -6333,6 +6625,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         }
       });
     });
+    // Zones off (or shuttles off): Generate gets no zones, so there is
+    // nothing to ask about them (#58).
+    if (!zonesOn()) { _unsetTeams = []; _unsetPax = []; }
     function _escForHtml(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
     // Everything that actually kicks off the solve lives here so the
@@ -6704,11 +6999,18 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // differs from the one the rule check was made with, the setup changed
   // after the check. A division's team list is taken in name order: Load
   // JSON rebuilds it from the groups, which the solver gets on their own.
+  // The event settings of #58 are left out at their defaults (the rule as it
+  // was before them), so a schedule saved before #58 keeps its fingerprint.
   // '' when the setup can't be read.
+  var EVENT_SETTING_DEFAULTS = { busSeats: DEFAULT_BUS_SEATS, noMainVenue: false, mainVenueGroupGame: 'mandatory', lunchBreak: true };
   function _setupKey(config) {
     try {
       var c = JSON.parse(JSON.stringify(config || _buildSolverConfig()));
       (c.divisions || []).forEach(function(d) { if (Array.isArray(d.teams)) d.teams.sort(); });
+      var sf = c.setupFields || {};
+      Object.keys(EVENT_SETTING_DEFAULTS).forEach(function(k) {
+        if (Object.prototype.hasOwnProperty.call(sf, k) && sf[k] === EVENT_SETTING_DEFAULTS[k]) delete sf[k];
+      });
       return _hashText(JSON.stringify(c));
     } catch (e) { return ''; }
   }
@@ -6786,6 +7088,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     if (!validateNoDuplicates()) return;
     // Guard: block generation if Setup's games per team can't be used. #108
     if (!validateGamesPerTeam()) return;
+    // Guard: block generation if the bus size can't be used (shuttles on). #58
+    if (!validateBusSize()) return;
     // Ensure groups are mixed before generation (runs applyNationalMixing if groups haven't
     // been set yet — e.g. when user skips the Groups tab and clicks Generate directly)
     ensureManualGroups();
@@ -8952,10 +9256,13 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // Returns true if the named team has a mandatory rule blocking the given
   // venue — either a teamVenueRules entry naming this team, or a
   // zoneVenueRules entry matching this team's zone. High-priority rules are
-  // soft preferences, so they don't count as "blocked" here.
+  // soft preferences, so they don't count as "blocked" here. As the engine
+  // reads them (#58): no zone block with zones off, and no block of the main
+  // venue while every team must play a group game there (Mandatory).
   function isTeamBlockedFromVenue(divName, team, venueName) {
     var lower = (venueName || '').toLowerCase();
     if (!lower) return false;
+    if (!mainVenueBlockable() && isMainVenueName(venueName, (document.getElementById('mainVenue') || {}).value || '')) return false;
     // Per-team mandatory blocks.
     for (var i = 0; i < (teamVenueRules || []).length; i++) {
       var r = teamVenueRules[i];
@@ -8973,7 +9280,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var tz = ((teamZones || []).find(function(e) {
       return e && e.div === divName && e.team === team;
     }) || {}).zone;
-    if (tz === 'white' || tz === 'black') {
+    if (zonesOn() && (tz === 'white' || tz === 'black')) {
       for (var j = 0; j < (zoneVenueRules || []).length; j++) {
         var zr = zoneVenueRules[j];
         if (!zr || zr.mode !== 'mandatory') continue;
@@ -9080,8 +9387,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         if (!g.time) return;
         var gap = Math.abs(toM(g.time) - slotMin);
         var sameV = (g.loc || '').toLowerCase() === slotVenue;
-        if (ruleRest && sameV && gap < REST_SAME_VENUE) restOK = false;
-        if (ruleVenueRest && !sameV && gap < REST_VENUE_CHANGE) restOK = false;
+        // As the solver counts it: venue-change rest off still needs the same-venue rest (#58).
+        if (gap < restNeeded(sameV, { rest: ruleRest, venueRest: ruleVenueRest })) restOK = false;
         if (gap < minGap) minGap = gap;
       });
       var poPending = !!poPendingGroups[teamToGroupLetter[team]];
@@ -9396,7 +9703,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       if (!t1)      { showToast('Team name required', 'Enter the external team’s name.', 'warn'); return; }
       if (!divName) { showToast('Division required', 'Pick the division this team plays in.', 'warn'); return; }
       var zr = document.querySelector('input[name=atgZone]:checked');
-      zone = zr ? zr.value : '';
+      zone = zr && zonesOn() ? zr.value : '';   // no zone while zones are off (#58)
       isFreeText = true;
     }
     var slot = _atgPending;
@@ -9527,7 +9834,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     }
 
     var allDaySlots = (sched.daySlots && sched.daySlots[Math.min(dayIdx, sched.daySlots.length - 1)]) || [];
-    var h = '', lunchShown = false, lastDiv = '', lastGroup = '', lastTime = null;
+    var h = '', lunchShown = !lS, lastDiv = '', lastGroup = '', lastTime = null;   // no lunch bar without a lunch break (#58)
 
     // Emit ghost cards for any leading empty time slots (before the first game)
     var _firstGameTime = all.length ? all[0].g.time : null;
@@ -10058,8 +10365,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     // as soon as the RR scores are entered. Idempotent — once a placeholder
     // resolves to a real team name, the regex won't match it again.
     seedBracketFromStandings();
-    var lS = document.getElementById('lS').value || '13:30';
-    var lE = document.getElementById('lE').value || '14:30';
+    // The lunch bar between the slots; '' with no lunch break (#58).
+    var lunNow = lunchWindow();
+    var lS = lunNow ? lunNow.s : '';
+    var lE = lunNow ? lunNow.e : '';
     var totTeams = divisions.reduce(function(s, d) { return s + d.teams.length; }, 0);
     var h = '';
 
@@ -10273,8 +10582,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         }
         suggestions.push('All ' + poFailures + ' failures are <strong>playoff games</strong>. Day ' + nDayCount + ' (finals day) is likely running out of time slots. Try one of:<br>'
           + '&nbsp;&nbsp;• Extend Day ' + nDayCount + ' end time' + dayEndSuggestion + '<br>'
-          + '&nbsp;&nbsp;• Add 1 more court at the main venue<br>'
-          + '&nbsp;&nbsp;• Shorten the lunch break to free an extra slot');
+          + '&nbsp;&nbsp;• Add 1 more court' + (noMainVenue() ? '' : ' at the main venue')
+          + (lunchBreakOn() ? '<br>&nbsp;&nbsp;• Shorten the lunch break to free an extra slot' : ''));
       } else if (rrFailures > 0 && poFailures === 0) {
         suggestions.push('All failures are <strong>round-robin games</strong> — increase daily hours or raise <em>Max Games Per Day</em>.');
       } else if (poFailures > 0 && rrFailures > 0) {
@@ -10473,7 +10782,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<button id="auditExportBtn" class="btn" style="background:#8B5CF6;color:#fff;padding:9px 18px;font-weight:700">&#128203; Export for AI Review</button>'
       + '<button id="exportCSVBtn" class="btn" style="background:var(--o);color:#fff;padding:9px 18px;font-weight:700">&#8681; Export CSV</button>'
       + '<button id="exportXLSXBtn" class="btn" style="background:#107C41;color:#fff;padding:9px 18px;font-weight:700">&#128202; Export Excel</button>'
-      + '<button id="exportShuttleBtn" class="btn" style="background:#dc2626;color:#fff;padding:9px 18px;font-weight:700">&#128652; Export Shuttle Load Planner</button>'
+      + '<button id="exportShuttleBtn" class="btn zone-only" style="background:#dc2626;color:#fff;padding:9px 18px;font-weight:700">&#128652; Export Shuttle Load Planner</button>'
       + '<button id="printGridBtn" class="btn" style="background:#1e3a5f;color:#fff;padding:9px 18px;font-weight:700;border:1px solid rgba(255,255,255,.2)">&#128438; Court Grid</button>'
       + '<button id="printDivBtn" class="btn" style="background:#1e3a5f;color:#fff;padding:9px 18px;font-weight:700;border:1px solid rgba(255,255,255,.2)">&#128203; By Division</button>'
       + '<button id="jsonExportBtn" class="btn" style="background:#1e3a5f;color:#fff;padding:9px 18px;font-weight:700;border:1px solid rgba(255,255,255,.2)">&#128190; Save JSON</button>'
@@ -10823,15 +11132,16 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var sectionMap = [];
     var totalRR = 0;
     // (div, team) → 'White' | 'Black' lookup so we can stamp the Zone cell.
+    // With zones off (#58) both columns stay empty: the event does not use them.
     var zoneMap = {};
-    (teamZones || []).forEach(function(e) {
+    (zonesOn() ? teamZones || [] : []).forEach(function(e) {
       if (e && e.div && e.team && (e.zone === 'white' || e.zone === 'black')) {
         zoneMap[e.div + '\x00' + e.team] = e.zone === 'white' ? 'White' : 'Black';
       }
     });
     // (div, team) → PAX lookup, sibling to zoneMap, for the PAX cell.
     var paxMap = {};
-    (teamPax || []).forEach(function(e) {
+    (zonesOn() ? teamPax || [] : []).forEach(function(e) {
       if (e && e.div && e.team && e.pax != null && e.pax !== '') {
         paxMap[e.div + '\x00' + e.team] = e.pax;
       }
@@ -10955,8 +11265,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     // hours or the lunch break on Setup after generating can no longer push
     // games out of the file. Lunch is read from Setup only to place the
     // divider row. The court list also comes from the schedule.
-    var lS = document.getElementById('lS').value || '13:30';
-    var lE = document.getElementById('lE').value || '14:30';
+    var lun = lunchWindow();   // null: no lunch break, so no LUNCH TIME row (#58)
+    var lS = lun ? lun.s : '';
+    var lE = lun ? lun.e : '';
     var gridMins = _xlsxDaySlotMinutes(dayIdx, lS, lE);
     var courts = (sched && sched.courts && sched.courts.length) ? sched.courts : getCourts();
     var listedCourt = {};
@@ -10970,7 +11281,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       if (!isNaN(m) && slotMins.indexOf(m) === -1) slotMins.push(m);
     });
     slotMins.sort(function(a, b) { return a - b; });
-    var lunchAt = _xlsxLunchDividerIndex(slotMins, toM(lS), toM(lE));
+    var lunchAt = lun ? _xlsxLunchDividerIndex(slotMins, toM(lS), toM(lE)) : -1;
 
     var emitted = 0, offGrid = 0;
     var done = {};
@@ -11479,9 +11790,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     //     lunch (so buses don't depart right as everyone is sitting down).
     //   - RET dep that lands exactly on lunch END gets pulled back to lunch
     //     start (so teams head home before lunch instead of waiting it out).
-    var _lS = document.getElementById('lS'),  _lE = document.getElementById('lE');
-    var lunchStart = (_lS && _lS.value) || '13:30';
-    var lunchEnd   = (_lE && _lE.value) || '14:30';
+    // No lunch break (#58): '' never matches a time, so nothing moves.
+    var _lun = lunchWindow();
+    var lunchStart = _lun ? _lun.s : '';
+    var lunchEnd   = _lun ? _lun.e : '';
     var POST_LUNCH_OUT_BUFFER = 10;
     function _outDep(ev) {
       var key = 'OUT|' + ev.day + '|' + ev.gameTime + '|' + ev.venue;
@@ -11581,7 +11893,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       var fleet = ((shuttleConfig.fleet || {})[b.zone] || {})[b.venue] || [];
       var buses = _parseBusList(fleet);
       // Sum each bus's capacity for THIS bucket's day. Empty cell -> default.
-      var defCap = parseInt(shuttleConfig.busCapacity, 10) || 55;
+      var defCap = parseInt(shuttleConfig.busCapacity, 10) || DEFAULT_BUS_SEATS;
       var perDay = (shuttleConfig.busCapacities || {})[b.day] || {};
       var seats = buses.reduce(function(sum, busNum) {
         var v = perDay[busNum];
@@ -11797,7 +12109,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
                   + ' YELLOW   🟢 ' + s.GREEN + ' OK';
       return 'EYBC 2026  ·  ' + zoneLabel + ' ZONE  ·  '
            + (direction === 'OUT' ? 'Outbound  (Hotels → Venue)' : 'Return  (Venue → Hotels)')
-           + '  |  Default ' + (shuttleConfig.busCapacity || 55) + ' seats / bus'
+           + '  |  Default ' + (shuttleConfig.busCapacity || DEFAULT_BUS_SEATS) + ' seats / bus'
            + '  |  Shuttle Dep = '
            + (direction === 'OUT' ? (shuttleConfig.defaults.outLeadMin || 60) + ' min before game start'
                                   : 'next slot start  (last slot of day = game start + '
@@ -11852,8 +12164,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   function printCourtGrid() {
     if (!sched.gameDays) { showToast('No schedule yet', 'Generate a schedule first.', 'warn'); return; }
     var courts = sched.courts || getCourts();
-    var lunchStart = (document.getElementById('lS') || {}).value || '';
-    var lunchEnd   = (document.getElementById('lE') || {}).value || '';
+    var _lunP = lunchWindow();   // no lunch row without a lunch break (#58)
+    var lunchStart = _lunP ? (getFieldVal('lS') || '') : '';
+    var lunchEnd   = _lunP ? (getFieldVal('lE') || '') : '';
 
     // Group courts by location for two-row header
     var venueOrder = [], venueMap = {};
@@ -12172,7 +12485,13 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         mainVenueSFMode:       (document.querySelector('input[name=mainVenueSFMode]:checked')    || {}).value || 'mandatory',
         showCourts:            showCourts.on,
         showCourtDivs:         showCourts.divs.slice(),
-        dayHours:              getDayHours()
+        dayHours:              getDayHours(),
+        // The event settings (#58). The bus size is shuttleConfig.busCapacity.
+        shuttlesOn:            shuttlesOn(),
+        zonesOn:               getFieldChecked('zonesOn'),
+        noMainVenue:           noMainVenue(),
+        mainVenueGroupGame:    mainVenueGroupGame(),
+        lunchBreak:            lunchBreakOn()
       }
     };
   }
@@ -12476,8 +12795,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         setField('secondaryVenue', sf.secondaryVenue || '');
         setChecked('ruleRest',              sf.ruleRest);
         setChecked('ruleVenueRest',         sf.ruleVenueRest);
-        setChecked('venueRestModeMandatory',sf.venueRestModeMandatory);
-        setChecked('venueRestModePriority', sf.venueRestModeMandatory === false);
+        // Venue-change rest is always Mandatory (#58), as Generate always kept
+        // it: an older file's High Priority loads as Mandatory.
+        setChecked('venueRestModeMandatory', true);
+        setChecked('venueRestModePriority', false);
         // Daily Game Distribution (No Blank Days). Default ON if legacy
         // snapshot has no field. Mode field (noBlankDayMode) is ignored —
         // the rule is now always "minimize + auto-fill with training".
@@ -12494,6 +12815,15 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         _setRadio('mainVenueFinalMode', sf.mainVenueFinalMode);
         _setRadio('mainVenue3rdMode',   sf.mainVenue3rdMode);
         _setRadio('mainVenueSFMode',    sf.mainVenueSFMode);
+        // The event settings (#58), before anything that reads them is drawn.
+        // A file saved before them gets what Generate did then: shuttles and
+        // zones on, a main venue, its group game Mandatory, a lunch break.
+        setChecked('shuttlesOn', sf.shuttlesOn !== false);
+        setChecked('zonesOn', sf.zonesOn !== false);
+        setChecked('noMainVenue', sf.noMainVenue === true);
+        _setRadio('mainVenueGroupGame', MAIN_GROUP_GAME_MODES.indexOf(sf.mainVenueGroupGame) !== -1 ? sf.mainVenueGroupGame : 'mandatory');
+        setChecked('lunchBreak', sf.lunchBreak !== false);
+        applyEventSettings();
         updateVenueExclusivityRows();
         // Show courts (#107). A file saved before this setting existed gets
         // the defaults, which match the old fixed U18 rule.
@@ -12525,6 +12855,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           ? ftParts.sort(function(a, b) { return toM(b) - toM(a); })[0]
           : '';
         if (ftPick) setField('finalTimes', ftPick);
+        _finalTimeWanted = getFieldVal('finalTimes');
         renderVenueRules();
         renderTeamVenueRules();
         renderZoneVenueRules();
@@ -12891,6 +13222,15 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     setField('maxGPD',     '2');
     setField('minGamesPerTeam', String(DEFAULT_MIN_GAMES_PER_TEAM));
     setField('maxGamesPerTeam', String(DEFAULT_MAX_GAMES_PER_TEAM));
+    // The event settings (#58) back to their defaults, before what reads them is drawn.
+    setChecked('shuttlesOn', true);
+    setChecked('zonesOn', true);
+    setChecked('noMainVenue', false);
+    setChecked('mainVenueGroupGameMandatory', true);
+    setChecked('lunchBreak', true);
+    shuttleConfig.busCapacity = DEFAULT_BUS_SEATS;
+    _shuttleInputsSync();
+    applyEventSettings();
     showCourts = { on: true, divs: DEFAULT_SHOW_COURT_DIVS.slice() };
     renderShowCourtsRow();
     setField('lS',         '13:30');
@@ -12907,6 +13247,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     setField('nDays', '3');
     renderDayHours();           // also rebuilds the Finals dropdown
     setField('finalTimes', '17:30');
+    _finalTimeWanted = getFieldVal('finalTimes');
     renderVenueRules();
     teamVenueRules = [];
     renderTeamVenueRules();
@@ -13387,6 +13728,26 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // Lunch window changes affect which time slots exist on finals day.
   document.getElementById('lS').addEventListener('change', renderFinalsDropdown);
   document.getElementById('lE').addEventListener('change', renderFinalsDropdown);
+  document.getElementById('finalTimes').addEventListener('change', function() { _finalTimeWanted = this.value; });
+  // The event settings (#58). Lunch on/off changes the game times too.
+  document.getElementById('lunchBreak').addEventListener('change', function() {
+    applyEventSettings();
+    renderFinalsDropdown();
+  });
+  document.getElementById('shuttlesOn').addEventListener('change', applyEventSettings);
+  document.getElementById('zonesOn').addEventListener('change', applyEventSettings);
+  // No main venue and the group-game rule decide whether a block may take
+  // in the main venue, and whether there are show courts.
+  function _mainVenueSettingChanged() {
+    applyEventSettings();
+    renderShowCourtsRow();
+    renderTeamVenueRules();
+    renderZoneVenueRules();
+  }
+  document.getElementById('noMainVenue').addEventListener('change', _mainVenueSettingChanged);
+  document.querySelectorAll('input[name=mainVenueGroupGame]').forEach(function(r) {
+    r.addEventListener('change', _mainVenueSettingChanged);
+  });
 
   // ── Capacity Check (#130) ─────────────────────────────
   // A calculator on the Setup tab: do the teams fit in the venues, days and
@@ -13536,7 +13897,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // Open court slots per venue per day: [day][site].
   function capVenueSlots(cfg) {
     return cfg.dayHours.map(function(dh, d) {
-      var slots = buildTimeSlots(toM(dh.start), toM(dh.end), toM(cfg.lunchS), toM(cfg.lunchE));
+      // lunch false (#58): no lunch break, so no slot is skipped.
+      var slots = cfg.lunch === false ? buildTimeSlots(toM(dh.start), toM(dh.end), -1, -1)
+        : buildTimeSlots(toM(dh.start), toM(dh.end), toM(cfg.lunchS), toM(cfg.lunchE));
       return cfg.sites.map(function(s) {
         var courts = Math.max(0, parseInt(s.numCourts, 10) || 0);
         var bl = (cfg.blackouts || []).filter(function(b) { return b && b.venue === s.name && b.day === d; });
@@ -13604,7 +13967,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
                  nTeams: Object.prototype.hasOwnProperty.call(capWhatIf, d.name) ? capWhatIf[d.name] : undefined };
       }),
       sites: sites, dayHours: getDayHours(),
-      lunchS: getFieldVal('lS') || '13:30', lunchE: getFieldVal('lE') || '14:30',
+      lunchS: getFieldVal('lS') || '13:30', lunchE: getFieldVal('lE') || '14:30', lunch: lunchBreakOn(),
       blackouts: venueBlackouts, maxGPD: parseInt(getFieldVal('maxGPD'), 10) || 2,
       minGames: gpt.problems.length ? 0 : gpt.min, maxGames: gpt.problems.length ? GAMES_PER_TEAM_LIMIT : gpt.max,
       gptProblem: gpt.problems.length > 0
@@ -13821,7 +14184,15 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var n = parseInt(sf.nDays, 10) || 0;
     var dates = _saDatesText(n, true), days = _count(n, 'day', 'days');
     p.push(dates ? _saPart(dates + ' (' + days + ')') : _saPart('First day not set (' + days + ')', 'warn'));
-    p.push(_saPart('shuttle bus plan: ' + (shuttleConfig.busCapacity || '?') + ' seats a bus'));
+    // The event settings (#58): shuttles, the bus size Generate is sent, zones.
+    if (!shuttlesOn()) {
+      p.push(_saPart('shuttles off'));
+    } else {
+      var bus = readBusSize();
+      p.push(bus.problem ? _saPart('\u26D4 The bus size can\u2019t be used: ' + bus.problem, 'stop')
+        : _saPart('shuttles on, bus size ' + sf.busSeats + ' seats'));
+      p.push(_saPart(zonesOn() ? 'zones White, Black' : 'zones off'));
+    }
     return p;
   }
 
@@ -13855,6 +14226,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       });
       return t;
     }
+    // Zones and people counts only with shuttles and zones on (#58): with
+    // them off Generate is sent none, and 1 Event's line says so.
+    if (!zonesOn()) return p;
     var z = tally(cfg.teamZones, function(e) { return e.zone === 'white' || e.zone === 'black'; });
     var x = tally(cfg.teamPax, function(e) { return e.pax > 0; });
     p.push(_saPart('shuttle zones set for ' + z.set + ' of ' + nTeams + ' teams'));
@@ -13865,19 +14239,22 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   }
 
   function _saVenueParts(cfg) {
-    var p = [], sf = cfg.setupFields, main = sf.mainVenue, mainL = main.toLowerCase(), total = 0, exact = false;
+    var p = [], sf = cfg.setupFields, main = sf.mainVenue, none = !!sf.noMainVenue, total = 0;
     (cfg.sites || []).forEach(function(st) {
       var n = parseInt(st.numCourts, 10) || 0, nm = (st.name || '').trim();
       total += n;
-      if (nm === main) exact = true;
-      p.push(nm ? _saPart(nm + ' ' + n + (nm === main ? ' (main venue)' : '')) : _saPart('a venue with no name (' + n + ')', 'warn'));
+      p.push(nm ? _saPart(nm + ' ' + n + (!none && nm === main ? ' (main venue)' : '')) : _saPart('a venue with no name (' + n + ')', 'warn'));
     });
     p.push(_saPart(_count(total, 'court', 'courts') + ' in all'));
-    var inMain = (cfg.sites || []).some(function(st) { return (st.name || '').toLowerCase().indexOf(mainL) !== -1; });
-    if (!inMain) p.push(_saPart('The main venue \u201C' + main + '\u201D is none of your venues: no court counts as the main venue', 'warn'));
-    else if (!exact) p.push(_saPart('main venue: every venue whose name contains \u201C' + main + '\u201D'));
+    if (none) {
+      p.push(_saPart('no main venue: all venues are equal'));
+    } else if (!(cfg.sites || []).some(function(st) { return isMainVenueName(st.name, main); })) {
+      // The main venue is matched by its whole name, as the engine does (#141).
+      p.push(_saPart('The main venue \u201C' + main + '\u201D is none of your venues: no court counts as the main venue', 'warn'));
+    }
     var sc = showCourtList().map(function(c) { return c.court; });
     if (!sf.showCourts) p.push(_saPart('show courts off (6 Rules)'));
+    else if (none) p.push(_saPart('no show courts (no main venue)'));
     else if (!sc.length) p.push(_saPart('no show courts: ' + main + ' has fewer than ' + SHOW_COURT_COUNT + ' courts'));
     else p.push(_saPart('show courts ' + sc.join(', ')));
     return p;
@@ -13899,7 +14276,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         p.push(_saPart('Day ' + (k + 1) + ': the last game start is before the first game', 'warn'));
       }
     });
-    p.push(_saPart('lunch ' + sf.lS + '\u2013' + sf.lE));
+    p.push(_saPart(sf.lunchBreak === false ? 'no lunch break' : 'lunch ' + sf.lS + '\u2013' + sf.lE));
     var vb = cfg.venueBlackouts || [];
     if (!vb.length) p.push(_saPart('no closed times'));
     p = p.concat(_saSome(vb.map(function(b) {
@@ -13922,9 +14299,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var gpd = String(sf.maxGPD == null ? '' : sf.maxGPD).trim();
     p.push(/^\d+$/.test(gpd) && +gpd > 0 ? _saPart('at most ' + gpd + ' a day') : _saPart('Max games per day is not set (\u201C' + gpd + '\u201D)', 'warn'));
     p.push(_saPart(sf.ruleRest ? 'rest: ' + _saSlotsText(_saEmptySlots(REST_SAME_VENUE)) + ' at the same venue' : 'no rest at the same venue (OFF)'));
-    p.push(_saPart(!sf.ruleVenueRest ? 'no rest when changing venue (OFF)'
-      : _saSlotsText(_saEmptySlots(REST_VENUE_CHANGE)) + ' when changing venue'
-        + (sf.venueRestMandatory ? '' : ' (the setup says High Priority: Generate keeps it as Mandatory)')));
+    // Venue-change rest off still keeps the same-venue rest (#141, #58).
+    p.push(_saPart(sf.ruleVenueRest ? _saSlotsText(_saEmptySlots(REST_VENUE_CHANGE)) + ' when changing venue'
+      : sf.ruleRest ? 'changing venue: ' + _saSlotsText(_saEmptySlots(REST_SAME_VENUE)) + ', as at the same venue (venue-change rest OFF)'
+        : 'no rest when changing venue (OFF)'));
     p.push(_saPart(sf.ruleNoBlankDay ? 'no blank days' : 'blank days allowed'));
     p.push(sf.finalTimes ? _saPart('Finals at ' + sf.finalTimes) : _saPart('No Final time', 'warn'));
     (cfg.requiredTrainingGames || []).forEach(function(r) {
@@ -13948,14 +14326,30 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       if (gone.length) t += ' (' + gone.join(', ') + ' not in your venues)';
       return _saPart(t, known && vs.length && !gone.length ? '' : 'warn');
     }), 4, 'division rules'));
-    p.push(_saPart('every team plays a group game at ' + main));
+    // At the main venue. With no main venue (#58) none of it is used: the
+    // line names what is set and not used, as the engine's setup check does.
+    var mvg = sf.mainVenueGroupGame;
     function round(on, mode, what) { return _saPart(on ? what + ' at ' + main + ' (' + _saModeText(mode) + ')' : what + ' anywhere'); }
-    p.push(round(sf.mainVenueFinal, sf.mainVenueFinalMode, 'Final'));
-    p.push(round(sf.mainVenue3rd, sf.mainVenue3rdMode, '3rd place'));
-    p.push(round(sf.mainVenueSF, sf.mainVenueSFMode, 'semi-finals'));
-    p.push(_saPart(!sf.showCourts ? 'Finals on a show court: off'
-      : 'Finals on a show court: ' + ((sf.showCourtDivs || []).length ? sf.showCourtDivs.join(', ') : 'no division ticked')));
-    p.push(_saPart(sf.secondaryVenue ? 'next choice venue: ' + sf.secondaryVenue : 'no next choice venue'));
+    if (sf.noMainVenue) {
+      var unused = [];
+      if (mvg !== 'off') unused.push('every team plays a group game at ' + main + ' (' + _saModeText(mvg) + ')');
+      if (sf.mainVenueFinal) unused.push('Final at ' + main + ' (' + _saModeText(sf.mainVenueFinalMode) + ')');
+      if (sf.mainVenue3rd) unused.push('3rd place at ' + main + ' (' + _saModeText(sf.mainVenue3rdMode) + ')');
+      if (sf.mainVenueSF) unused.push('semi-finals at ' + main + ' (' + _saModeText(sf.mainVenueSFMode) + ')');
+      if (sf.showCourts && (sf.showCourtDivs || []).length) unused.push('Finals on a show court: ' + sf.showCourtDivs.join(', '));
+      if (sf.secondaryVenue) unused.push('next choice venue: ' + sf.secondaryVenue);
+      p.push(unused.length ? _saPart('no main venue, so these are not used: ' + unused.join(', '), 'warn')
+        : _saPart('no main venue: no main-venue rules'));
+    } else {
+      p.push(_saPart(mvg === 'off' ? 'no group game needed at ' + main + ' (Off)'
+        : 'every team plays a group game at ' + main + ' (' + _saModeText(mvg) + ')'));
+      p.push(round(sf.mainVenueFinal, sf.mainVenueFinalMode, 'Final'));
+      p.push(round(sf.mainVenue3rd, sf.mainVenue3rdMode, '3rd place'));
+      p.push(round(sf.mainVenueSF, sf.mainVenueSFMode, 'semi-finals'));
+      p.push(_saPart(!sf.showCourts ? 'Finals on a show court: off'
+        : 'Finals on a show court: ' + ((sf.showCourtDivs || []).length ? sf.showCourtDivs.join(', ') : 'no division ticked')));
+      p.push(_saPart(sf.secondaryVenue ? 'next choice venue: ' + sf.secondaryVenue : 'no next choice venue'));
+    }
     p.push(_saPart('older divisions go first'));
     function teamRule(what, r) {
       var vs = Array.isArray(r.venues) ? r.venues : [], gone = _goneTeams(r.teams).length + _goneVenues(vs).length;
@@ -14032,10 +14426,21 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         : 'none of your divisions (only ' + SA_LONG_GAME_DIVS.join(', ') + ' count, spelled exactly so)') + '</td></tr>'
       + '</table>';
   }
+  // What the choice "every team plays at least 1 group game at the main
+  // venue" does (#58), in the words the engine applies it.
   function _saMainGroupRuleHtml(main) {
-    var inMain = sites.some(function(st) { return (st.name || '').toLowerCase().indexOf(main.toLowerCase()) !== -1; });
-    return 'Every team plays at least <b>1 group game</b> at <b>' + escHtml(main) + '</b>: always on, Mandatory (it can\u2019t be changed yet).'
-      + (inMain ? '' : ' <span style="color:#fbbf24">No court is at \u201C' + escHtml(main) + '\u201D, so this rule does nothing.</span>');
+    if (noMainVenue()) return 'There is no main venue (3 Venues), so this rule is not used.';
+    var mode = mainVenueGroupGame(), m = '<b>' + escHtml(main) + '</b>';
+    var inMain = sites.some(function(st) { return isMainVenueName(st.name, main); });
+    var t = mode === 'mandatory'
+      ? '<b>Mandatory</b>: every team plays at least 1 group game at ' + m + '. While it is Mandatory, '
+        + m + ' can\u2019t be blocked for a team or a zone (below).'
+      : mode === 'high-priority'
+      ? '<b>High Priority</b>: Generate tries hard to give every team a group game at ' + m
+        + '; a team that gets none is named in the RULE CHECK box, and it is not a broken rule.'
+      : '<b>Off</b>: a team may play all its group games at other venues.';
+    return t + (inMain || mode === 'off' ? ''
+      : ' <span style="color:#fbbf24">No venue is called \u201C' + escHtml(main) + '\u201D, so this rule does nothing.</span>');
   }
 
   // The court names under each venue, as Generate names them; ★ = show court.
@@ -14115,17 +14520,20 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     if (who) who.innerHTML = _saWhoGoesFirstHtml(main);
     var sc = document.getElementById('venuesShowCourts'), scList = showCourtList();
     if (sc) {
-      sc.textContent = !showCourts.on ? 'Show courts are switched off (6 Rules).'
+      sc.textContent = sf.noMainVenue ? 'There is no main venue, so there are no show courts.'
+        : !showCourts.on ? 'Show courts are switched off (6 Rules).'
         : scList.length ? '\u2605 = show court: the last ' + SHOW_COURT_COUNT + ' courts of the main venue. The Finals ticked in 6 Rules try to use them.'
         : main + ' has fewer than ' + SHOW_COURT_COUNT + ' courts, so there are no show courts.';
     }
     // Dated days: the day rows, their game times, and every day picker.
+    // With no lunch break (#58) no game time is skipped.
+    var lun = lunchMinutes();
     (sf.dayHours || []).forEach(function(h, i) {
       var lbl = document.querySelector('#dayHoursContainer .dh-lbl[data-day="' + i + '"]');
       if (lbl) lbl.innerHTML = escHtml(_saDayName(i)) + (i === sf.dayHours.length - 1 ? '<span class="final-day-badge">Finals</span>' : '');
       var tm = document.querySelector('#dayHoursContainer .dh-times[data-day="' + i + '"]');
       if (tm) {
-        var slots = h.start && h.end ? buildTimeSlots(toM(h.start), toM(h.end), toM(sf.lS), toM(sf.lE)).map(toT) : [];
+        var slots = h.start && h.end ? buildTimeSlots(toM(h.start), toM(h.end), lun.s, lun.e).map(toT) : [];
         tm.textContent = slots.length ? slots.join(' \u00B7 ') + ' (' + _count(slots.length, 'game time', 'game times') + ')' : 'no game times';
       }
     });
@@ -14209,6 +14617,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   updateVenueExclusivityRows();
   _shuttleInputsSync();
   _shuttleInputsWire();
+  applyEventSettings();   // what the event switches hide (#58)
   _saRender();   // the six closed lines, at once (#140)
 
 }());

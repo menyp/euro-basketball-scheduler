@@ -22,7 +22,8 @@
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { JSDOM } = require(path.resolve(__dirname, '..', 'node_modules', 'jsdom'));
+// tests/node_modules, found from here (the bug drill's copy has none: it sets NODE_PATH).
+const { JSDOM, VirtualConsole } = require('jsdom');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const FIXTURES = path.join(ROOT, 'tests', 'fixtures');
@@ -56,7 +57,6 @@ function anonymise(cfg) {
 async function openPage(html) {
   const htmlPath = path.join(ROOT, 'index.html');
   const errors = [];
-  const { VirtualConsole } = require(path.resolve(__dirname, '..', 'node_modules', 'jsdom'));
   const vc = new VirtualConsole();
   vc.on('jsdomError', (e) => { if (!/Not implemented/.test(e.message)) errors.push(e.message); });
   const dom = new JSDOM(html, {
@@ -76,25 +76,46 @@ async function openPage(html) {
 }
 
 // A test setup (a solver config) as a Load JSON file: the setup fields under
-// the names Save JSON uses, and an empty schedule.
+// the names Save JSON uses, and an empty schedule. The bus size Generate is
+// sent (busSeats, #58) is saved as the bus plan's size, shuttleConfig.busCapacity.
 function snapshotOf(cfg) {
   const c = plain(cfg);
   const sf = Object.assign({}, c.setupFields, { venueRestModeMandatory: c.setupFields.venueRestMandatory });
   delete sf.venueRestMandatory;
-  return {
+  const bus = sf.busSeats;
+  delete sf.busSeats;
+  const out = {
     sched: { gameDays: [] }, divisions: c.divisions, sites: c.sites, setupFields: sf,
     venueRules: c.venueRules || [], teamVenueRules: c.teamVenueRules || [], zoneVenueRules: c.zoneVenueRules || [],
     venueBlackouts: c.venueBlackouts || [], teamAvailability: c.teamAvailability || [],
     teamZones: c.teamZones || [], teamPax: c.teamPax || []
   };
+  if (bus !== undefined) out.shuttleConfig = { busCapacity: bus };
+  return out;
 }
 
 async function loadFile(p, data) {
   const input = p.doc.getElementById('jsonImportInput');
   const file = new p.win.File([JSON.stringify(data)], 'setup.json', { type: 'application/json' });
   Object.defineProperty(input, 'files', { value: [file], configurable: true });
-  input.dispatchEvent(new p.win.Event('change', { bubbles: true }));
-  await tick(200);
+  // Wait until the page's own file reader is done (its onload, then
+  // loadend), not a fixed time: on a busy computer a fixed wait can be too
+  // short (#58).
+  let done = false;
+  const proto = p.win.FileReader.prototype;
+  const readAsText = proto.readAsText;
+  proto.readAsText = function() {
+    this.addEventListener('loadend', () => { done = true; });
+    return readAsText.apply(this, arguments);
+  };
+  try {
+    input.dispatchEvent(new p.win.Event('change', { bubbles: true }));
+    const end = Date.now() + 10000;
+    while (!done && Date.now() < end) await tick(20);
+  } finally {
+    proto.readAsText = readAsText;
+  }
+  await tick(50);
 }
 
 // sample-default with every switch and list changed from its default, so

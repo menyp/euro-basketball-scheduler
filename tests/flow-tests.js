@@ -88,6 +88,24 @@ function setupData(v) {
   (c.divisions || []).forEach((d) => { if (Array.isArray(d.teams)) d.teams = d.teams.slice().sort(); });
   return c;
 }
+// The event settings of #58. Since #58 the page always sends them; a setup
+// saved before #58, like the one here, has none, and that means the same:
+// at their defaults the solver input is what it was (checked in
+// tests/python/test_event_settings_page.py; the page's own setup fingerprint,
+// _setupKey, leaves them out the same way). So they are compared on their own.
+const EVENT_SETTING_DEFAULTS = { busSeats: 55, noMainVenue: false, mainVenueGroupGame: 'mandatory', lunchBreak: true };
+function withoutEventSettings(v) {
+  const c = plain(v);
+  Object.keys(EVENT_SETTING_DEFAULTS).forEach((k) => { if (c && c.setupFields) delete c.setupFields[k]; });
+  return c;
+}
+function eventSettingsOf(v) {
+  const sf = (v && v.setupFields) || {};
+  const out = {};
+  Object.keys(EVENT_SETTING_DEFAULTS).forEach((k) => { out[k] = sf[k]; });
+  return out;
+}
+function hasDefaultEventSettings(v) { return canon(eventSettingsOf(v)) === canon(EVENT_SETTING_DEFAULTS); }
 function firstDiff(a, b, at) {   // the first path where two values differ, for messages
   at = at || '';
   if (canon(a) === canon(b)) return null;
@@ -1198,8 +1216,10 @@ async function pageOne() {
   check('Generate sends the setup to the server and shows the result', arrived);
   const gen = p.requests.find((r) => r.url === '/api/generate');
   const sentSetup = gen ? plain(gen.body) : {};
-  check('The page sends exactly the saved setup', gen && canon(sentSetup) === canon(config),
-    gen ? firstDiff(config, sentSetup) || '' : 'no request');
+  check('The page sends exactly the saved setup', gen && canon(withoutEventSettings(sentSetup)) === canon(config),
+    gen ? firstDiff(config, withoutEventSettings(sentSetup)) || '' : 'no request');
+  check('It also sends the four event settings of #58, each at its default', gen && hasDefaultEventSettings(sentSetup),
+    JSON.stringify(eventSettingsOf(sentSetup)));
   check('The request carries no time limit: the server sets it (#47)', gen && !('solverTimeLimit' in gen.body));
   check('The request names this Generate, so the page can answer its questions (#47)',
     gen && /^run=r[0-9a-z]{6,}$/.test(gen.query), gen ? gen.query : '');
@@ -1320,7 +1340,8 @@ async function pageOne() {
     restRows.map((c) => c.label.slice(0, 24) + ': ' + c.count + (c.violations[0] ? ' (' + c.violations[0] + ')' : '')).join(' | '));
   const hr = (p.requests.find((r) => r.url === '/api/health-report') || {}).body;
   check('The audit asks the server for the health report with every game',
-    hr && canon(setupData(hr.config)) === canon(setupData(config)) && hr.games.length === gamesOf(nowSched).length,
+    hr && canon(setupData(withoutEventSettings(hr.config))) === canon(setupData(config)) && hasDefaultEventSettings(hr.config) &&
+      hr.games.length === gamesOf(nowSched).length,
     hr ? hr.games.length + ' games' : 'no request');
   p.doc.getElementById('auditCloseBtn').click();
 
@@ -1403,8 +1424,9 @@ async function pageTwo(savedText, beforeSave) {
   check('The rule check comes back with the file, still about this setup (#49)',
     !!box && box.getAttribute('data-state') === (JSON.parse(savedText).sched.editedByHand ? 'checked moved' : 'checked'),
     box ? box.getAttribute('data-state') : 'no box');
-  check('The loaded page sends the same setup to the server', canon(setupData(loadedSetup)) === canon(setupData(config)),
-    firstDiff(setupData(config), setupData(loadedSetup)) || '');
+  check('The loaded page sends the same setup to the server',
+    canon(setupData(withoutEventSettings(loadedSetup))) === canon(setupData(config)) && hasDefaultEventSettings(loadedSetup),
+    firstDiff(setupData(config), setupData(withoutEventSettings(loadedSetup))) || JSON.stringify(eventSettingsOf(loadedSetup)));
 
   section('FLOW 9 — Excel export: every game has a row');
   p.doc.getElementById('exportXLSXBtn').click();
@@ -1433,8 +1455,9 @@ async function pageTwo(savedText, beforeSave) {
   const extra = multisetDiff(req.games, req.originalGames), missing = multisetDiff(req.originalGames, req.games);
   check('An unchanged Excel file gives exactly the original games', extra.length === 0 && missing.length === 0 && req.games.length > 0,
     req.games.length + ' games; ' + extra.length + ' new, ' + missing.length + ' lost');
-  check('The validate request carries the same setup', canon(setupData(req.config)) === canon(setupData(config)),
-    firstDiff(setupData(config), setupData(req.config)) || '');
+  check('The validate request carries the same setup',
+    canon(setupData(withoutEventSettings(req.config))) === canon(setupData(config)) && hasDefaultEventSettings(req.config),
+    firstDiff(setupData(config), setupData(withoutEventSettings(req.config))) || JSON.stringify(eventSettingsOf(req.config)));
   await until(() => p.doc.getElementById('auditModal').classList.contains('active'), 2000);
   check('The validator report is shown', p.doc.getElementById('auditModal').classList.contains('active'));
   const vbox = p.doc.getElementById('ruleCheckBox');
