@@ -11,7 +11,7 @@ Usage (from the repo root, after `npm ci` in tests/):
     python tools/bug_drill.py --shard 2/4   # every 4th bug, from the 2nd: part 2 of 4
     python tools/bug_drill.py --list
 
-The night run plays the drill in 4 parts at the same time (--shard 1/4 to 4/4):
+The night run plays the drill in 6 parts at the same time (--shard 1/6 to 6/6):
 in one piece it takes longer than a job may run.
 
 Each result is one of:
