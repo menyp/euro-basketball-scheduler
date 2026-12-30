@@ -502,7 +502,7 @@ async function testGroupGame() {
   check('…a block on Blanes from before is shown ticked, switched off, "kept, not used"', tBox().checked && zBox().checked && kept(tBox()) && kept(zBox()));
   check('…and 6 Rules\' line marks Blanes not used for the block, not in force',
     /1 team can’t play at Pineda \(Mandatory\) \(Blanes kept, not used while every team must play a group game there\)/.test(p.line('rules'))
-    && /White zone can’t play at no venue in use \(Mandatory\) \(Blanes kept, not used while every team must play a group game there\)/.test(p.line('rules')),
+    && /White zone: this block is not used \(Blanes kept, not used while every team must play a group game there\)/.test(p.line('rules')),
     p.line('rules'));
   // The main venue's name read with the engine's default when the box is
   // empty (#58): "Blanes", so the block on Blanes is still not used.
@@ -560,7 +560,7 @@ async function testLunch() {
   const opts = Array.from(p.byId('finalTimes').options).map((o) => o.value).join(',');
   check('…the Finals time picks from those times; 16:00 is not one, so the last one goes, and the line says so',
     opts === '09:00,10:30,12:00,13:30,15:00,16:30' && p.sf().finalTimes === '16:30' && /Finals at 16:30/.test(p.line('games')), opts);
-  check('…and a message says it moved', /Finals time moved to 16:30: 16:00 is no longer a game time\./.test(toasts()), toasts().slice(-200));
+  check('…and a message says it moved', /Finals time moved to 16:30[\s\S]{0,40}?16:00 is no longer a game time\./.test(toasts()), toasts().slice(-200));
   const slotsAfter = p.fn.capacityModel(p.fn.capacityConfig()).dayTotals[0];
   check('…the Capacity Check counts the slot the lunch break took (Day 1 to 13:30: 4 slots, not 3)', slotsAfter > slotsBefore
     && slotsAfter / slotsBefore === 4 / 3, slotsBefore + ' -> ' + slotsAfter);
@@ -577,7 +577,7 @@ async function testLunch() {
   check('…the help window says there is no lunch break', /No lunch break/.test(help) && /There is no lunch break/.test(help));
   await p.click(p.byId('lunchBreak'));
   check('Lunch on again: the same request as before, the Finals time back at 16:00', canon(p.cfg()) === canon(before), p.sf().finalTimes);
-  check('…and a message says it is back', /Finals time back to 16:00, as you chose\./.test(toasts()), toasts().slice(-200));
+  check('…and a message says it is back', /Finals time back to 16:00[\s\S]{0,40}?The time you chose\./.test(toasts()), toasts().slice(-200));
   p.byId('toast-stack').innerHTML = '';
   await p.set(p.byId('dayStart_2'), '09:00');
   check('…an hours change that moves nothing says nothing', !/Finals time/.test(toasts()), toasts());

@@ -2387,10 +2387,12 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     fn();
     var after = getFieldVal('finalTimes');
     if (!before || !after || before === after) return;
+    // The title says what happened; the line under it says why, without
+    // saying the title again.
     if (after === _finalTimeWanted) {
-      showToast('Finals time back to ' + after, 'Finals time back to ' + after + ', as you chose.', 'info');
+      showToast('Finals time back to ' + after, 'The time you chose.', 'info');
     } else {
-      showToast('Finals time moved to ' + after, 'Finals time moved to ' + after + ': ' + before + ' is no longer a game time.', 'info');
+      showToast('Finals time moved to ' + after, before + ' is no longer a game time.', 'info');
     }
   }
 
@@ -14491,8 +14493,11 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       var vs = Array.isArray(r.venues) ? r.venues : [], gone = _goneTeams(r.teams).length + _goneVenues(vs).length;
       var kept = mainOpen ? vs.filter(function(v) { return isMainVenueName(v, main); }) : [];
       var used = vs.filter(function(v) { return kept.indexOf(v) === -1; });
-      var t = what + ' can\u2019t play at ' + (used.length ? used.join(', ') : vs.length ? 'no venue in use' : 'no venue ticked')
-        + ' (' + _saModeText(r.mode) + ')';
+      // In plain words when the block does nothing: no venue ticked, or only
+      // the main venue, kept and not used.
+      var t = used.length ? what + ' can\u2019t play at ' + used.join(', ') + ' (' + _saModeText(r.mode) + ')'
+        : vs.length ? what + ': this block is not used'
+        : what + ': no venue ticked (does nothing)';
       if (kept.length) t += ' (' + kept.join(', ') + ' kept, not used while every team must play a group game there)';
       return _saPart(gone ? t + ' (some names not in your setup: not used)' : t, gone || !used.length || kept.length ? 'warn' : '');
     }
