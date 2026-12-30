@@ -1238,13 +1238,120 @@ def _apply_no_blank_day_check(assembled, ctx):
     return assembled
 
 
+def _unused_without_main_venue(sf, ctx):
+    """With no main venue (#141): the main-venue settings that are set and so
+    not used, in organiser words, for the setup check. A setting counts as set
+    when its key is there and on, read as the solver reads it."""
+    out = []
+    mode = _mode_text(sf.get('mainVenueGroupGame'))
+    if mode and mode != 'off':
+        out.append('"every team plays a group game at the main venue" (%s)'
+                   % ('High Priority' if mode == 'high-priority' else 'Mandatory'))
+    for key, what in (('mainVenueFinal', 'Finals at the main venue'),
+                      ('mainVenue3rd', '3rd place games at the main venue'),
+                      ('mainVenueSF', 'semi-finals at the main venue')):
+        if sf.get(key):
+            out.append(what)
+    if sf.get('showCourts'):
+        ticked = sf.get('showCourtDivs')
+        ticked = set(SHOW_COURT_DIVISIONS if ticked is None else ticked)
+        divs = [d.get('name') for d in ctx['divisions'] if d.get('name') in ticked]
+        if divs:
+            out.append('the show courts for the Final%s of %s' % ('' if len(divs) == 1 else 's', ' and '.join(divs)))
+    secondary = (sf.get('secondaryVenue') or '').strip()
+    if secondary:
+        out.append('the second venue "%s"' % secondary)
+    return out
+
+
+def _main_venue_block_clashes(config, ctx):
+    """Playoff games a venue block leaves no place for (#141), as setup-check
+    notes, one per division.
+
+    While "every team plays a group game at the main venue" is Mandatory, a
+    Mandatory team or zone venue block never takes in the main venue. With it
+    High Priority or Off the block applies as written, and the playoff step
+    keeps every playoff game a blocked team could reach (its group's) away
+    from the blocked venue (_solve_phase2). A Final, 3rd place or semi-final
+    that must be at the main venue (Mandatory) then has nowhere to go. The
+    stop before Generate comes with #53; this is the note."""
+    if not ctx.get('has_main_venue', True) or ctx.get('main_group_game', 'mandatory') == 'mandatory':
+        return []
+    main_courts = set(ctx['blanes_courts'])
+    must = {kind for kind, on, mode in (('Final', ctx['main_venue_final'], ctx['main_venue_final_mode']),
+                                         ('3rd', ctx['main_venue_3rd'], ctx['main_venue_3rd_mode']),
+                                         ('SF', ctx['main_venue_sf'], ctx['main_venue_sf_mode']))
+            if on and mode == 'mandatory'}
+    if not main_courts or not must:
+        return []
+    courts = ctx['courts']
+    team_div = ctx['team_div']
+    main = ctx['main_venue']
+
+    def blocks_main(rule):
+        # Mandatory, and its venues (matched without case, as _build_context
+        # does) take in every court of the main venue.
+        if rule.get('mode', 'high-priority') != 'mandatory':
+            return False
+        names = {v.lower() for v in rule.get('venues') or [] if v}
+        return main_courts <= {ci for ci, c in enumerate(courts) if c['venue'].lower() in names}
+
+    why = {}            # (div, team) -> why it may not play at the main venue
+    for rule in config.get('teamVenueRules') or []:
+        if not blocks_main(rule):
+            continue
+        for e in rule.get('teams') or []:
+            if isinstance(e, dict):
+                key = ((e.get('div') or '').strip(), (e.get('team') or '').strip())
+                if key in team_div:
+                    why[key] = 'Team Venue Block'
+    for rule in config.get('zoneVenueRules') or []:
+        zone = (rule.get('zone') or '').strip().lower()
+        if zone not in ('white', 'black') or not blocks_main(rule):
+            continue
+        for key, z in ctx['team_zone'].items():
+            if z == zone and key not in why:
+                why[key] = '%s zone: Zone Venue Block' % zone.capitalize()
+
+    rounds, teams, order = defaultdict(list), defaultdict(set), []
+    for pg in ctx['po_games']:
+        div = pg['divName']
+        if pg.get('type') not in must:
+            continue
+        hit = {k for k in why if k[0] == div and team_div[k] in (pg.get('groups') or [])}
+        if not hit:
+            continue
+        bracket = pg.get('bracket') or ''
+        name = pg['lbl'] if bracket.startswith('Championship') else '%s of %s' % (pg['lbl'], bracket)
+        if div not in order:
+            order.append(div)
+        if name not in rounds[div]:
+            rounds[div].append(name)
+        teams[div] |= hit
+    notes = []
+    for div in order:
+        names = rounds[div]
+        listed = sorted(teams[div])
+        notes.append('%s: the %s can\'t be placed. %s must be at the main venue %s (Mandatory), but %s that could '
+                     'reach %s may not play at %s: %s.' % (
+                         div, names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' and ' + names[-1],
+                         'It' if len(names) == 1 else 'They', main,
+                         'a team' if len(listed) == 1 else 'teams', 'it' if len(names) == 1 else 'them', main,
+                         ', '.join('%s (%s)' % (t, why[(d, t)]) for d, t in listed)))
+    return notes
+
+
 def _unmatched_items(config, ctx):
     """Plain-language notes for every rule in the setup that matches nothing and
     so does nothing: a venue, division, team, group or day the setup does not
     have. Each note comes with its kind (venueRule, teamZone, peopleCount...),
     so the page can group them (#34). It follows the matching _build_context uses (venue names in rules
     without case; blackout venues and team names exactly as written), so a note
-    here means the solver really ignored that rule or that part of it."""
+    here means the solver really ignored that rule or that part of it.
+
+    Since #141 also: the main-venue settings that are not used because there
+    is no main venue, and playoff games a venue block leaves no place for
+    (_main_venue_block_clashes, kind 'mainVenueClash')."""
     notes = []
 
     def add(kind, text):
@@ -1261,6 +1368,7 @@ def _unmatched_items(config, ctx):
         div_teams[dn] |= set(teams)
         div_groups[dn].add(letter)
     main = ctx['main_venue']
+    has_main = ctx.get('has_main_venue', True)
 
     def day_text(day):
         if isinstance(day, int) and not isinstance(day, bool) and 0 <= day < n_days:
@@ -1271,8 +1379,13 @@ def _unmatched_items(config, ctx):
             day + 1 if isinstance(day, int) else day, n_days)
 
     def unknown_venues(names, skip_main=False):
+        # skip_main: a team or zone block that names the main venue when it is
+        # not one of the venues is covered by the note on the main venue. With
+        # no main venue (#141) there is no such note, and the name is like any
+        # other venue name.
+        skip = skip_main and has_main
         return [v for v in names if v and v.lower() not in by_lower
-                and not (skip_main and v.lower() == main.lower())]
+                and not (skip and v.lower() == main.lower())]
 
     def team_missing(entry):
         dn = (entry.get('div') or '').strip()
@@ -1286,20 +1399,26 @@ def _unmatched_items(config, ctx):
         return None
 
     sf = config.get('setupFields') or {}
-    if ctx.get('has_main_venue', True) and not ctx['blanes_courts']:
+    if has_main and not ctx['blanes_courts']:
         # Matched by the whole name since #141: say which venue was probably meant.
         close = [v for v in venues if main.strip().lower() and main.strip().lower() in v.lower()]
         add('mainVenue', 'The main venue "%s" is not one of your venues%s, so no game counts as played at the '
                      'main venue and Finals cannot be kept there.'
             % (main, ' (the main venue is matched by its whole name: did you mean "%s"?)' % close[0] if close else ''))
     asked = sf.get('mainVenueGroupGame')
-    if ctx.get('has_main_venue', True) and asked is not None \
-            and str(asked).strip().lower().replace('_', '-').replace(' ', '-') not in MAIN_GROUP_GAME_MODES:
+    if has_main and _mode_text(asked) and _mode_text(asked) not in MAIN_GROUP_GAME_MODES:
         add('mainVenue', '"Every team plays a group game at the main venue" is set to "%s", which is not Off, '
                      'High Priority or Mandatory, so Mandatory is used.' % asked)
     secondary = (sf.get('secondaryVenue') or '').strip()
-    if secondary and secondary.lower() not in by_lower:
+    if not has_main:
+        unused = _unused_without_main_venue(sf, ctx)
+        if unused:
+            add('mainVenue', 'There is no main venue ("No main venue: all venues are equal"), so these settings '
+                         'are not used: %s.' % ', '.join(unused))
+    elif secondary and secondary.lower() not in by_lower:
         add('secondVenue', 'The second venue "%s" is not one of your venues, so it is not used.' % secondary)
+    for text in _main_venue_block_clashes(config, ctx):
+        add('mainVenueClash', text)
 
     for vr in config.get('venueRules') or []:
         dn = vr.get('divName', '')
@@ -1583,33 +1702,55 @@ def _cancelled_result():
 # CONTEXT BUILDER — shared setup used by both phases
 # ══════════════════════════════════════════════════════════════════════════════
 
+# A day without a game in the group-stage step (phase 1): each team-day costs
+# NBD_PH1_WEIGHT, plus NBD_AGE_PREF for each age step (U12 1 ... U18 4), so
+# blank days go to the youngest divisions first. See _solve_phase1.
+NBD_PH1_WEIGHT = 100_000
+NBD_AGE_PREF = 5_000  # << NBD_PH1_WEIGHT; biased tie-breaker
+
 # "Every team plays at least 1 group game at the main venue" (#141): the
 # setting's values, and the cost of one team missing it when it is High
-# Priority. The weight is above the venue preferences (at most 64 a game) and
-# the rest-fairness term (3,600 for two games 180 minutes apart), and below a
-# day without a game (100,000+), so the solver gives it up only for those.
+# Priority. Where 10,000 sits among the other costs of the group-stage step:
+#   below it: a venue preference (the division priority, 2^(divisions-1) a
+#     game at most: 64 with 7 divisions); a team's two games one empty slot
+#     apart (rest fairness: (240-180)^2 = 3,600 a pair); one age step of a
+#     day without a game (NBD_AGE_PREF, 5,000). So the solver would rather
+#     move a day without a game one age step up than let a team miss it.
+#   above it: a team's two games back to back, possible only with the
+#     same-venue rest off ((240-90)^2 = 22,500 a pair); a day without a game
+#     (NBD_PH1_WEIGHT, 100,000 or more). The solver gives the main-venue game
+#     up for those, and when no main-venue game is possible at all (a block).
 MAIN_GROUP_GAME_MODES = ('mandatory', 'high-priority', 'off')
 MAIN_GROUP_GAME_MISS_WEIGHT = 10_000
 
 
 def _setting_on(value, default):
-    """A yes/no setting: missing means the default; false, 0, '', 'false',
-    'no' and 'off' mean no (the referee reads it the same way)."""
+    """A yes/no setting: missing, null or empty ('' or spaces) means the
+    default, like a key that is not there; false, 0, 'false', '0', 'no' and
+    'off' mean no; anything else means yes. The referee reads it the same
+    way (referee._truthy)."""
     if value is None:
         return default
     if isinstance(value, str):
-        return value.strip().lower() not in ('', '0', 'false', 'no', 'off')
+        v = value.strip().lower()
+        if not v:
+            return default
+        return v not in ('0', 'false', 'no', 'off')
     return bool(value)
 
 
 def _main_group_game_mode(value):
-    """'mandatory', 'high-priority' or 'off'. Missing means 'mandatory', the
-    rule as it always was. A value that is none of the three also means
-    'mandatory' (the strictest), and the setup check lists it."""
-    if value is None:
-        return 'mandatory'
-    v = str(value).strip().lower().replace('_', '-').replace(' ', '-')
+    """'mandatory', 'high-priority' or 'off'. Missing (or null or empty) means
+    'mandatory', the rule as it always was. A value that is none of the three
+    also means 'mandatory' (the strictest), and the setup check lists it."""
+    v = _mode_text(value)
     return v if v in MAIN_GROUP_GAME_MODES else 'mandatory'
+
+
+def _mode_text(value):
+    """A mode as written, made comparable: 'High Priority' -> 'high-priority'.
+    '' when missing or empty."""
+    return '' if value is None else str(value).strip().lower().replace('_', '-').replace(' ', '-')
 
 
 def _is_main_venue(venue, main_venue):
@@ -1644,7 +1785,8 @@ def _build_context(config):
     bus_seats = int(sf.get('busSeats', 55))
     # ── Event settings (#141, the engine side of #58) ─────────────────────────
     # Each has a default that keeps past events exactly as they were. The page
-    # does not send the new keys yet, so a missing key means today's rule.
+    # does not send the new keys yet, so a missing key means today's rule (and
+    # so does a null or empty value, _setting_on).
     #   noMainVenue (yes/no, default no): "No main venue: all venues are
     #     equal". Then mainVenue is ignored: no group game at the main venue,
     #     no Final / 3rd place / semi-final at the main venue, no show courts,
@@ -1664,8 +1806,12 @@ def _build_context(config):
     main_group_game = _main_group_game_mode(sf.get('mainVenueGroupGame')) if has_main_venue else 'off'
     lunch_break = _setting_on(sf.get('lunchBreak'), True)
     secondary_venue = (sf.get('secondaryVenue') or '').strip()
-    rule_rest = sf.get('ruleRest', True)
-    rule_venue_rest = sf.get('ruleVenueRest', True)
+    # The two rest switches, read like the referee reads them (#141): a
+    # missing, null or empty value means on; false, 0, "false", "0", "no"
+    # and "off" mean off. (Before, null meant off here and on in the referee,
+    # and the text "false" meant on.)
+    rule_rest = _setting_on(sf.get('ruleRest'), True)
+    rule_venue_rest = _setting_on(sf.get('ruleVenueRest'), True)
     # Daily Game Distribution (no blank days) — every team plays >=1 game per day.
     # Single flow: solver runs with hard NBD weights to minimize blanks;
     # any surviving blanks are auto-filled by training games (paired
@@ -2396,9 +2542,9 @@ def _solve_phase1(ctx, forbidden_cells, time_limit, hints=None, control=None, it
     # competing soft objectives (rest-fairness, SF placement bias) which
     # can be in the 10k-100k range, but (b) small enough that BIG_K (the
     # base weight) × min_blanks > AGE_PREF × max_age_weight_diff × total_blanks
-    # so total-blank minimization stays primary.
-    NBD_PH1_WEIGHT = 100_000
-    NBD_AGE_PREF = 5_000  # << NBD_PH1_WEIGHT; biased tie-breaker
+    # so total-blank minimization stays primary. NBD_PH1_WEIGHT and
+    # NBD_AGE_PREF are module constants, so a test can compare them with the
+    # High Priority main-venue weight (MAIN_GROUP_GAME_MISS_WEIGHT).
     po_start_day_p1 = ctx['po_start_day']
     if rule_no_blank_day_p1:
         for d in range(n_days):

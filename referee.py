@@ -90,10 +90,17 @@ def _int_or(value, default):
 
 
 def _truthy(v, default):
+    """A yes/no setting: missing, null or empty ('' or spaces) means the
+    default, like a key that is not there (#141); false, 0, 'false', '0',
+    'no' and 'off' mean no; anything else means yes. The solver reads its
+    switches the same way (scheduler._setting_on)."""
     if v is None:
         return default
     if isinstance(v, str):
-        return v.strip().lower() not in ('', '0', 'false', 'no', 'off')
+        s = v.strip().lower()
+        if not s:
+            return default
+        return s not in ('0', 'false', 'no', 'off')
     return bool(v)
 
 
@@ -110,7 +117,8 @@ class Setup:
         # tournament, training games included.
         self.min_games = _int_or(sf.get('minGamesPerTeam'), MIN_GAMES_PER_TEAM)
         self.max_games = _int_or(sf.get('maxGamesPerTeam'), MAX_GAMES_PER_TEAM)
-        # Event settings (#141); a missing key means the rule as it always was.
+        # Event settings (#141); a missing key (or a null or empty value) means
+        # the rule as it always was.
         #   lunchBreak no: no lunch break (lS / lE unused).
         #   noMainVenue yes: all venues are equal; no main-venue rule of any kind.
         #   mainVenueGroupGame: 'mandatory' (default) / 'high-priority' (a miss

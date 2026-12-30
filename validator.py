@@ -196,12 +196,21 @@ def validate_schedule(config, games, original_games=None):
                          '— venue change needs %d'
                          % (tm, div, day + 1, gap, a['time'], a['venue'],
                             b['time'], b['venue'], venue_change_rest))
-    add('Rest between games (%d min same venue / %d min across venues)'
-        % (REST_SAME_VENUE, venue_change_rest if venue_change_rest else REST_VENUE_CHANGE), v)
+    # The title states the rest this check asks for (#141): a rule that is
+    # off is named as off, never with a number.
+    same_text = ('%d min same venue' % REST_SAME_VENUE) if rule_rest else 'same-venue rest off'
+    if ctx['rule_venue_rest']:
+        across_text = '%d min across venues' % REST_VENUE_CHANGE
+    elif venue_change_rest:
+        across_text = '%d min across venues' % venue_change_rest     # venue-change rest off: the same-venue rest
+    else:
+        across_text = 'venue-change rest off'
+    add('Rest between games (%s / %s)' % (same_text, across_text), v)
 
     # ── every team plays >= 1 round-robin game at the main venue ────────────
-    # Mandatory (the default): a check. High Priority (#141): a note. Off, or
-    # no main venue: not checked.
+    # Mandatory (the default): a check. High Priority (#141): a note, which
+    # leaves out a division whose Mandatory venue rule keeps it away from the
+    # main venue (as the referee does). Off, or no main venue: not checked.
     v = []
     rr_teams = set()
     rr_team_at_main = set()
@@ -213,14 +222,18 @@ def validate_schedule(config, games, original_games=None):
             rr_teams.add(key)
             if r['court_idx'] is not None and r['court_idx'] in blanes_courts:
                 rr_team_at_main.add(key)
-    for key in sorted(rr_teams):
-        if key not in rr_team_at_main:
-            v.append('%s [%s] has no round-robin game at %s' % (key[1], key[0], main_venue))
+    missed = [key for key in sorted(rr_teams) if key not in rr_team_at_main]
+    for key in missed:
+        v.append('%s [%s] has no round-robin game at %s' % (key[1], key[0], main_venue))
     if ctx['main_group_game'] == 'mandatory':
         add('Every team plays >=1 round-robin game at %s' % main_venue, v)
-    elif ctx['main_group_game'] == 'high-priority' and v:
-        notes.append('%d team(s) play no round-robin game at %s (the rule is set to High Priority, so this is '
-                     'not a break): %s' % (len(v), main_venue, '; '.join(v)))
+    elif ctx['main_group_game'] == 'high-priority':
+        kept_away = {dn for dn, allowed in div_allowed_courts.items() if allowed and not set(allowed) & blanes_courts}
+        hp = ['%s [%s] has no round-robin game at %s' % (key[1], key[0], main_venue)
+              for key in missed if key[0] not in kept_away]
+        if hp:
+            notes.append('%d team(s) play no round-robin game at %s (the rule is set to High Priority, so this is '
+                         'not a break): %s' % (len(hp), main_venue, '; '.join(hp)))
 
     # ── division Mandatory-venue rules ──────────────────────────────────────
     v = []

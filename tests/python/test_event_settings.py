@@ -13,10 +13,10 @@ screen comes in #58):
 5. The main venue is matched by its whole name.
 
 For each: what the solver is told (fast), what the referee and the Excel
-checker say about a planted break, and real solves (slow). The fingerprints
-of the existing test setups prove the defaults change nothing
-(test_solver_fingerprint.py); the two new setups, no-main-venue and
-venue-rest-off, are fingerprinted there too.
+checker say about a planted break, what the setup check lists, and real
+solves (slow). The fingerprints of the existing test setups prove the
+defaults change nothing (test_solver_fingerprint.py); the two new setups,
+no-main-venue and venue-rest-off, are fingerprinted there too.
 """
 import copy
 
@@ -24,7 +24,7 @@ import pytest
 
 import referee
 import scheduler
-from rule_numbers import REST_SAME_VENUE, REST_VENUE_CHANGE
+from rule_numbers import PREFERRED_REST, REST_SAME_VENUE, REST_VENUE_CHANGE, SLOT_MINUTES
 from scheduler import _build_context, _keeps_rest, _unmatched_items, _venue_change_rest, solve_schedule
 from validator import validate_schedule
 from helpers import get_check, iter_sched_games, load_fixture, make_config, make_division
@@ -94,6 +94,33 @@ def test_no_main_venue_reads_yes_and_no_like_the_referee(value, on):
     assert ctx_for(setup)["has_main_venue"] is on
     cfg = make_config([make_division("U14 BOYS", [3, 3])], sites=SITES, setup=setup)
     assert referee.Setup(cfg).has_main_venue is on
+
+
+@pytest.mark.parametrize("empty", ["", "  ", None])
+def test_an_empty_lunch_break_or_no_main_venue_means_the_default_like_a_missing_key(empty):
+    """An empty "no lunch break" used to switch the lunch break off."""
+    setup = {"lunchBreak": empty, "noMainVenue": empty}
+    ctx = ctx_for(setup)
+    assert ctx["lunch_break"] is True and (ctx["lunch_start"], ctx["lunch_end"]) == (810, 870)
+    assert ctx["has_main_venue"] is True and ctx["blanes_courts"] == [0, 1, 2]
+    ref = referee.Setup(make_config([make_division("U14 BOYS", [3, 3])], sites=SITES, setup=setup))
+    assert ref.lunch_break is True and ref.lunch == (810, 870)
+    assert ref.has_main_venue is True
+    assert ref.day_slots == ctx["day_slots"] and 810 not in ctx["day_slots"][0]
+
+
+@pytest.mark.parametrize("key, attr", [("ruleRest", "rule_rest"), ("ruleVenueRest", "rule_venue_rest")])
+@pytest.mark.parametrize("value, on", [(None, True), ("", True), ("false", False), ("0", False), (0, False),
+                                       (False, False), ("no", False), ("off", False), (True, True), ("true", True)])
+def test_the_rest_switches_read_the_same_in_the_solver_and_the_referee(key, attr, value, on):
+    """Before, null meant off in the solver (venue change 180) and on in the
+    referee (270), and the text "false" meant on in the solver."""
+    setup = {key: value}
+    ctx = ctx_for(setup)
+    ref = referee.Setup(make_config([make_division("U14 BOYS", [3, 3])], sites=SITES, setup=setup))
+    assert ctx[attr] is on and getattr(ref, attr) is on
+    if key == "ruleVenueRest":
+        assert _venue_change_rest(ctx) == (REST_VENUE_CHANGE if on else REST_SAME_VENUE)
 
 
 # ── 2. Every team plays a group game at the main venue ─────────────────────
@@ -187,6 +214,94 @@ def test_a_main_venue_that_is_only_part_of_a_venue_name_is_listed_with_the_venue
 def test_an_empty_main_venue_is_blanes_as_the_page_and_the_referee_read_it():
     assert ctx_for({"mainVenue": ""})["main_venue"] == "Blanes"
     assert ctx_for({"mainVenue": ""})["blanes_courts"] == [0, 1, 2]
+
+
+# ── The setup check (the panel above Generate and the RULE CHECK box) ───────
+
+A1_OFF_MAIN = [{"teams": [{"div": "U14 BOYS", "team": "U14 BOYS A1"}], "venues": ["Blanes"], "mode": "mandatory"}]
+NORTH_SOUTH = [{"name": "North Hall", "numCourts": 2}, {"name": "South Hall", "numCourts": 2}]
+
+
+def notes_for(setup=None, sites=None, divisions=None, kind=None, **extra):
+    cfg = make_config(divisions or [make_division("U14 BOYS", [3, 3])], sites=sites or SITES, setup=setup, **extra)
+    return [n["text"] if kind else (n["kind"], n["text"])
+            for n in _unmatched_items(cfg, _build_context(cfg)) if not kind or n["kind"] == kind]
+
+
+@pytest.mark.parametrize("mode", ["high-priority", "off"])
+def test_a_block_on_the_main_venue_that_leaves_a_final_no_place_is_listed(mode):
+    """A1 may not play at Blanes. With the main-venue group game Mandatory the
+    block leaves Blanes open; High Priority or Off, it applies, and the playoff
+    step keeps every game an A1 could reach away from Blanes, where the Final
+    and the 3rd place game must be (Mandatory, the default)."""
+    assert notes_for({"mainVenueGroupGame": mode}, kind="mainVenueClash", teamVenueRules=A1_OFF_MAIN) == [
+        "U14 BOYS: the 3rd Place and FINAL can't be placed. They must be at the main venue Blanes (Mandatory), "
+        "but a team that could reach them may not play at Blanes: U14 BOYS A1 (Team Venue Block)."]
+
+
+@pytest.mark.parametrize("setup", [
+    {},                                                       # Mandatory: the block leaves Blanes open
+    {"mainVenueGroupGame": "high-priority", "mainVenueFinal": False, "mainVenue3rd": False},
+    {"mainVenueGroupGame": "high-priority", "mainVenueFinalMode": "high-priority", "mainVenue3rdMode": "high-priority"},
+    {"mainVenueGroupGame": "high-priority", "noMainVenue": True},
+])
+def test_no_clash_is_listed_when_the_final_has_somewhere_to_go(setup):
+    assert notes_for(setup, kind="mainVenueClash", teamVenueRules=A1_OFF_MAIN) == []
+
+
+def test_a_clash_names_the_zone_and_only_the_teams_that_could_reach_the_games():
+    zones = [{"div": "U14 BOYS", "team": "U14 BOYS B2", "zone": "white"},
+             {"div": "U14 BOYS", "team": "U14 BOYS A3", "zone": "black"}]
+    notes = notes_for({"mainVenueGroupGame": "off", "mainVenueSF": True}, kind="mainVenueClash",
+                      zoneVenueRules=[{"zone": "White", "venues": ["blanes"], "mode": "mandatory"}], teamZones=zones)
+    assert notes == ["U14 BOYS: the SF 1, SF 2, 3rd Place and FINAL can't be placed. They must be at the main venue "
+                     "Blanes (Mandatory), but a team that could reach them may not play at Blanes: "
+                     "U14 BOYS B2 (White zone: Zone Venue Block)."]
+
+
+def test_a_block_for_a_team_not_in_the_setup_clashes_with_nothing():
+    gone = [{"teams": [{"div": "U14 BOYS", "team": "U14 BOYS Z9"}], "venues": ["Blanes"], "mode": "mandatory"}]
+    assert notes_for({"mainVenueGroupGame": "off"}, kind="mainVenueClash", teamVenueRules=gone) == []
+
+
+def test_with_no_main_venue_a_block_on_a_venue_that_is_not_there_is_listed():
+    """With a main venue, a block naming it while it is not one of the venues
+    is covered by the note on the main venue. With no main venue there is no
+    such note, and the block does nothing: it is listed like any other."""
+    zone_rule = [{"zone": "white", "venues": ["Blanes"], "mode": "mandatory"}]
+    notes = notes_for({"noMainVenue": True}, sites=NORTH_SOUTH, teamVenueRules=A1_OFF_MAIN, zoneVenueRules=zone_rule)
+    assert notes == [("teamVenueRule", 'Team venue rule names "Blanes", which is not one of your venues.'),
+                     ("zoneVenueRule", 'Zone venue rule for White names "Blanes", which is not one of your venues.')]
+    with_main = notes_for({}, sites=NORTH_SOUTH, teamVenueRules=A1_OFF_MAIN, zoneVenueRules=zone_rule)
+    assert [kind for kind, _text in with_main] == ["mainVenue"]
+
+
+def test_with_no_main_venue_the_main_venue_settings_that_are_set_are_listed_as_not_used():
+    setup = {"noMainVenue": True, "mainVenueGroupGame": "high-priority", "mainVenueFinal": True, "mainVenue3rd": True,
+             "mainVenueSF": True, "showCourts": True, "secondaryVenue": "Pineda"}
+    assert notes_for(setup, divisions=[make_division("U18 BOYS", [3, 3])]) == [(
+        "mainVenue", 'There is no main venue ("No main venue: all venues are equal"), so these settings are not '
+        'used: "every team plays a group game at the main venue" (High Priority), Finals at the main venue, '
+        '3rd place games at the main venue, semi-finals at the main venue, the show courts for the Final of '
+        'U18 BOYS, the second venue "Pineda".')]
+
+
+@pytest.mark.parametrize("setup", [
+    {"noMainVenue": True},
+    {"noMainVenue": True, "mainVenueGroupGame": "off", "mainVenueFinal": False, "mainVenue3rd": False,
+     "mainVenueSF": False, "showCourts": False, "secondaryVenue": ""},
+    {"noMainVenue": True, "showCourts": True},                 # U18 BOYS / U18 GIRLS ticked: not in this setup
+])
+def test_with_no_main_venue_nothing_is_listed_when_no_main_venue_setting_is_set(setup):
+    assert notes_for(setup, kind="mainVenue") == []
+
+
+def test_the_no_main_venue_test_setup_lists_what_it_does_not_use():
+    cfg = load_fixture("no-main-venue")
+    notes = [n["text"] for n in _unmatched_items(cfg, _build_context(cfg))]
+    assert notes == ['There is no main venue ("No main venue: all venues are equal"), so these settings are not '
+                     'used: Finals at the main venue, 3rd place games at the main venue, the show courts for the '
+                     'Final of U18 BOYS.']
 
 
 # ── The referee: a planted break for each setting ───────────────────────────
@@ -328,6 +443,29 @@ def test_validator_main_venue_group_game_follows_the_setting():
         assert not [n for n in res["notes"] if "round-robin game at" in n]
 
 
+def test_validator_high_priority_note_leaves_out_a_division_kept_away_from_the_main_venue():
+    """D's Mandatory venue rule keeps it at Palafolls, so its teams can't play
+    at Blanes: no note (High Priority), as the referee does
+    (referee._check_main_venue). Without that rule the miss is noted."""
+    away = [vgame("D A1", "D A2", "Court 7", "09:00", "Palafolls")]
+    cfg = vconfig(mainVenueGroupGame="high-priority")
+    assert [n for n in validate_schedule(cfg, away)["notes"] if "High Priority" in n]
+    cfg["venueRules"] = [{"divName": "D", "venues": ["Palafolls"], "mode": "mandatory"}]
+    assert not [n for n in validate_schedule(cfg, away)["notes"] if "High Priority" in n]
+
+
+@pytest.mark.parametrize("rest, venue_rest, title", [
+    (True, True, "Rest between games (180 min same venue / 270 min across venues)"),
+    (True, False, "Rest between games (180 min same venue / 180 min across venues)"),
+    (False, True, "Rest between games (same-venue rest off / 270 min across venues)"),
+    (False, False, "Rest between games (same-venue rest off / venue-change rest off)"),
+])
+def test_validator_rest_title_states_the_rest_it_checks(rest, venue_rest, title):
+    games = [vgame("D A1", "D A2", "Court 1", "09:00", "Blanes")]
+    result = validate_schedule(vconfig(ruleRest=rest, ruleVenueRest=venue_rest), games)
+    assert get_check(result, "rest between games")["rule"] == title
+
+
 # ── Real solves (slow) ──────────────────────────────────────────────────────
 
 def _solve(cfg, seed=7):
@@ -387,6 +525,18 @@ def test_solve_high_priority_main_venue_game_gives_way_to_a_mandatory_block():
 
 
 @pytest.mark.slow
+def test_the_clash_note_names_exactly_the_games_the_solver_leaves_out():
+    """The note must tell the truth: with A1 kept off Blanes (High Priority
+    main-venue game) and the Final and 3rd place at Blanes (Mandatory, the
+    default), those two games, and only those, are left out."""
+    cfg = make_config([make_division("U14 BOYS", [3, 3])], sites=SITES, teamVenueRules=A1_OFF_MAIN,
+                      setup={"mainVenueGroupGame": "high-priority"})
+    result = _solve(copy.deepcopy(cfg))
+    assert sorted(u.get("lbl") for u in result["unscheduledGames"]) == ["3rd Place", "FINAL"]
+    assert [n for n in result["unmatchedRules"] if n.startswith("U14 BOYS: the 3rd Place and FINAL can't be placed")]
+
+
+@pytest.mark.slow
 def test_solve_high_priority_still_gives_every_team_a_main_venue_game_when_it_can():
     cfg = make_config([make_division("U14 BOYS", [3, 3])], sites=SITES, setup={"mainVenueGroupGame": "high-priority"})
     result = _solve(cfg)
@@ -416,7 +566,15 @@ def test_the_new_test_setups_solve_with_no_rule_broken(name):
     assert report["ok"], referee.summary(report)
 
 
-def test_a_high_priority_miss_costs_more_than_tight_rest_and_less_than_a_day_without_a_game():
-    """Rest fairness costs 3,600 for two games 180 minutes apart; a day
-    without a game costs at least 100,000 (NBD_PH1_WEIGHT)."""
-    assert 3_600 < scheduler.MAIN_GROUP_GAME_MISS_WEIGHT < 100_000
+def test_where_a_high_priority_miss_sits_among_the_other_costs():
+    """The order the comment on MAIN_GROUP_GAME_MISS_WEIGHT states, for the
+    group-stage step: a venue preference (at most 64 a game with 7 divisions),
+    two games one empty slot apart (rest fairness, 3,600) and one age step of
+    a day without a game (5,000) cost less than a miss; two games back to back
+    (only with the same-venue rest off, 22,500) and a day without a game
+    (100,000 or more) cost more."""
+    venue_preference = 2 ** (7 - 1)
+    one_empty_slot = (PREFERRED_REST - REST_SAME_VENUE) ** 2
+    back_to_back = (PREFERRED_REST - SLOT_MINUTES) ** 2
+    assert (venue_preference < one_empty_slot < scheduler.NBD_AGE_PREF < scheduler.MAIN_GROUP_GAME_MISS_WEIGHT
+            < back_to_back < scheduler.NBD_PH1_WEIGHT)
