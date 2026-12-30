@@ -78,7 +78,8 @@ class _Generate:
         return self.control is not None and self.control.cancelled
 
     def describe(self):
-        return {'run': self.run, 'startedAt': self.started_at}
+        # canStop: a tool's Generate with no run id can't be told to stop.
+        return {'run': self.run, 'startedAt': self.started_at, 'canStop': self.control is not None}
 
 
 @app.route('/')
@@ -168,11 +169,14 @@ def _start_job(config, run_id, replace):
     """Starts a Generate in a thread of its own and answers at once (#151).
 
     One Generate at a time: while one runs (a job, or a Generate that waits
-    for its answer), a new job gets 409 {busy: {run, startedAt}}, because two
-    solves share the server's processor and both get worse schedules. With
-    replace, the running one is told to stop and the new job starts; its
-    thread waits until the old one has ended before it solves. A Generate
-    already stopping does not count: the new job just waits for it.
+    for its answer), a new job gets 409 {busy: {run, startedAt, canStop}},
+    because two solves share the server's processor and both get worse
+    schedules. With replace, the running one is told to stop and the new job
+    starts; its thread waits until the old one has ended before it solves. A
+    Generate already stopping does not count: the new job just waits for it.
+    Replace is refused (409, canStop false) while a Generate that can't be
+    told to stop runs (a tool's, with no run id): the new job would wait for
+    it to end, up to the whole solve, with nothing on the page saying why.
     """
     if not run_id:
         return jsonify({'error': 'A Generate in the background needs a run id.'}), 400
@@ -183,8 +187,9 @@ def _start_job(config, run_id, replace):
             # The same start sent twice is one Generate.
             return jsonify(known.describe()), 202
         running = [g for g in _solving if not g.stopping()]
-        if running and not replace:
-            return jsonify({'busy': running[-1].describe()}), 409
+        unstoppable = [g for g in running if g.control is None]
+        if unstoppable or (running and not replace):
+            return jsonify({'busy': (unstoppable or running)[-1].describe()}), 409
         control = SolveControl(run_id)
         job = _Generate(run_id, control)
         job.waits_for = list(_solving)
@@ -248,8 +253,10 @@ def _forget_old_jobs():
 
 def _job_state(run_id):
     """What /api/progress says about a job: running (waiting while an older
-    Generate stops), done, or unknown (never started here, forgotten after a
-    day, or the server restarted since)."""
+    Generate stops), done, or unknown (never started here, forgotten a day
+    after it ended or behind 5 newer ones, or the server restarted since).
+    ok, once it is done: its answer has a schedule (200), so the page can say
+    "has finished" or "has ended" without fetching it."""
     with _runs_lock:
         _forget_old_jobs()
         job = _jobs.get(run_id)
@@ -257,7 +264,8 @@ def _job_state(run_id):
             return {'state': 'unknown'}
         return {'state': 'running' if job.answer is None else 'done',
                 'startedAt': job.started_at, 'endedAt': job.ended_at,
-                'waiting': bool(job.waits_for)}
+                'waiting': bool(job.waits_for),
+                'ok': None if job.answer is None else job.answer[1] == 200}
 
 
 @app.route('/api/generate/result')
@@ -401,7 +409,7 @@ def progress():
     in flight. Returns the shared dict scheduler._progress_state, and with
     ?run=<id> that Generate's state and any question for the organiser (#47),
     and its job (#151): {state: running | done | unknown, startedAt, endedAt,
-    waiting}. When it says done, the page reads /api/generate/result."""
+    waiting, ok}. When it says done, the page reads /api/generate/result."""
     # Copy to avoid any concurrent mutation mid-serialize.
     state = dict(_scheduler_module._progress_state)
     run_id = request.args.get('run')

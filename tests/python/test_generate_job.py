@@ -196,10 +196,10 @@ def test_a_job_answers_at_once_and_keeps_the_answer_the_waiting_request_gives(se
     r = server.start('j1', {'divisions': [], 'hold': True})
     assert r.status_code == 202
     started = server.clock.t * 1000
-    assert r.get_json() == {'run': 'j1', 'startedAt': int(started)}
+    assert r.get_json() == {'run': 'j1', 'startedAt': int(started), 'canStop': True}
     assert server.wait(lambda: server.fake.started('j1'))
     p = server.progress('j1')
-    assert p['job'] == {'state': 'running', 'startedAt': int(started), 'endedAt': None, 'waiting': False}
+    assert p['job'] == {'state': 'running', 'startedAt': int(started), 'endedAt': None, 'waiting': False, 'ok': None}
     assert p['control']['run'] == 'j1' and p['control']['step'] == 'group'
     assert server.result('j1') == (202, {'run': 'j1', 'state': 'running'})
 
@@ -208,6 +208,7 @@ def test_a_job_answers_at_once_and_keeps_the_answer_the_waiting_request_gives(se
     server.wait_done('j1')
     p = server.progress('j1')
     assert p['job']['endedAt'] == int(started) + 75000
+    assert p['job']['ok'] is True        # it has a schedule: the page says "has finished"
     assert 'control' not in p            # it no longer runs
     assert server.result('j1') == (200, waited.get_json())
     assert server.result('j1') == (200, waited.get_json())   # kept: a second tab gets it too
@@ -220,6 +221,7 @@ def test_no_schedule_and_errors_are_kept_as_the_waiting_request_gives_them(serve
     assert server.start('j1', {'divisions': [], 'fake': kind}).status_code == 202
     server.wait_done('j1')
     assert server.result('j1') == (status, waited.get_json())
+    assert server.job('j1')['ok'] is False   # no schedule: the page says "has ended"
     if kind == 'crash':
         assert waited.get_json() == {'error': 'the fake solver broke'}
 
@@ -368,6 +370,56 @@ def test_a_job_does_not_start_beside_a_generate_that_waits_for_its_answer(server
     assert answers and answers[0][0] == 200
     assert server.start('b', {'divisions': []}).status_code == 202
     server.wait_done('b')
+
+
+def test_replace_is_refused_while_a_generate_that_cannot_be_stopped_runs(server):
+    # A tool's Generate has no run id, so nothing can tell it to stop: a job
+    # replacing it would wait for its end, up to the whole solve. Refused
+    # instead, and the busy answer says it can't be stopped.
+    answers = []
+
+    def tool():
+        c = app_module.app.test_client()
+        r = c.post('/api/generate', json={'divisions': [], 'hold': True, 'name': 'tool'})
+        answers.append(r.status_code)
+
+    t = threading.Thread(target=tool)
+    t.start()
+    assert server.wait(lambda: server.fake.started(''))
+    for replace in (False, True):
+        r = server.start('b', {'divisions': []}, replace=replace)
+        assert r.status_code == 409, replace
+        busy = r.get_json()['busy']
+        assert busy['canStop'] is False and busy['run'] == ''
+    assert server.job('b') == {'state': 'unknown'}
+    server.fake.let_end('')
+    t.join(10)
+    assert answers == [200]
+    assert server.start('b', {'divisions': []}).status_code == 202
+    server.wait_done('b')
+    assert server.fake.most_at_once == 1
+
+
+def test_a_page_generate_that_waits_can_be_replaced(server):
+    # A page loaded before #151 sends a run id: that Generate can be stopped.
+    answers = []
+
+    def old_page():
+        c = app_module.app.test_client()
+        r = c.post('/api/generate?run=s', json={'divisions': [], 'hold': True, 'linger': True})
+        answers.append(r.status_code)
+
+    t = threading.Thread(target=old_page)
+    t.start()
+    assert server.wait(lambda: server.fake.started('s'))
+    busy = server.start('b', {'divisions': []}).get_json()['busy']
+    assert busy['run'] == 's' and busy['canStop'] is True
+    assert server.start('b', {'divisions': []}, replace=True).status_code == 202
+    server.fake.let_linger_end('s')
+    t.join(10)
+    server.wait_done('b')
+    assert answers == [422] and server.result('b')[0] == 200
+    assert server.fake.most_at_once == 1
 
 
 def test_the_waiting_request_is_never_refused(server):
