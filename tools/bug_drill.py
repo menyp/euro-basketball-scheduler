@@ -11,7 +11,7 @@ Usage (from the repo root, after `npm ci` in tests/):
     python tools/bug_drill.py --shard 2/4   # every 4th bug, from the 2nd: part 2 of 4
     python tools/bug_drill.py --list
 
-The night run plays the drill in 4 parts at the same time (--shard 1/4 to 4/4):
+The night run plays the drill in 6 parts at the same time (--shard 1/6 to 6/6):
 in one piece it takes longer than a job may run.
 
 Each result is one of:
@@ -41,6 +41,13 @@ SUITES = {
     'page-unit': ['node', 'tests/unit-tests.js'],
     'page-smoke': ['node', 'tests/smoke-test.js'],
     'show-courts': PYTEST + ['-m', 'slow or not slow', 'tests/python/test_show_courts.py'],
+    # The new engine (combined_engine.py, #60): its fast tests, and two small
+    # groups of its slow ones.
+    'combined': PYTEST + ['tests/python/test_combined_engine.py', '-m', 'not slow'],
+    'combined-fits': PYTEST + ['-m', 'slow', 'tests/python/test_combined_engine.py', '-k', 'truly_has_no_room'],
+    'combined-plans': PYTEST + ['-m', 'slow', 'tests/python/test_combined_engine.py',
+                                '-k', 'offered_with_the_full_models_first_plan or keeps_the_plan_in_hand'
+                                ' or next_stage_go_on'],
     'event-settings': PYTEST + ['-m', 'slow or not slow', 'tests/python/test_event_settings.py'],
     'fingerprint-settings': PYTEST + ['-m', 'slow',
                                       'tests/python/test_solver_fingerprint.py::test_fingerprint_unchanged[no-main-venue]',
@@ -704,6 +711,99 @@ BUGS = [
      [('for key in missed if key[0] not in kept_away]', 'for key in missed]')], ['python']),
     ('ES27', 'The High Priority main-venue weight goes above two games back to back', 'scheduler.py',
      [('MAIN_GROUP_GAME_MISS_WEIGHT = 10_000\n', 'MAIN_GROUP_GAME_MISS_WEIGHT = 30_000\n')], ['python']),
+
+    # ── The new engine (combined model, #60; off until #147 switches it) ──
+    # Each hard rule of the model taken out in turn: a rule test of
+    # tests/python/test_combined_engine.py ("Each hard rule binds") must fail.
+    ('CE1', 'New engine: no rest between two group games at one venue', 'combined_engine.py',
+     [('            same_clash = rule_rest and gap < REST_SAME_VENUE\n', '            same_clash = False\n')],
+     ['combined']),
+    ('CE2', 'New engine: a venue change needs only the rest of one venue', 'combined_engine.py',
+     [('            diff_clash = rule_vrest and gap < REST_VENUE_CHANGE\n',
+       '            diff_clash = rule_vrest and gap < REST_SAME_VENUE\n')], ['combined']),
+    ('CE3', 'New engine: no rest between a group game and a playoff game', 'combined_engine.py',
+     [('        p_days = sorted({d for (d, _s, _c) in po_cells[p]} & rr_day_set)\n', '        p_days = []\n')],
+     ['combined']),
+    ('CE4', 'New engine: no venue-change rest between a group game and a playoff game', 'combined_engine.py',
+     [('                                po_lits = [lit for v2 in venues if v2 != v for lit in po_at_venue[p, d, s2, v2]]\n',
+       '                                po_lits = []\n')], ['combined']),
+    ('CE5', 'New engine: one slot is rest enough from a semi-final to the Final', 'combined_engine.py',
+     [('                m.add(po_time[b] - po_time[a] >= REST_SAME_VENUE).only_enforce_if(both)\n',
+       '                m.add(po_time[b] - po_time[a] >= SLOT_MINUTES).only_enforce_if(both)\n'),
+      ('                    m.add(po_time[b] - po_time[a] >= REST_SAME_VENUE\n',
+       '                    m.add(po_time[b] - po_time[a] >= SLOT_MINUTES\n')], ['combined']),
+    ('CE6', 'New engine: no venue-change rest from a semi-final to the Final', 'combined_engine.py',
+     [('                          + (REST_VENUE_CHANGE - REST_SAME_VENUE) * (po_venue[a, v] - po_venue[b, v])\n',
+       '                          + 0 * (po_venue[a, v] - po_venue[b, v])\n')], ['combined']),
+    ('CE7', 'New engine: a Final may be played before its semi-final', 'combined_engine.py',
+     [('                m.add(po_time[b] - po_time[a] >= REST_SAME_VENUE).only_enforce_if(both)\n',
+       '                m.add(po_time[b] - po_time[a] >= -horizon).only_enforce_if(both)\n'),
+      ('                    m.add(po_time[b] - po_time[a] >= REST_SAME_VENUE\n',
+       '                    m.add(po_time[b] - po_time[a] >= -horizon\n')], ['combined']),
+    ('CE8', 'New engine: a Final may be played without both its semi-finals', 'combined_engine.py',
+     [('                    m.add(po_placed[b] <= po_placed[a])\n', '                    pass\n')], ['combined']),
+    ('CE9', "New engine: a bracket's semi-finals may be on different days", 'combined_engine.py',
+     [('                    m.add(on_a <= on_b + 1 - po_placed[b])\n'
+       '                    m.add(on_b <= on_a + 1 - po_placed[a])\n', '                    pass\n')], ['combined']),
+    ('CE10', 'New engine: one game more per day along a playoff path', 'combined_engine.py',
+     [('                                m.add(sum(day_lits) + onday[a, d] + nd <= max_gpd)\n',
+       '                                m.add(sum(day_lits) + onday[a, d] + nd <= max_gpd + 1)\n')], ['combined']),
+    ('CE11', 'New engine: one group game more per team per day', 'combined_engine.py',
+     [('                m.add(sum(day_lits) <= max_gpd)\n', '                m.add(sum(day_lits) <= max_gpd + 1)\n')],
+     ['combined']),
+    ('CE12', 'New engine: a group game may start after the playoffs began', 'combined_engine.py',
+     [('            m.add(boundary <= po_time[p]).only_enforce_if(po_placed[p])\n', '            pass\n')],
+     ['combined']),
+    ('CE13', 'New engine: a team may play no group game at the main venue', 'combined_engine.py',
+     [('            m.add(sum(at_main) >= 1)\n', '            m.add(sum(at_main) >= 0)\n')], ['combined']),
+    ('CE14', 'New engine, place what fits: playoffs for a division with a group game missing', 'combined_engine.py',
+     [('                m.add(po_placed[p] <= complete)\n', '                pass\n')], ['combined']),
+    ('CE15', 'New engine, place what fits: a team may lose its main-venue game', 'combined_engine.py',
+     [('                    m.add(sum(at_main) >= rr_placed[g])\n', '                    pass\n')], ['combined']),
+    ('CE16', 'New engine, place what fits: the last day is kept for the playoffs again', 'combined_engine.py',
+     [("    if ctx['n_days'] <= 1 or partial:\n", "    if ctx['n_days'] <= 1:\n")], ['combined']),
+    # What is said about games left out, and the steps after the solve.
+    ('CE17', 'New engine: games left out are not checked again, so a reason may be untrue', 'combined_engine.py',
+     [('    if left_out(ctx, *best):\n', '    if False:\n')], ['combined-fits']),
+    ('CE18', 'New engine, place what fits: "At most" counts playoff games that did not fit', 'combined_engine.py',
+     [("    post['place_games'] = {(d['name'], letter, place): n for d in ctx['divisions']\n",
+       "    post['place_games'] = ctx['place_games'] or {(d['name'], letter, place): n for d in ctx['divisions']\n")],
+     ['combined']),
+    ('CE19', 'New engine, place what fits: training games for a division with group games missing',
+     'combined_engine.py',
+     [("    post['divisions'] = [d for d in ctx['divisions'] if d['name'] not in missing]\n",
+       "    post['divisions'] = list(ctx['divisions'])\n")], ['combined']),
+    ('CE20', 'New engine, place what fits: the blank-day rotation may free a slot', 'combined_engine.py',
+     [("    post['rr_slot_mask'] = {d: set() for d in range(ctx['n_days'])}\n", '')], ['combined']),
+    # "Use the best so far" (#47) with the new engine's stages.
+    ('CE21', 'New engine: "Use the best so far" offered for the first plans again', 'combined_engine.py',
+     [('                ctx, built, remaining() * share, control, t0, stage=aims, report=last,\n',
+       '                ctx, built, remaining() * share, control, t0, stage=aims, report=True,\n')],
+     ['combined-plans']),
+    ('CE22', 'New engine: a stage without a plan throws the plan in hand away', 'combined_engine.py',
+     [('            elif best is None and status == cp_model.INFEASIBLE:\n',
+       '            else:\n')], ['combined-plans']),
+    ('CE23', 'New engine: no warning when the schedule is an earlier plan', 'combined_engine.py',
+     [("    if note:\n        result.setdefault('warnings', []).append(note)\n",
+       "    if False:\n        result.setdefault('warnings', []).append(note)\n")], ['combined-plans']),
+    ('CE24', 'New engine: the plan in hand is never offered while the full model is slow', 'combined_engine.py',
+     [('        if offer is not None and watch.n_solutions == 0 and now - started >= OFFER_AFTER_SECONDS:\n',
+       '        if False:\n')], ['combined']),
+    # Each stage keeps what the plan in hand has (keep_the_plan_in_hand).
+    ('CE25', 'New engine: a later stage may place fewer games than the plan in hand', 'combined_engine.py',
+     [('        m.add(sum(placement_weight(po[p]) * built.po_placed[p] for p in range(len(po)))\n'
+       '              >= sum(placement_weight(po[p]) for p in had))\n', '        pass\n')], ['combined']),
+    ('CE26', 'New engine: a later stage may have more days without a game than the plan in hand',
+     'combined_engine.py', [('        m.add(sum(built.slacks) <= blanks)\n', '        pass\n')], ['combined']),
+    ('CE27', 'New engine, place what fits: a later stage may drop group games of the plan in hand',
+     'combined_engine.py', [('        m.add(sum(built.rr_placed) >= len(had_rr))\n', '        pass\n')],
+     ['combined']),
+    ('CE28', 'New engine: a later stage is handed only the games of the plan in hand, not the whole plan',
+     'combined_engine.py', [('        m.clear_hints()\n        for i, value in enumerate(values):\n'
+                             '            m.add_hint(m.get_int_var_from_proto_index(i), value)\n',
+                             '        pass\n')], ['combined']),
+    ('CE29', 'New engine: venue-change rest off (#141) is ignored instead of stopping Generate', 'combined_engine.py',
+     [("    if ctx.get('rule_rest') and not ctx.get('rule_venue_rest'):\n", '    if False:\n')], ['combined']),
 ]
 
 

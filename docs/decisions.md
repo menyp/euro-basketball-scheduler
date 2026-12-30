@@ -30,6 +30,7 @@ Product and engineering decisions, newest first within each part. Add a line whe
 
 | Date | Decision | Notes |
 | --- | --- | --- |
+| 2026-12-30 | **Go: V2 is built on the combined engine** (group games and playoffs planned in one model). It is built as a new engine beside today's, behind a switch that is off (`SCHEDULER_ENGINE=combined`), so the live app keeps today's engine until the switch. The switch needs, first: every game of the sample setup and June 2026 placed within the time limit on the hosted machine (or a stronger one, the owner's choice if it costs money); the settings of V2.2a (#141) and V2.8 working in the new engine; quality no worse than today's engine over several seeds, on 2 and 8 cores, with the trial repeated on the real host; and the owner deciding from the comparison results. Today's engine then stays available as a fallback for one release. | #44 (the trial, [combined-model-trial.md](trials/combined-model-trial.md)), the owner's go. Built in #60 (V2.3a); the switch is #147 (V2.3b). The trial's conditions 1 to 3 (an answer sooner, the missing preferences, "place what fits") are built in #60 and measured in [combined-engine-2026-12-30.md](trials/combined-engine-2026-12-30.md); condition 4 (the real host) is part of #147. |
 | 2026-12-21 | **The hosted copy is private:** only the owner, signed in to Hugging Face, can open it. **The GitHub Pages copy is switched off.** The server gives out the page and its calls only, and a copy started on a laptop accepts that computer only. | #32. If others need the app later, a password is the next step. |
 | 2026-12-03 | **Work the way the registration platform works,** adapted to an internal tool. | The differences are adopted one at a time with the owner. |
 | 2026-12-03 | **Protection on `main` applies to everyone, the owner included:** a pull request, the three CI checks and an up-to-date branch are required; no force-push, no deletion. | In an emergency the owner unticks the rule in GitHub Settings, Branches. |
@@ -43,10 +44,9 @@ Product and engineering decisions, newest first within each part. Add a line whe
 | 2026-12-02 | **Working rules:** engine quality first; rules change per event and are added through one recipe; simple screens, sketched before coding. | Details in [CLAUDE.md](../CLAUDE.md). |
 | 2026-12-02 | **Merging is not releasing.** The hosted copy changes only when a GitHub release is published. | [releasing.md](releasing.md), story 1.5. |
 | 2026-12-02 | **Work goes story by story,** one branch and one pull request each, in the order of the pinned Roadmap issue (#83). The owner merges. | Who merges: replaced on 2026-12-03 (Claude merges after the owner's OK). |
-| 2026-12-02 | **Keep Google OR-Tools CP-SAT** as the engine. | The December 2026 review found its results within about 1% of optimal against an independent solver. A combined model (one solve instead of two phases) is on trial; go or no-go by 31 January 2027 (story 3.1). |
+| 2026-12-02 | **Keep Google OR-Tools CP-SAT** as the engine. | The December 2026 review found its results within about 1% of optimal against an independent solver. A combined model (one solve instead of two phases) is on trial; go or no-go by 31 January 2027 (story 3.1). Decided on 2026-12-30: go (see above). |
 | 2026-12-02 | **`index.html` stays one hand-written file** for now. | Writing it in pieces and generating the one file needs the owner's OK (story 6.5). |
 
 ## Waiting for the owner
 
 - The March 2027 format (#57).
-- Go or no-go on the combined engine model, by 31 January 2027 (#44).
