@@ -126,7 +126,7 @@ BUGS = [
     ('S6', 'Health report counts every game twice', 'validator.py',
      [("by_div[r['div']]['total'] += 1", "by_div[r['div']]['total'] += 2")], ['python']),
     ('S7', 'Generate route hides solver errors', 'app.py',
-     [('            return jsonify(result), 422', '            return jsonify(result), 200')], ['python']),
+     [('            return _sendable(result, 422)', '            return _sendable(result, 200)')], ['python']),
     ('S8', 'No-blank-day warnings are dropped', 'scheduler.py',
      [("    sched['noBlankDayWarnings'] = unplaced + remaining", "    sched['noBlankDayWarnings'] = None")], ['python']),
 
@@ -317,11 +317,11 @@ BUGS = [
      ['page-unit']),
     # Never silently replaced by the backup scheduler (#48).
     ('FB1', 'A solver answer with no schedule falls back to the backup scheduler again', 'index.html',
-     [('            _showNoSchedule(why.title, why.reason, why.what);\n',
-       '            _runGreedyGenerate();\n')], ['page-flow']),
+     [('        _showNoSchedule(why.title, why.reason, why.what);\n',
+       '        _runGreedyGenerate();\n')], ['page-flow']),
     ('FB2', 'A lost connection falls back to the backup scheduler again', 'index.html',
-     [("        _showNoSchedule('Can\\u2019t reach the scheduler',\n          'The page lost its connection",
-       "        _runGreedyGenerate(); if (0) _showNoSchedule('Can\\u2019t reach the scheduler',\n          'The page lost its connection")],
+     [('function _showCantReach(reasonHtml, job, onTryAgain) {',
+       'function _showCantReach(reasonHtml, job, onTryAgain) { _runGreedyGenerate(); return;')],
      ['page-flow']),
     ('FB3', 'With no server, the backup scheduler runs without asking', 'index.html',
      [('      else _askForDraft();\n', '      else _runGreedyGenerate();\n')], ['page-unit']),
@@ -395,7 +395,8 @@ BUGS = [
        'from rule_numbers import SLOT_MINUTES, REST_SAME_VENUE, REST_VENUE_CHANGE, PREFERRED_REST\n'
        'REST_VENUE_CHANGE = 180\n')], ['python']),
     ('RN11', "Setup's Team Rest text states other numbers than the list", 'index.html',
-     [('180 min start-to-start, so 90 minutes of actual rest', '120 min start-to-start, so 30 minutes of actual rest')],
+     [('their start times are at least <span data-rn="sameStart"></span> minutes apart, so <span data-rn="sameReal"></span> minutes of actual rest.',
+       'their start times are at least 120 minutes apart, so 30 minutes of actual rest.')],
      ['page-unit']),
     # Story 3.4 (#47): the organiser decides when a long solve stops.
     ('AS1', 'A better schedule does not restart the wait before the question', 'solve_control.py',
