@@ -31,6 +31,43 @@
 | Planned finals for divisions whose group games mostly did not fit | "Place what fits" does not plan the playoffs of a division unless all its group games are placed. Every team with a game keeps a group game at the main venue |
 | A bracket's semi-finals could be on different days | Same day, as in today's engine |
 
+## After the first review (30 December 2026)
+
+A review of the pull request found five things to put right. What the new engine does now:
+
+| What the review found | What the new engine does now |
+| --- | --- |
+| "Place what fits" held back the playoffs of both divisions of a small test setup and left the last day empty. Every game left out said "no room left that keeps every rule", but the referee found a free slot for each | Group games may use the last day too, before their division's playoffs (only when not every group game fits; otherwise the last day stays for the playoffs). When a game is left out, a last check keeps every placed game where it is, places anything that still fits, and proves that the rest does not. A game left out says "no free slot" only with that proof. A division's playoffs held back say "held back" |
+| The same run said "already plays the most games allowed" for teams with one game | The steps after the solve (training games, days without a game, the blank-day rotation) run only for the divisions whose group games are all placed. "At most" counts the playoff games that are placed, not the whole bracket. A division with group games missing keeps its days without a game, marked "group games missing" |
+| The tests of the hard rules passed with the rules taken out | Each hard rule has its own test on a small setup where it matters: a game put where the rule forbids it must make the plan impossible, and the same game put where the rule allows it must not. 24 planted bugs in the new engine (bug drill CE1 to CE24), each caught |
+| "Use the best so far" during the first two plans gave a plan with no preferences. At the start of each stage the progress bar said "no schedule yet", with a plan in hand. If the full model was quiet for 15 minutes before its first plan, the question said "no schedule is made", but "Stop" gave the second plan | The organiser's step (the button and the question) is shown once for the whole solve, from the full model's first plan. If the full model has no plan of its own after 2 minutes, the step is shown with the plan in hand. When the schedule returned is not the full model's own, a warning says plainly which plan it is and why. A stage that ends without a plan never throws away the plan in hand |
+| Semi-finals early on the last day were counted from the day's first slot | Counted from 09:00, as in today's engine |
+
+Found while fixing these:
+
+- **A Final or 3rd place only with both its semi-finals.** In a setup that does not fit, the model planned a Final and a 3rd place without their semi-finals; the referee reports that as a bracket that does not work. It is now a rule of the model. Today's engine has no such rule.
+- **A first stage without time no longer ends the solve.** The first stage has a quarter of the time. When that was not enough for a plan (the setup awkward-a with 1 worker), the solve stopped with no schedule. Now the next stages, with more time, still run. Only a stage that proves no plan exists stops the solve (the stages all have the same rules).
+
+## The settings of #141, merged while this was open
+
+Story V2.2a (#141, pull request #149) was merged into `main` on 30 December 2026, while this work was open. Its new Setup choices are not all in the new engine yet; story #147 adds them. Until then:
+
+- **No lunch break** and **the exact main venue name** already work: they change the time slots and the main venue's courts, which the new engine reads from the same setup (`scheduler._build_context`). A test solves a setup with no lunch break, and the referee (which knows the setting) finds no break.
+- **No main venue**, **the group game at the main venue set to High Priority or Off**, and **venue-change rest off** (which now keeps one free slot between games at two venues): Generate with the new engine stops at once, with a plain message naming the choice, instead of making a schedule that ignores it. The two test setups #141 added (`no-main-venue`, `venue-rest-off`) get that message.
+- With the setup choices as they were before #141 (every other test setup), the new engine builds exactly the same model as before the merge (checked on all 6 setups, every stage, both modes), so the results below still hold.
+
+## Where the new engine differs from today's engine, on purpose
+
+The referee checks the same rules for both engines. These differences are known and kept:
+
+1. **No fixed wall between group games and playoffs.** Today's engine keeps some slots of the playoff days for the playoffs. The new engine has the rule "every group game of a division starts before its first playoff game" instead.
+2. **Games per team per day follow each team's real paths** (its group games, a semi-final, one game after it), not "one group game fewer on any playoff day".
+3. **Final and 3rd place target times count on every day**, not only on the last day, so a Final is never moved to an earlier day to save its target-time cost.
+4. **A Final or 3rd place only with both its semi-finals** (see above).
+5. **"Place what fits"** when not every group game fits. Today's engine gives no schedule then.
+6. **Rest between a group game and a playoff game follows the rest switches** (`ruleRest`, `ruleVenueRest`), as between two group games. Today's engine always keeps 180 minutes (270 across venues) there (`scheduler.py`, the playoffs step). Rest from a semi-final to the game it feeds is kept whatever the switches say, as in today's engine. So the new engine does not follow the same switches for both kinds of playoff rest either. With the switches on, as in every test setup, the engines agree. Story #147 settles this with the rest rules of #141.
+7. **No main-venue game is asked of a division whose Mandatory venue rule leaves out the main venue.** Today's engine gives no schedule there; the referee does not ask for that game either. The owner has decided that this combination will stop Generate before it starts (the V2 "Ready to generate?" box, #53).
+
 ## A crash inside the solver, found and avoided
 
 While this comparison ran, the new engine's process sometimes ended with no answer. On this PC that was about 4 runs in 10 on the sample setup with 2 cores. No crash came from today's engine.
@@ -112,3 +149,4 @@ A `python:3.11-slim` container limited to 2 cores (`docker run --cpus 2`), like 
 - 60 seconds of patience and 300 seconds per step are far shorter than the app's 15 and 50 minutes. Both engines would do better with the app's numbers.
 - Two seeds per setup. Runs with several cores do not repeat exactly.
 - The settings of story V2.2a (#141) are not in the new engine yet; they come with #147.
+- The referee does not know that a held-back playoff game cannot be played (its division has group games missing), nor which days are playoff days. So "held back" is checked by the tests, not by the referee's free-slot search.
