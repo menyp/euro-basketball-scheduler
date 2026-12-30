@@ -802,6 +802,8 @@ BUGS = [
      'combined_engine.py', [('        m.clear_hints()\n        for i, value in enumerate(values):\n'
                              '            m.add_hint(m.get_int_var_from_proto_index(i), value)\n',
                              '        pass\n')], ['combined']),
+    ('CE29', 'New engine: venue-change rest off (#141) is ignored instead of stopping Generate', 'combined_engine.py',
+     [("    if ctx.get('rule_rest') and not ctx.get('rule_venue_rest'):\n", '    if False:\n')], ['combined']),
 ]
 
 

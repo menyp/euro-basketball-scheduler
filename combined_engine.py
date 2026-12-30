@@ -84,10 +84,13 @@ Final and 3rd place target times count on every day, not only the last
 (today's wall made other days impossible for them), so a Final is never
 moved to an earlier day to save its target-time cost.
 
-Settings that come with story V2.2a (#141: no main venue, the main-venue group
-game off / High Priority / Mandatory, venue-change rest off keeps one slot, no
-lunch, the exact main venue name) are not here yet. They must be added to this
-file when #141 is merged (story V2.3b, #147).
+The settings of story V2.2a (#141) are not all here yet: story V2.3b (#147)
+adds them. No lunch break and the exact main venue name need nothing here
+(they change the time slots and the main venue's courts, which this engine
+reads from the same context). For "no main venue", the group game at the main
+venue set to High Priority or Off, and venue-change rest off (which keeps one
+free slot between games at two venues), Generate stops with a plain message
+(settings_not_here_yet) instead of making a schedule that ignores them.
 """
 import copy
 import gc
@@ -149,8 +152,8 @@ EARLIER_PLANS = {
 # that each one still matches scheduler.py's. ───────────────────────────────────
 UNPLACED_WEIGHT = S.UNPLACED_WEIGHT           # one playoff game placed (x100 Final/3rd, x10 SF)
 SHOW_COURT_WEIGHT = S.SHOW_COURT_WEIGHT       # a ticked Final off the show courts, x age weight
-BLANK_DAY_WEIGHT = 100_000                    # NBD_PH1_WEIGHT / NBD_PH2_WEIGHT
-BLANK_DAY_AGE_PREF = 5_000                    # NBD_AGE_PREF / NBD_PH2_AGE_PREF
+BLANK_DAY_WEIGHT = S.NBD_PH1_WEIGHT           # a team-day without a game (also NBD_PH2_WEIGHT)
+BLANK_DAY_AGE_PREF = S.NBD_AGE_PREF           # ... per age step (also NBD_PH2_AGE_PREF)
 TEAM_AVOID_WEIGHT = 1                         # High Priority team/zone venue to avoid, x division priority
 BTB_WEIGHT = 4                                # two U16/U18 group games in a row on one court
 OLDER_DIVS = {'U16 BOYS', 'U16 GIRLS', 'U18 BOYS', 'U18 GIRLS'}
@@ -1201,6 +1204,22 @@ def plan_note(stage, stopped, status_name):
             % (EARLIER_PLANS[stage], why))
 
 
+def settings_not_here_yet(ctx):
+    """The Setup choices of story V2.2a (#141) this engine does not follow
+    yet, in plain words; story #147 adds them. A choice left as it was before
+    #141 (the default) is not listed."""
+    out = []
+    if not ctx.get('has_main_venue', True):
+        out.append('no main venue')
+    elif ctx.get('main_group_game', 'mandatory') != 'mandatory':
+        out.append('the group game at the main venue set to %s'
+                   % {'high-priority': 'High Priority', 'off': 'Off'}.get(ctx['main_group_game'],
+                                                                         ctx['main_group_game']))
+    if ctx.get('rule_rest') and not ctx.get('rule_venue_rest'):
+        out.append('venue-change rest off (one free slot is still kept between games at two venues)')
+    return out
+
+
 def _group_slots(ctx):
     return sum(len(ctx['day_slots'][d]) * ctx['num_courts'] for d in group_game_days(ctx))
 
@@ -1251,6 +1270,14 @@ def solve_schedule(config, time_limit=120, control=None, keep_model_only=False):
     S._progress_reset()
     ctx = S._build_context(config)
     info = {'engine': ENGINE_NAME, 'time_limit': time_limit, 'stages': []}
+    not_here = settings_not_here_yet(ctx)
+    if not_here:
+        S._progress_done('No schedule')
+        return {'error': ("The new engine does not have these Setup choices yet: %s. Story #147 adds them; "
+                          "until then, Generate with today's engine." % '; '.join(not_here)),
+                'status': 'NOT_IN_NEW_ENGINE', 'notInNewEngine': not_here,
+                'groupGames': ctx['num_rr'], 'groupSlots': _group_slots(ctx), 'stoppedByUser': False,
+                'unmatchedRules': S._unmatched_rules(config, ctx), 'engine': ENGINE_NAME, 'solveInfo': info}
 
     def remaining():
         return max(1.0, time_limit - sum(st['solve_s'] for st in info['stages']))

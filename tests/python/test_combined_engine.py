@@ -77,9 +77,8 @@ def _small(setup=None, sites=None, **extra):
 def test_the_weights_are_the_same_numbers_as_todays_engine():
     phase1 = inspect.getsource(scheduler._solve_phase1)
     phase2 = inspect.getsource(scheduler._solve_phase2)
-    for line in ('NBD_PH1_WEIGHT = %s' % format(CE.BLANK_DAY_WEIGHT, '_'),
-                 'NBD_AGE_PREF = %s' % format(CE.BLANK_DAY_AGE_PREF, '_'),
-                 'TEAM_AVOID_WEIGHT = %d' % CE.TEAM_AVOID_WEIGHT,
+    assert (CE.BLANK_DAY_WEIGHT, CE.BLANK_DAY_AGE_PREF) == (scheduler.NBD_PH1_WEIGHT, scheduler.NBD_AGE_PREF)
+    for line in ('TEAM_AVOID_WEIGHT = %d' % CE.TEAM_AVOID_WEIGHT,
                  'BTB_WEIGHT = %d' % CE.BTB_WEIGHT,
                  'SHUTTLE_WEIGHT = %d' % CE.SHUTTLE_WEIGHT,
                  'SEAT_OVERFLOW_WEIGHT = %d' % CE.SEAT_OVERFLOW_WEIGHT,
@@ -799,6 +798,44 @@ def test_a_planted_bug_in_the_new_engine_is_caught_by_the_rule_check(client, mon
     assert body['engine'] == 'combined'
     counts = {r['id']: r['breaks'] for r in body['check']['rules']}
     assert body['check']['ok'] is False and counts['team_double_booked'] >= 1
+
+
+# ── The settings of #141 this engine does not have yet ───────────────────────
+
+@pytest.mark.parametrize('setup, named', [
+    ({'noMainVenue': True}, 'no main venue'),
+    ({'mainVenueGroupGame': 'high-priority'}, 'the group game at the main venue set to High Priority'),
+    ({'mainVenueGroupGame': 'off'}, 'the group game at the main venue set to Off'),
+    ({'ruleVenueRest': False}, 'venue-change rest off'),
+])
+def test_generate_stops_for_a_setting_it_does_not_have_yet(setup, named):
+    """Story #147 adds these. Until then Generate says so, in plain words,
+    instead of making a schedule that ignores them."""
+    result = CE.solve_schedule(_small(setup), time_limit=30)
+    assert 'sched' not in result and result['status'] == 'NOT_IN_NEW_ENGINE'
+    assert named in result['error'] and '#147' in result['error'] and result['stoppedByUser'] is False
+    assert result['solveInfo']['stages'] == []
+
+
+@pytest.mark.parametrize('setup', [{}, {'mainVenueGroupGame': 'mandatory'}, {'lunchBreak': False},
+                                   {'ruleRest': False, 'ruleVenueRest': False}])
+def test_the_settings_it_follows_are_not_stopped(setup):
+    """The defaults, no lunch break (it only changes the time slots) and both
+    rest rules off (no rest at all, in both engines)."""
+    assert CE.settings_not_here_yet(scheduler._build_context(_small(setup))) == []
+
+
+@pytest.mark.slow
+def test_no_lunch_break_keeps_the_rules():
+    """No lunch break (#141) only changes the time slots, which this engine
+    reads from the same context: games may start in the lunch hour, and the
+    referee (which knows the setting) finds no break."""
+    cfg = _small({'lunchBreak': False})
+    result = _solve(cfg, budget=12)
+    assert not result['unscheduledGames']
+    report = referee.check(cfg, result['sched'], [])
+    assert report['ok'], referee.summary(report)
+    assert '13:30' in result['sched']['daySlots'][0]
 
 
 # ── The switch ───────────────────────────────────────────────────────────────

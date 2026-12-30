@@ -65,7 +65,8 @@ import nightly  # noqa: E402
 import trial_compare as T  # noqa: E402
 from solve_control import SolveControl  # noqa: E402
 
-SETUPS = ['awkward-a', 'awkward-b', 'awkward-c', 'sample-default', 'june-2026', 'march-2027-planned']
+SETUPS = ['awkward-a', 'awkward-b', 'awkward-c', 'sample-default', 'june-2026', 'march-2027-planned',
+          'no-main-venue', 'venue-rest-off']    # the last two: settings of #141 the new engine has not yet (#147)
 ENGINES = ['today', 'combined']
 
 
