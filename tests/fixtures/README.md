@@ -27,6 +27,10 @@ The awkward setups use the page's own grouping, so they show what the page reall
 
 `results/<setup>.validate-request.json` is what the page sends to `/api/validate` when the unchanged Excel export is validated. `tests/flow-tests.js` checks the page still sends exactly this for `sample-default`. The server tests post the `awkward-a` one to the real `/api/validate`; the page made it before #106 and no longer remakes it. If the page changes it on purpose, run `node flow-tests.js --update` in `tests/` and explain why in the pull request.
 
+## What Generate sent before the new Setup layout
+
+`setup-layout-before.json` is what the page sent to Generate (the request and its setup fingerprint) for the built-in sample, for each setup above loaded through Load JSON, and for the sample with every switch changed, read from the page on `main` before the Setup tab became six areas (#140). Team names are replaced in the stored request; its hash is of the real one. `tests/setup-layout-tests.js` checks the page still sends exactly this, with the areas closed, open, and opened then closed. It was written by `node tests/tools/setup-cases.js --write "main <commit>"` on `main`; do not rewrite it to make a failing check pass.
+
 ## Adding the next event
 
 1. Save the event's setup from the page (Save JSON), or keep the config it sent.

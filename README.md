@@ -77,7 +77,7 @@ The app loads with sample data pre-filled:
 
 ## How to Use
 
-1. **Setup tab** — tournament details, teams per division, venues and courts, days and hours, lunch, rules. Read the Capacity Check.
+1. **Setup tab** — six areas in order: Event, Teams, Venues, Days, Games, Rules. Each line says what Generate will use; click a line to open it. Read the Capacity Check at the bottom.
 2. **Groups tab** — review the groups and move teams between them if needed.
 3. Click **Generate**. With the server, the CP-SAT solver runs; without it, the page asks first and can make a labelled draft with the in-page fallback.
 4. **Schedule tab** — the schedule by day, division or court grid; Edit Mode to move games; enter scores; Audit; exports (Excel, CSV, print, JSON); shuttle planner.
