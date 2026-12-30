@@ -35,7 +35,7 @@ import traceback
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'tests' / 'fixtures'
 OUT = ROOT / 'nightly-out'
-MUST_SOLVE = {'awkward-a', 'awkward-b', 'awkward-c'}
+MUST_SOLVE = {'awkward-a', 'awkward-b', 'awkward-c', 'no-main-venue', 'venue-rest-off'}
 EXCUSED = {'bracket_shape', 'not_placed'}          # reported, not failed
 DIV_NAMES = ['U12 MIXED', 'U14 BOYS', 'U14 GIRLS', 'U16 BOYS', 'U16 GIRLS', 'U18 BOYS', 'U18 GIRLS']
 COLORS = ['#FF6B00', '#3B82F6', '#EC4899', '#10B981', '#A855F7', '#EF4444', '#F59E0B']
