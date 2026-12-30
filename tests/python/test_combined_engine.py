@@ -55,8 +55,8 @@ def _broken(report):
     return {rule: n for rule, n in report['counts'].items() if n}
 
 
-def _solve(cfg, budget=20, limit=90, **kw):
-    cfg = dict(cfg, solverSettings=dict(REPEATABLE, deterministicTime=budget))
+def _solve(cfg, budget=20, limit=90, workers=1, **kw):
+    cfg = dict(cfg, solverSettings=dict(REPEATABLE, numWorkers=workers, deterministicTime=budget))
     return CE.solve_schedule(cfg, time_limit=limit, **kw)
 
 
@@ -363,6 +363,80 @@ def test_place_what_fits_plays_group_games_on_the_last_day_before_the_playoffs(r
     assert _keeps_rules(ctx, ('group', g, LAST, H09, 'Blanes'), ('playoff', sf1, LAST, H16, 'Blanes'), partial=True)
     assert not _keeps_rules(ctx, ('playoff', sf1, LAST, H09, 'Blanes'), ('group', g, LAST, H16, 'Blanes'),
                             partial=True)
+
+
+def _first_plan(model):
+    solver = cp_model.CpSolver()
+    solver.parameters.num_workers = 4
+    solver.parameters.random_seed = 7
+    solver.parameters.max_time_in_seconds = 60
+    assert solver.solve(model) in (cp_model.OPTIMAL, cp_model.FEASIBLE)
+    return solver
+
+
+def test_a_later_stage_keeps_what_the_plan_in_hand_has(rules_ctx):
+    """Each stage after the first keeps, as hard bounds, what the plan in hand
+    has: no fewer games placed, no more days without a game. Without them the
+    solver's first plan of a stage often placed no playoff game at all."""
+    ctx = rules_ctx
+    first = CE.build_model(ctx, aims='place')
+    solver = _first_plan(first.model)
+    plan = CE._values(first, solver)
+    assert sum(solver.value(v) for v in first.po_placed) == len(ctx['po_games'])
+    # The next stage may not place fewer games than the plan in hand...
+    fewer = CE.build_model(ctx, aims='days')
+    CE.keep_the_plan_in_hand(ctx, fewer, plan)
+    fewer.model.add(fewer.po_placed[_playoff(ctx, '7th Place')] == 0)
+    assert not _has_a_plan(fewer.model)
+    days = CE.build_model(ctx, aims='days')
+    CE.keep_the_plan_in_hand(ctx, days, plan)
+    solver = _first_plan(days.model)
+    second, blanks = CE._values(days, solver), sum(solver.value(v) for v in days.slacks)
+    # ... and the full model may not have more days without a game than it.
+    full = CE.build_model(ctx, aims='all')
+    CE.keep_the_plan_in_hand(ctx, full, second, blanks)
+    assert _has_a_plan(full.model)
+    more = CE.build_model(ctx, aims='all')
+    CE.keep_the_plan_in_hand(ctx, more, second, blanks)
+    more.model.add(sum(more.slacks) >= blanks + 1)
+    assert not _has_a_plan(more.model)
+
+
+def test_place_what_fits_keeps_the_group_games_of_the_plan_in_hand(rules_ctx):
+    ctx = rules_ctx
+    first = CE.build_model(ctx, partial=True, aims='place')
+    plan = CE._values(first, _first_plan(first.model))
+    groups_only = {'x': plan['x'], 'y': {}}          # its group games, not its playoffs
+    assert len({g for (g, _d, _s, _c), v in plan['x'].items() if v}) == len(ctx['rr_matchups'])
+    later = CE.build_model(ctx, partial=True, aims='all')
+    CE.keep_the_plan_in_hand(ctx, later, groups_only)
+    assert _has_a_plan(later.model)
+    fewer = CE.build_model(ctx, partial=True, aims='all')
+    CE.keep_the_plan_in_hand(ctx, fewer, groups_only)
+    fewer.model.add(fewer.rr_placed[_game(ctx, A1, A2)] == 0)
+    assert not _has_a_plan(fewer.model)
+
+
+def test_a_later_stage_starts_from_the_whole_plan_in_hand(rules_ctx):
+    """The plan in hand is handed to the next stage in full, helper variables
+    included, so CP-SAT can take it as its first plan at once (with the games
+    alone it needed 6 to 30 seconds on 2 workers): the hint covers every
+    variable, its games are the plan's, and it keeps every rule of the stage."""
+    ctx = rules_ctx
+    first = CE.build_model(ctx, aims='place')
+    plan = CE._values(first, _first_plan(first.model))
+    full = CE.build_model(ctx, aims='all')
+    CE.keep_the_plan_in_hand(ctx, full, plan)
+    CE.start_from_the_plan_in_hand(ctx, full, plan, 10)
+    hint = full.model.proto.solution_hint
+    assert sorted(hint.vars) == list(range(len(full.model.proto.variables)))
+    given = dict(zip(hint.vars, hint.values))
+    assert all(given[v.index] == plan['x'][k] for k, v in full.x.items())
+    assert all(given[v.index] == plan['y'][k] for k, v in full.y.items())
+    solver = cp_model.CpSolver()
+    solver.parameters.fix_variables_to_their_hinted_value = True
+    solver.parameters.max_time_in_seconds = 60
+    assert solver.solve(full.model) in (cp_model.OPTIMAL, cp_model.FEASIBLE)
 
 
 # ── Solving: hard rules, preferences, the answer's shape ─────────────────────
@@ -830,7 +904,7 @@ def test_use_the_best_so_far_is_offered_with_the_full_models_first_plan():
     watcher = threading.Thread(target=poll, daemon=True)
     watcher.start()
     try:
-        result = _solve(_small(), budget=12, control=control)
+        result = _solve(_small(), budget=12, workers=4, control=control)
     finally:
         done.set()
         watcher.join()
@@ -840,6 +914,9 @@ def test_use_the_best_so_far_is_offered_with_the_full_models_first_plan():
     stages = result['solveInfo']['stages']
     assert [st['stage'] for st in stages] == ['place', 'days', 'all']
     assert stages[-1]['shown_to_organiser'] and not stages[-1]['shown_with_plan_in_hand']
+    # Every plan of the later stages keeps what the plan before it had.
+    assert all(row['rr'] == 24 and row['po'] == 12 for st in stages[1:] for row in st['progress'])
+    assert all(row['blank'] <= stages[1]['blank_slacks'] for row in stages[2]['progress'])
     assert not [w for w in result.get('warnings') or [] if w.startswith("This schedule is the new engine's")]
     assert not result['unscheduledGames']
     report = referee.check(_small(), result['sched'], [])

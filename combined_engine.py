@@ -19,6 +19,10 @@ How it works
      game. It is small and is usually found in seconds.
   3. From it, a plan with no team left without a game on a day (the aim of
      today's engine that weighs most after placing games).
+     Each stage keeps, as hard bounds, what the plan before it already has on
+     the earlier aims (keep_the_plan_in_hand): never fewer games placed, never
+     more days without a game. So every plan a stage finds is at least as good
+     on those aims as the plan in hand.
   4. From that, the full model improves every preference until the time runs
      out or the organiser says "use it" (solve_control, #47). It never stops
      early by itself: the owner decided on 7 December 2026 that the organiser
@@ -115,12 +119,18 @@ STAGES = [('place', 'a quick first plan (every game placed)'),
           ('all', 'improving every preference')]
 STAGE_SHARE = 0.25
 STAGE_QUIET_SECONDS = 30
-# The full model starts from the plan in hand, but its own first plan still
-# takes a while: 2 to 18 seconds with 2 workers on this PC for the test setups
-# (sample setup 8 to 16, June 2026 11 to 18), up to 57 seconds in a 2-core Linux
-# container (June 2026), 30 December 2026. If it has none after this long, the
-# organiser's step is shown with the plan in hand.
+# The full model starts from the whole plan in hand, but its own first plan
+# still takes a few seconds: 2 to 8 seconds after its start with 2 workers on
+# this PC (sample setup 7, June 2026 8, awkward-a 2), 30 December 2026. With
+# the plan's games alone as the start it took up to 30 seconds on this PC and
+# up to 57 seconds in a 2-core Linux container. If it has none after this long,
+# the organiser's step is shown with the plan in hand.
 OFFER_AFTER_SECONDS = 120
+# A later stage is handed the plan in hand in full, helpers included
+# (start_from_the_plan_in_hand): the plan's games are fixed and the solver
+# works out the rest. On the test setups that takes about a second; this is
+# the most it may take, out of the stage's own time.
+HINT_FILL_SECONDS = 10
 # The last check when games are left out (_fill): every placed game is fixed,
 # so it is small; it needs well under a second on the test setups.
 FILL_SECONDS = 30
@@ -185,6 +195,13 @@ def candidate_groups(pg):
 
 def _names_a_side(pg):
     return bool(pg.get('t1') or pg.get('t2'))
+
+
+def placement_weight(pg):
+    """How much placing one playoff game counts, times UNPLACED_WEIGHT: a
+    Final or 3rd place 100, a semi-final 10, any other playoff game 1."""
+    kind = pg.get('type')
+    return 100 if kind in ('Final', '3rd') else 10 if kind == 'SF' else 1
 
 
 def bracket_blanes_bonus(bracket):
@@ -530,9 +547,7 @@ def build_model(ctx, partial=False, quick=False, aims=None):
 
     # ── objective: placing games comes first ──────────────────────────────────
     for p, pg in enumerate(po):
-        kind = pg.get('type')
-        w = UNPLACED_WEIGHT * (100 if kind in ('Final', '3rd') else 10 if kind == 'SF' else 1)
-        obj.append(-w * po_placed[p])
+        obj.append(-UNPLACED_WEIGHT * placement_weight(pg) * po_placed[p])
 
     built = SimpleNamespace(model=m, x=x, y=y, rr_cells=rr_cells, po_cells=po_cells,
                             rr_placed=rr_placed, po_placed=po_placed, slacks=[], quick=quick,
@@ -814,6 +829,61 @@ def _add_shuttle_balance(ctx, built, obj):
             obj.append(SHUTTLE_WEIGHT * sq)
 
 
+def keep_the_plan_in_hand(ctx, built, values, blanks=None):
+    """A later stage keeps, as hard bounds, what the plan in hand (values)
+    already has on the aims of the stages before it: at least as many games
+    placed (playoff games weighted as in the objective; in place-what-fits
+    mode, group games too) and, when both count days without a game, no more
+    of them (blanks: the plan in hand's count). The plan in hand keeps both,
+    so the stage always has a plan; the hard rules are not changed.
+
+    Without these bounds the solver's first plan of a stage was often one with
+    no playoff game placed and many days without a game (seen in every run of
+    the comparison, 2 workers, 30 December 2026), far worse than the plan in
+    hand: "Use the best so far" could have returned it, and the progress bar
+    showed "0 of 74 placed" for a few seconds."""
+    m = built.model
+    po = ctx['po_games']
+    if po:
+        had = {p for (p, _d, _s, _c), v in values['y'].items() if v}
+        m.add(sum(placement_weight(po[p]) * built.po_placed[p] for p in range(len(po)))
+              >= sum(placement_weight(po[p]) for p in had))
+    if built.partial and built.rr_placed:
+        had_rr = {g for (g, _d, _s, _c), v in values['x'].items() if v}
+        m.add(sum(built.rr_placed) >= len(had_rr))
+    if built.slacks and blanks is not None:
+        m.add(sum(built.slacks) <= blanks)
+
+
+def start_from_the_plan_in_hand(ctx, built, hints, seconds):
+    """Hint the stage's model with the plan in hand (hints: its games), every
+    helper variable included, so that CP-SAT takes the plan as its first one
+    at once. With the games only, the full model's first plan came 6 to 30
+    seconds after its start (2 workers, 30 December 2026): CP-SAT had to work
+    out the rest first. The plan's games are fixed and a short solve fills in
+    the rest. Returns how many seconds that took. If it does not finish in
+    the time given, the games alone stay hinted: a hint only says where the
+    solver starts, never what it may do."""
+    m = built.model
+    for k, v in built.x.items():
+        m.add_hint(v, hints['x'].get(k, 0))
+    for k, v in built.y.items():
+        m.add_hint(v, hints['y'].get(k, 0))
+    started = time.time()
+    solver = cp_model.CpSolver()
+    S._configure_solver(solver, ctx, max(0.1, seconds))
+    solver.parameters.num_workers = 1
+    solver.parameters.fix_variables_to_their_hinted_value = True
+    solver.parameters.keep_all_feasible_solutions_in_presolve = True
+    status = solver.solve(m)
+    if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        values = list(solver.response_proto.solution)
+        m.clear_hints()
+        for i, value in enumerate(values):
+            m.add_hint(m.get_int_var_from_proto_index(i), value)
+    return time.time() - started
+
+
 # ── Solving ───────────────────────────────────────────────────────────────────
 
 class _Watch(cp_model.CpSolverSolutionCallback):
@@ -925,10 +995,8 @@ def _solve(ctx, built, time_limit, control, t0, stage='all', report=False, stop_
     if settings.get('deterministic_time') is not None:
         solver.parameters.max_deterministic_time = max(0.1, settings['deterministic_time'] * budget_share)
     if hints:
-        for k, v in built.x.items():
-            built.model.add_hint(v, hints['x'].get(k, 0))
-        for k, v in built.y.items():
-            built.model.add_hint(v, hints['y'].get(k, 0))
+        used = start_from_the_plan_in_hand(ctx, built, hints, min(HINT_FILL_SECONDS, time_limit / 4))
+        solver.parameters.max_time_in_seconds = max(1.0, time_limit - used)
     report = report and control is not None
     watch = _Watch(built, len(ctx['rr_matchups']), solver, control, report=report,
                    stop_when_all_placed=stop_when_all_placed, t0=t0)
@@ -1206,13 +1274,15 @@ def solve_schedule(config, time_limit=120, control=None, keep_model_only=False):
         plan in hand: a plan is never thrown away. With no plan in hand yet,
         the next stage still runs (it has more time), unless the stage proved
         that no plan keeps every rule: the stages all have the same rules."""
-        best, best_stage, status = None, None, None
+        best, best_stage, best_blanks, status = None, None, None, None
         stages = [(aims, label) for aims, label in STAGES
                   if aims != 'days' or ctx.get('rule_no_blank_day')]
         for i, (aims, label) in enumerate(stages):
             last = i == len(stages) - 1
             S._progress('New engine: %s%s...' % (label, ' (placing what fits)' if partial else ''))
             built = build_model(ctx, partial=partial, aims=aims)
+            if best is not None:
+                keep_the_plan_in_hand(ctx, built, best[1], best_blanks)
             share = 1.0 if last else STAGE_SHARE
             offer = sum(best[1]['y'].values()) if last and best else None
             solver, status, st = _solve(
@@ -1223,7 +1293,7 @@ def solve_schedule(config, time_limit=120, control=None, keep_model_only=False):
             if control is not None and control.cancelled:
                 return None, None, status
             if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-                best, best_stage = (built, _values(built, solver)), aims
+                best, best_stage, best_blanks = (built, _values(built, solver)), aims, st.get('blank_slacks')
             elif best is None and status == cp_model.INFEASIBLE:
                 return None, None, status        # impossible: no later stage can do better
             if control is not None and control.last_step_stopped:

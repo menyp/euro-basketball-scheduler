@@ -706,6 +706,19 @@ BUGS = [
     ('CE24', 'New engine: the plan in hand is never offered while the full model is slow', 'combined_engine.py',
      [('        if offer is not None and watch.n_solutions == 0 and now - started >= OFFER_AFTER_SECONDS:\n',
        '        if False:\n')], ['combined']),
+    # Each stage keeps what the plan in hand has (keep_the_plan_in_hand).
+    ('CE25', 'New engine: a later stage may place fewer games than the plan in hand', 'combined_engine.py',
+     [('        m.add(sum(placement_weight(po[p]) * built.po_placed[p] for p in range(len(po)))\n'
+       '              >= sum(placement_weight(po[p]) for p in had))\n', '        pass\n')], ['combined']),
+    ('CE26', 'New engine: a later stage may have more days without a game than the plan in hand',
+     'combined_engine.py', [('        m.add(sum(built.slacks) <= blanks)\n', '        pass\n')], ['combined']),
+    ('CE27', 'New engine, place what fits: a later stage may drop group games of the plan in hand',
+     'combined_engine.py', [('        m.add(sum(built.rr_placed) >= len(had_rr))\n', '        pass\n')],
+     ['combined']),
+    ('CE28', 'New engine: a later stage is handed only the games of the plan in hand, not the whole plan',
+     'combined_engine.py', [('        m.clear_hints()\n        for i, value in enumerate(values):\n'
+                             '            m.add_hint(m.get_int_var_from_proto_index(i), value)\n',
+                             '        pass\n')], ['combined']),
 ]
 
 

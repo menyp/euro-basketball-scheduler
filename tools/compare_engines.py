@@ -25,8 +25,13 @@ group game), plus
                     bracket problems of group layouts with no working bracket
                     (tools/nightly.py judge: the same rule the nightly run uses)
     wall_s          seconds for the whole solve
-    all_placed_at_s when every game was first placed (both engines report it
-                    to the organiser's progress bar)
+    all_placed_at_s when the organiser could first use a schedule with every
+                    game placed: the progress bar's step had one ("Use the
+                    best so far"). The new engine shows its step from the full
+                    model's first plan, so this is later than
+    engine_all_placed_at_s
+                    when the engine itself first had every game placed (its
+                    first plan; for today's engine the same as above)
     strict_blank    days a team might not play (tools/trial_compare.py)
     training_games  training games added after the solve
     finals_at_target FINAL games on the last day at the target time
@@ -141,6 +146,8 @@ def score(cfg, run):
         'setup': run['setup'], 'engine': run['engine'], 'workers': run['workers'], 'seed': run['seed'],
         'error': res.get('error'), 'killed': run.get('killed', False), 'crashes': len(run.get('crashes') or []),
         'wall_s': run['wall_s'], 'all_placed_at_s': run.get('all_placed_at_s'),
+        'engine_all_placed_at_s': ((res.get('solveInfo') or {}).get('all_placed_at_s')
+                                   if run['engine'] == 'combined' else run.get('all_placed_at_s')),
         'unexpected': len(verdict['unexpected']), 'unexpected_messages': verdict['unexpected'][:20],
         'strict_blank': T.strict_blank_team_days(cfg, sched) if sched else None,
         'training_games': len(sched.get('trainingGames') or []),
@@ -154,7 +161,8 @@ def score(cfg, run):
 
 
 COLUMNS = [('setup', 'Setup'), ('engine', 'Engine'), ('workers', 'Cores'), ('seed', 'Seed'),
-           ('status', 'Result'), ('wall_s', 'Time s'), ('all_placed_at_s', 'All placed at s'),
+           ('status', 'Result'), ('wall_s', 'Time s'), ('engine_all_placed_at_s', 'Engine placed all at s'),
+           ('all_placed_at_s', 'Ready to use at s'),
            ('placed', 'Placed'), ('unplaced', 'Not placed'), ('unexpected', 'Rule breaks'),
            ('blank_team_days', 'Blank team-days'), ('strict_blank', 'Strict blank'),
            ('short_rest', 'Short rest'), ('venue_changes', 'Venue changes'),
@@ -180,8 +188,9 @@ def table(rows, columns=COLUMNS):
     return '\n'.join(out)
 
 
-AVERAGED = ['crashes', 'wall_s', 'all_placed_at_s', 'placed', 'unplaced', 'unexpected', 'blank_team_days', 'strict_blank',
-            'short_rest', 'venue_changes', 'no_main_venue', 'training_games', 'finals_at_target']
+AVERAGED = ['crashes', 'wall_s', 'engine_all_placed_at_s', 'all_placed_at_s', 'placed', 'unplaced', 'unexpected',
+            'blank_team_days', 'strict_blank', 'short_rest', 'venue_changes', 'no_main_venue', 'training_games',
+            'finals_at_target']
 
 
 def averages(rows):
