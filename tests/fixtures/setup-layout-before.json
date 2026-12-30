@@ -1,10 +1,10 @@
 {
- "_about": "What Generate sent before the new Setup layout (#140), read from the page on main at the commit below. Written once by `node tests/tools/setup-cases.js --write`; never rewrite it to make a test pass. Team names are replaced by \"<division> T<nn>\"; setupKey and configHash cover the real request.",
+ "_about": "What Generate sent before the new Setup layout (#140), read from the page on main at the commit below. Written once by `node tests/tools/setup-cases.js --write`; never rewrite it to make a test pass. Team names are replaced by \"<division> T<nn>\"; setupKey and configHash cover the real request. Updated on purpose by #58 (event settings): every case gained the four settings Generate now always sends, at their defaults (busSeats 55, noMainVenue false, mainVenueGroupGame \"mandatory\", lunchBreak true: the rules as they were), and \"sample-default, every switch changed\" now sends venueRestMandatory true (the venue-change rest has no High Priority choice any more; Generate always kept it as Mandatory). Taking those away gives back the request read from main, hash for hash; the setupKey is unchanged except for that case.",
  "madeFrom": "main 995750c",
  "cases": {
   "built-in sample": {
    "setupKey": "1oqna5n.41g",
-   "configHash": "46abb3f49125d92e96b3bd441af452ff388092e0",
+   "configHash": "471dd2542a939da86bcb5841f0d26a46696720c9",
    "config": {
     "divisions": [
      {
@@ -348,7 +348,11 @@
        "end": "17:30"
       }
      ],
-     "finalTimes": "17:30"
+     "finalTimes": "17:30",
+     "busSeats": 55,
+     "noMainVenue": false,
+     "mainVenueGroupGame": "mandatory",
+     "lunchBreak": true
     },
     "venueRules": [
      {
@@ -370,7 +374,7 @@
   },
   "sample-default": {
    "setupKey": "1qr1qa3.40u",
-   "configHash": "b1038edb0a10f1c03cd8cbb255cee4509f07929c",
+   "configHash": "82b6923830f9e67b7c9499fb4963c5b5e0724c28",
    "config": {
     "divisions": [
      {
@@ -714,7 +718,11 @@
        "end": "17:30"
       }
      ],
-     "finalTimes": "17:30"
+     "finalTimes": "17:30",
+     "busSeats": 55,
+     "noMainVenue": false,
+     "mainVenueGroupGame": "mandatory",
+     "lunchBreak": true
     },
     "venueRules": [
      {
@@ -736,7 +744,7 @@
   },
   "june-2026": {
    "setupKey": "12ot89y.651",
-   "configHash": "d5fc0f2cc87798f80831978ab4f9709cab658ad3",
+   "configHash": "61fd054fed1196cc759ecdee8b97317ad99e06c8",
    "config": {
     "divisions": [
      {
@@ -1080,7 +1088,11 @@
        "end": "17:30"
       }
      ],
-     "finalTimes": "17:30"
+     "finalTimes": "17:30",
+     "busSeats": 55,
+     "noMainVenue": false,
+     "mainVenueGroupGame": "mandatory",
+     "lunchBreak": true
     },
     "venueRules": [
      {
@@ -1341,7 +1353,7 @@
   },
   "march-2027-planned": {
    "setupKey": "2hxuz3.1y3",
-   "configHash": "504353a06760e9672e67edd4ab60eeaa588f9354",
+   "configHash": "402cfa03e16706ed8262da117371392248a8ffe1",
    "config": {
     "divisions": [
      {
@@ -1528,7 +1540,11 @@
        "end": "19:00"
       }
      ],
-     "finalTimes": "17:30"
+     "finalTimes": "17:30",
+     "busSeats": 55,
+     "noMainVenue": false,
+     "mainVenueGroupGame": "mandatory",
+     "lunchBreak": true
     },
     "venueRules": [],
     "teamVenueRules": [],
@@ -1561,7 +1577,7 @@
   },
   "awkward-a": {
    "setupKey": "axqm13.1ja",
-   "configHash": "7d771ffbe6512f6874fc8a073b24188bab474d31",
+   "configHash": "5e5d9f0f5e855bf5e1a24ce28a7342e28d0052ae",
    "config": {
     "divisions": [
      {
@@ -1714,7 +1730,11 @@
        "end": "17:30"
       }
      ],
-     "finalTimes": "17:30"
+     "finalTimes": "17:30",
+     "busSeats": 55,
+     "noMainVenue": false,
+     "mainVenueGroupGame": "mandatory",
+     "lunchBreak": true
     },
     "venueRules": [
      {
@@ -1736,7 +1756,7 @@
   },
   "awkward-b": {
    "setupKey": "mqbbzs.1lo",
-   "configHash": "09bf7e9e38a4da4552fa1b2d4426497043ec7bc1",
+   "configHash": "46c577bfee1de9ffcb0cb2907b26fcafd38cb514",
    "config": {
     "divisions": [
      {
@@ -1891,7 +1911,11 @@
        "end": "17:30"
       }
      ],
-     "finalTimes": "17:30"
+     "finalTimes": "17:30",
+     "busSeats": 55,
+     "noMainVenue": false,
+     "mainVenueGroupGame": "mandatory",
+     "lunchBreak": true
     },
     "venueRules": [
      {
@@ -1913,7 +1937,7 @@
   },
   "awkward-c": {
    "setupKey": "1vc0bzq.2a5",
-   "configHash": "f116e7f09ba8a4e308e405e95592af23d213532f",
+   "configHash": "533159db417355ef0b79e9c0c5c511dd07bb9c99",
    "config": {
     "divisions": [
      {
@@ -2140,7 +2164,11 @@
        "end": "17:30"
       }
      ],
-     "finalTimes": "17:30"
+     "finalTimes": "17:30",
+     "busSeats": 55,
+     "noMainVenue": false,
+     "mainVenueGroupGame": "mandatory",
+     "lunchBreak": true
     },
     "venueRules": [
      {
@@ -2161,8 +2189,8 @@
    }
   },
   "sample-default, every switch changed": {
-   "setupKey": "ntbbza.4gd",
-   "configHash": "349e26253fe6530fb4b7340516e9aca54fd3544e",
+   "setupKey": "i8znql.4gc",
+   "configHash": "863c05231db01317cbf5aaf8b340f7263f1c9bf5",
    "config": {
     "divisions": [
      {
@@ -2479,7 +2507,7 @@
      "secondaryVenue": "Pineda",
      "ruleRest": false,
      "ruleVenueRest": true,
-     "venueRestMandatory": false,
+     "venueRestMandatory": true,
      "ruleNoBlankDay": false,
      "mainVenueFinal": true,
      "mainVenue3rd": false,
@@ -2509,7 +2537,11 @@
        "end": "16:00"
       }
      ],
-     "finalTimes": "14:30"
+     "finalTimes": "14:30",
+     "busSeats": 55,
+     "noMainVenue": false,
+     "mainVenueGroupGame": "mandatory",
+     "lunchBreak": true
     },
     "venueRules": [
      {
