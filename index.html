@@ -137,7 +137,8 @@ textarea{resize:vertical;min-height:160px;line-height:1.7;font-size:13px}
 .algo-section ul{margin:4px 0 0 14px;padding:0}
 .algo-config{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px}
 .algo-pill{background:rgba(255,107,0,.12);border:1px solid rgba(255,107,0,.3);border-radius:20px;padding:3px 10px;font-size:11px;font-family:'Montserrat',sans-serif;font-weight:700;color:var(--ol)}
-.day-hours-grid{display:grid;grid-template-columns:100px 1fr 1fr;gap:7px 10px;align-items:center;margin-top:10px}
+.day-hours-grid{display:grid;grid-template-columns:150px 110px 110px 1fr;gap:7px 10px;align-items:center;margin-top:10px}
+.day-hours-grid .dh-times{font-size:11px;color:var(--g);line-height:1.5}
 .day-hours-grid .dh-hdr{font-family:'Montserrat',sans-serif;font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--g)}
 .day-hours-grid .dh-lbl{font-family:'Montserrat',sans-serif;font-weight:700;font-size:12px;color:#fff;white-space:nowrap}
 .cap-tbl{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
@@ -199,6 +200,48 @@ footer span{color:var(--o)}
 .setup-use-show{background:transparent;border:none;color:#FF6B00;text-decoration:underline;cursor:pointer;font-size:12px;padding:0 2px}
 .setup-use-note{margin-top:10px;font-size:12px;opacity:.75}
 .not-in-setup{font-size:12px;color:#fbbf24;margin-top:4px}
+/* Setup in six areas (#140): each area is one line when closed. */
+.setup-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.setup-top .help{margin:0;flex:1;min-width:240px}
+.setup-openall,.cap-fold{background:rgba(255,107,0,.12);border:1px solid rgba(255,107,0,.35);color:var(--ol);border-radius:6px;padding:7px 14px;font-family:'Montserrat',sans-serif;font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:1px;cursor:pointer;white-space:nowrap}
+.setup-openall:hover,.cap-fold:hover{background:rgba(255,107,0,.22)}
+.setup-area{background:var(--c);border:1px solid var(--b);border-radius:8px;margin-bottom:10px}
+.setup-area.open{border-color:rgba(255,107,0,.45)}
+.setup-area.has-warn{border-left:3px solid #fbbf24}
+.setup-area.has-stop{border-left:3px solid #f87171}
+.area-head{display:flex;align-items:flex-start;gap:14px;width:100%;background:none;border:none;color:inherit;text-align:left;cursor:pointer;padding:12px 16px;font-family:inherit}
+.area-head:hover .area-name,.area-head:focus-visible .area-name{color:var(--ol)}
+.area-name{flex:0 0 110px;font-family:'Montserrat',sans-serif;font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:1.5px;color:var(--o);padding-top:1px;white-space:nowrap}
+.area-line{flex:1;font-size:13px;line-height:1.6;color:#d7deeb}
+.area-line .aw{color:#fbbf24}
+.area-line .as{color:#fca5a5;font-weight:700}
+.area-chev{flex:0 0 auto;color:var(--g);font-size:11px;padding-top:2px;font-family:'Montserrat',sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:1px}
+.area-body{display:none;padding:6px 18px 18px;border-top:1px solid var(--b)}
+.setup-area.open>.area-body{display:block}
+.area-sub{font-family:'Montserrat',sans-serif;font-weight:800;font-size:11px;letter-spacing:1.5px;color:#9fb0cf;text-transform:uppercase;margin:20px 0 8px}
+.area-sub:first-child{margin-top:12px}
+.onoff{margin:4px 0 0;padding:0;list-style:none;font-size:11px;color:var(--g);line-height:1.6}
+.onoff li b{color:#e2e8f0}
+.ro-note{font-size:12px;color:var(--g);line-height:1.6;margin:4px 0}
+.ro-note b{color:#e2e8f0}
+.ro-table{border-collapse:collapse;font-size:12px;margin-top:4px}
+.ro-table td{padding:3px 12px 3px 0;vertical-align:top;color:var(--g)}
+.ro-table td:first-child{color:#e2e8f0;font-weight:600;white-space:nowrap}
+.site-item{flex-wrap:wrap}
+.site-item .site-main{display:inline-flex;align-items:center;gap:5px;margin:0;font-size:11px;letter-spacing:.5px;color:var(--g);cursor:pointer;white-space:nowrap}
+.site-item .site-main input{width:auto;margin:0;accent-color:var(--o)}
+.site-item .site-courts{flex-basis:100%;font-size:11px;color:var(--g);padding-left:25px;line-height:1.5}
+.site-item .site-courts b{color:#e2e8f0;font-weight:600}
+.cap-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.cap-head .stitle{flex:1;margin-bottom:0}
+.cap-line{display:none;flex:1;min-width:200px;font-size:13px;line-height:1.55;color:#d7deeb}
+.cap-line.tight{color:#fbbf24}.cap-line.short{color:#fca5a5;font-weight:700}.cap-line.ok{color:#4ade80}
+#capacityCard.cap-folded{padding-top:14px;padding-bottom:14px}
+#capacityCard.cap-folded .cap-head .stitle{flex:0 0 auto}
+#capacityCard.cap-folded .cap-head .stitle::after{display:none}
+#capacityCard.cap-folded .cap-line{display:block}
+#capacityCard.cap-folded .cap-intro,#capacityCard.cap-folded #capacityOut{display:none}
+@media(max-width:640px){.area-head{flex-wrap:wrap}.area-name{flex-basis:100%}.day-hours-grid{grid-template-columns:1fr 1fr}}
 .toast{pointer-events:all;display:flex;align-items:flex-start;gap:12px;background:#1a1a2e;border:1px solid;border-radius:10px;padding:14px 16px;box-shadow:0 8px 32px rgba(0,0,0,.5);font-family:'Montserrat',sans-serif;font-size:13px;line-height:1.5;animation:toastIn .25s cubic-bezier(.21,1.02,.73,1) both;min-width:320px;max-width:600px}
 .toast.toast-error{border-color:#ef4444;box-shadow:0 8px 32px rgba(239,68,68,.25)}
 .toast.toast-warn{border-color:#f59e0b;box-shadow:0 8px 32px rgba(245,158,11,.2)}
@@ -339,7 +382,7 @@ footer span{color:var(--o)}
     <h1>Euro Youth <span>Basketball Cup</span></h1>
     <p>Tournament Scheduler &middot; Barcelona, Spain</p>
   </div>
-  <div class="hbadge">June 19-21, 2026</div>
+  <div class="hbadge" id="hdrDates">19–21 Jun 2026</div>
 </header>
 
   <div class="tabs-bar">
@@ -379,302 +422,360 @@ footer span{color:var(--o)}
 <div class="main">
   <div class="page active" id="page-setup">
 
-    <div class="card" style="background:rgba(255,107,0,.08);border-color:rgba(255,107,0,.25)">
-      <p class="help" style="margin:0;color:var(--ol)"><strong>Workflow:</strong> Complete this setup, then go to the <strong>Groups</strong> tab to finalize your groups and generate the schedule.</p>
+    <!-- Setup in six areas (#140), in the order an event is prepared. Each
+         area is one line when closed; the line is built from what Generate
+         sends (refreshSetupAreas). Closed areas stay in the page, hidden by
+         style only, so every input keeps its id and its value. -->
+    <div class="setup-top">
+      <p class="help">Six steps, in the order you prepare an event. Each line says what Generate will use; click a line to open it.
+        Then check the <strong>Groups</strong> tab and generate there.</p>
+      <button type="button" class="setup-openall" id="setupOpenAll" aria-pressed="false">Open all</button>
     </div>
 
-    <div class="card">
-      <div class="stitle">Tournament Info</div>
-      <label>Tournament Name</label>
-      <input type="text" id="tName" value="Euro Youth Basketball Cup 2026">
-      <div class="row">
-        <div><label>Start Date</label><input type="date" id="sDate" value="2026-06-19"></div>
+    <!-- 1 EVENT -->
+    <div class="setup-area" id="area-event" data-area="event">
+      <button type="button" class="area-head" aria-expanded="false" aria-controls="areaBody-event">
+        <span class="area-name">1 Event</span><span class="area-line" id="areaLine-event"></span><span class="area-chev">Open</span>
+      </button>
+      <div class="area-body" id="areaBody-event">
+        <label>Tournament Name</label>
+        <input type="text" id="tName" value="Euro Youth Basketball Cup 2026">
+        <div class="row">
+          <div><label>First day</label><input type="date" id="sDate" value="2026-06-19"></div>
+          <div><label>Number of days</label>
+            <select id="nDays">
+              <option value="1">1 Day</option>
+              <option value="2">2 Days</option>
+              <option value="3" selected>3 Days</option>
+              <option value="4">4 Days</option>
+              <option value="5">5 Days</option>
+            </select>
+          </div>
+        </div>
+        <p class="help">The dates at the top right and the date of each day in <strong>4 Days</strong> follow these two boxes.</p>
+
+        <div class="area-sub">Shuttle bus plan</div>
+        <p class="help" style="margin-bottom:10px">Only for the Shuttle Load Planner (Schedule tab &rarr; <em>Export Shuttle Load Planner</em>): Generate does not read these boxes.
+          Each cell lists the bus numbers for that zone and venue (e.g. <code>8-11</code> or <code>8, 9, 10, 11</code>). The planner adds up each game's people counts
+          (set per team in <strong>2 Teams</strong>), compares them with the bus seats, and marks each slot 🔴/🟡/🟢.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:12px;font-size:12px;color:#cbd5e0">
+          <label style="display:flex;align-items:center;gap:6px;margin:0;text-transform:none;letter-spacing:0;font-size:12px">
+            <span style="color:var(--g)">Seats per bus</span>
+            <input type="number" id="busCapacity" min="1" max="200" step="1" value="55" style="width:60px;padding:3px 6px;font-size:13px">
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;text-transform:none;letter-spacing:0;font-size:12px">
+            <span style="color:var(--g)">Bus leaves</span>
+            <input type="number" id="outLeadMin" min="0" max="180" step="5" value="60" style="width:60px;padding:3px 6px;font-size:13px">
+            <span style="opacity:.7">min before the game starts</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;margin:0;text-transform:none;letter-spacing:0;font-size:12px">
+            <span style="color:var(--g)">Last game of the day: bus back</span>
+            <input type="number" id="retLastSlotExtendMin" min="0" max="180" step="5" value="90" style="width:60px;padding:3px 6px;font-size:13px">
+            <span style="opacity:.7">min after it starts</span>
+          </label>
+        </div>
+        <div id="shuttleFleetMatrix"></div>
+        <div style="margin-top:14px">
+          <div style="font-weight:700;font-size:11px;color:var(--g);letter-spacing:1.2px;text-transform:uppercase;margin-bottom:6px">Bus seats <span style="font-weight:400;text-transform:none;letter-spacing:0;opacity:.75">(per bus, per day; leave blank to use “Seats per bus”)</span></div>
+          <div id="shuttleCapacityMatrix"></div>
+        </div>
       </div>
-      <label>Lunch Break</label>
-      <div class="row">
-        <div><input type="time" id="lS" value="13:30"></div>
-        <div><input type="time" id="lE" value="14:30"></div>
-      </div>
-      <p class="help">No games will be scheduled during the lunch break</p>
     </div>
 
-    <div class="card">
-      <div class="stitle">Teams and Divisions</div>
-      <label>Paste your full team list</label>
-      <textarea id="pasteBox">U12 MIXED: GLOUCESTER SAXONS (ENG), ST. JOSEPHS (IRE), USA ELITE (USA), MANCHESTER GIANTS 1 (ENG), LIMITLESS HOOPS (USA), PARIS SW (FRA), MANCHESTER GIANTS BLACK (ENG), PORTLAOISE PANTHERS (IRE), DEREE C. ATHLETIC (GRE), MANCHESTER GIANTS SILVER (ENG), LIMERICK CELTICS (IRE), VKKM (LIT)
+    <!-- 2 TEAMS -->
+    <div class="setup-area" id="area-teams" data-area="teams">
+      <button type="button" class="area-head" aria-expanded="false" aria-controls="areaBody-teams">
+        <span class="area-name">2 Teams</span><span class="area-line" id="areaLine-teams"></span><span class="area-chev">Open</span>
+      </button>
+      <div class="area-body" id="areaBody-teams">
+        <label>Paste your full team list</label>
+        <textarea id="pasteBox">U12 MIXED: GLOUCESTER SAXONS (ENG), ST. JOSEPHS (IRE), USA ELITE (USA), MANCHESTER GIANTS 1 (ENG), LIMITLESS HOOPS (USA), PARIS SW (FRA), MANCHESTER GIANTS BLACK (ENG), PORTLAOISE PANTHERS (IRE), DEREE C. ATHLETIC (GRE), MANCHESTER GIANTS SILVER (ENG), LIMERICK CELTICS (IRE), VKKM (LIT)
 U14 BOYS: CORK 1 (IRE), KILKENNY STARS (IRE), LEEDS BASKETBALL (ENG), BASKETBALL WALES (WAL), ST. MARYS BASKETBALL (IRE), SURREY RAMS (ENG), KCB JALANDHAR (IND), GLOUCESTER SAXONS (ENG), ST. JOSEPHS (IRE), PHD HOOPS (USA), DEREE C. ATHLETIC (GRE), CORK 2 (IRE), LIMERICK CELTICS (IRE), PORTLAOISE PANTHERS (IRE), SILVA BACKS (USA), PARIS SW (FRA)
 U16 BOYS: LIMITLESS HOOPS (USA), KAISERSLAUTERN (GER), ALTE KANTI (SWI), NORWOOD STARS (CAD), LEEDS BASKETBALL (ENG), SMOOTHHANDLES (GER), ST. MARYS BASKETBALL (IRE), MVP 2 (USA), FLAMES VIENNA (AUT), UMF SINDRI (ICE), SURREY RAMS (ENG), MVP 1 (USA), PHD HOOPS (USA), KINGS COURT CANADA (CAD), MADELENA (COL), PARIS SW (FRA)
 U18 BOYS: KCB JALANDHAR (IND), LNCA (MEX), MHAIGH CUILINN 2 (IRE), MHAIGH CUILINN 1 (IRE), TINDASTOLL (ICE), FORTROSE ACADEMY (SCO), SURREY RAMS (ENG), BC ALTE KANTI (SWI), SOLLENTUNA 1 (SWE), BANTRY BC (IRE), SOLLENTUNA 2 (SWE), PHD HOOPS (USA)
 U14 GIRLS: KILKENNY STARS (IRE), LNCA (MEX), Eagles (SWI), LIMERICK CELTICKS (IRE), PARIS SW (FRA), TEAM 10, ST. BRIDGET'S CURROW (IRE), BASKETBALL WALES 2 (WAL), Team 11, ST. MARYS BASKETBALL (IRE), BASKETBALL WALES 1 (WAL), Team 12
 U16 GIRLS: GLANMIRE BASKETBALL 1 (IRE), BASKET CHILE (CHI), PARIS SW (FRA), GLANMIRE BASKETBALL 2 (IRE), GRASSHOPPER ZURICH 2 (SWI), IBAS (SLK), LIMERICK CELTICS (IRE), GRASSHOPPER ZURICH 1 (SWI), LOBAS (SWE), PORTLAOISE PANTHERS (IRE), ST. MARYS BASKETBALL (IRE), PHD HOOPS (USA)
 U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD HOOPS (USA), BASKET CHILE (CHI), ALTE KANTI (SWI), LNCA 1 (MEX)</textarea>
-      <p class="paste-hint">Format: <code>Division Name: Team1, Team2, Team3</code> &mdash; one division per line</p>
-      <button class="parse-btn" id="parseBtn">Parse Teams from List</button>
-      <div id="divSummary"></div>
-      <div class="div-list" id="divList"></div>
-      <details class="pax-bulk" style="margin-top:14px">
-        <summary style="cursor:pointer;font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;color:var(--g);text-transform:uppercase;letter-spacing:1px">Bulk-set PAX (optional)</summary>
-        <p class="paste-hint" style="margin-top:8px">Paste from your PAX sheet: division headers (e.g. <code>U12 (mix)</code>, <code>U14 BOYS</code>) followed by <code>Team Name, 32</code> rows (comma or tab between name and number). <code>GROUP</code>/<code>TOTAL</code> lines are ignored. Matched by division + team name; review unmatched lines reported after applying.</p>
-        <textarea id="paxPasteBox" rows="6" style="width:100%;box-sizing:border-box;background:#0c1424;color:#e2e8f0;border:1px solid var(--b);border-radius:6px;padding:10px;font-family:monospace;font-size:12px" placeholder="U12 (mix)&#10;GLOUCESTER SAXONS (ENG), 32&#10;ST. JOSEPHS BASKETBALL CLUB (IRE), 38&#10;U14 BOYS&#10;CORK 1 (IRE), 30"></textarea>
-        <button class="parse-btn" id="paxApplyBtn">Apply PAX</button>
-      </details>
-    </div>
-
-    <div class="card">
-      <div class="stitle">Venues and Courts</div>
-      <p class="help" style="margin-bottom:12px">Venue name and number of courts at that venue.</p>
-      <div id="siteList"></div>
-      <button class="add-btn" id="addSiteBtn">+ Add Venue</button>
-      <div class="total-badge" id="totalBadge">Total courts: <strong>10</strong></div>
-    </div>
-
-    <div class="card">
-      <div class="stitle">Tournament Days</div>
-      <label>Total Number of Days</label>
-      <select id="nDays">
-        <option value="1">1 Day</option>
-        <option value="2">2 Days</option>
-        <option value="3" selected>3 Days</option>
-        <option value="4">4 Days</option>
-        <option value="5">5 Days</option>
-      </select>
-      <p class="help" style="margin-top:8px">
-        All round robin games fit within the first <strong style="color:var(--o)">(n-1)</strong> days.
-        The <strong style="color:var(--o)">last day</strong> is always semifinals and finals.
-        We try to spread games evenly – teams will never have more than <strong style="color:var(--o)">max games per day</strong>.
-      </p>
-      <label style="margin-top:18px">Operating Hours per Day</label>
-      <div id="dayHoursContainer"></div>
-      <label style="margin-top:18px">Max games per team per day</label>
-      <input type="number" id="maxGPD" value="2" min="1" max="10">
-      <!-- Games per team (story 3.8c, #108): the whole tournament, training games included -->
-      <label style="margin-top:18px">Games per team (whole tournament)</label>
-      <div id="gamesPerTeamRow" style="display:flex;gap:22px;align-items:center;flex-wrap:wrap">
-        <span style="display:flex;align-items:center;gap:8px;font-size:13px;color:#e2e8f0">At least
-          <input type="number" id="minGamesPerTeam" value="4" min="0" max="10" step="1" style="width:80px"></span>
-        <span style="display:flex;align-items:center;gap:8px;font-size:13px;color:#e2e8f0">At most
-          <input type="number" id="maxGamesPerTeam" value="5" min="1" max="10" step="1" style="width:80px"></span>
+        <p class="paste-hint">Format: <code>Division Name: Team1, Team2, Team3</code> &mdash; one division per line</p>
+        <button class="parse-btn" id="parseBtn">Parse Teams from List</button>
+        <div id="divSummary"></div>
+        <p class="help">On each team: <strong>W</strong> / <strong>B</strong> = its shuttle zone (White or Black); the number box = the people on its shuttle (PAX).
+          Both are optional. Generate uses them to spread each zone's buses over the venues and times.</p>
+        <div class="div-list" id="divList"></div>
+        <details class="pax-bulk" style="margin-top:14px">
+          <summary style="cursor:pointer;font-family:'Montserrat',sans-serif;font-size:12px;font-weight:700;color:var(--g);text-transform:uppercase;letter-spacing:1px">Bulk-set people counts (PAX, optional)</summary>
+          <p class="paste-hint" style="margin-top:8px">Paste from your PAX sheet: division headers (e.g. <code>U12 (mix)</code>, <code>U14 BOYS</code>) followed by <code>Team Name, 32</code> rows (comma or tab between name and number). <code>GROUP</code>/<code>TOTAL</code> lines are ignored. Matched by division + team name; review unmatched lines reported after applying.</p>
+          <textarea id="paxPasteBox" rows="6" style="width:100%;box-sizing:border-box;background:#0c1424;color:#e2e8f0;border:1px solid var(--b);border-radius:6px;padding:10px;font-family:monospace;font-size:12px" placeholder="U12 (mix)&#10;GLOUCESTER SAXONS (ENG), 32&#10;ST. JOSEPHS BASKETBALL CLUB (IRE), 38&#10;U14 BOYS&#10;CORK 1 (IRE), 30"></textarea>
+          <button class="parse-btn" id="paxApplyBtn">Apply PAX</button>
+        </details>
       </div>
-      <p class="help" style="margin-top:6px">
-        A team below “at least” gets training games to reach it.
-        Training games never take a team above “at most”.
-        0 in “at least” = no minimum.
-      </p>
-      <label style="margin-top:18px">Finals Target Time Slot</label>
-      <select id="finalTimes" style="width:160px"></select>
-      <p class="help" style="margin-top:4px">Finals will be placed as close to this slot as possible. Older brackets (U18) get the slot first when capacity is tight; younger brackets overflow one slot earlier.</p>
     </div>
 
-    <!-- Capacity Check (#130): a calculator; it only counts -->
-    <div class="card" id="capacityCard" style="margin-top:14px">
-      <div class="stitle">Capacity Check</div>
-      <p class="help" style="margin-top:0">Do your teams fit in your venues, days and hours? It updates as you edit Setup.
-        It counts court time only. Rest times and venue rules can still push games out:
-        “Doesn’t fit” is certain; “Fits” means fits on paper.</p>
-      <div id="capacityOut"></div>
+    <!-- 3 VENUES -->
+    <div class="setup-area" id="area-venues" data-area="venues">
+      <button type="button" class="area-head" aria-expanded="false" aria-controls="areaBody-venues">
+        <span class="area-name">3 Venues</span><span class="area-line" id="areaLine-venues"></span><span class="area-chev">Open</span>
+      </button>
+      <div class="area-body" id="areaBody-venues">
+        <p class="help" style="margin-bottom:12px">Each venue: its name and number of courts. Tick <strong>main venue</strong> on the venue where the Finals and the most games are played.
+          The court names under each venue are the ones Generate uses (they can't be changed yet).</p>
+        <div id="siteList"></div>
+        <!-- The main venue's value: written by the "main venue" tick on each venue (#140). Kept as
+             the one place every part of the page reads it from. -->
+        <div style="display:none"><select id="mainVenue" aria-label="Main venue"></select></div>
+        <button class="add-btn" id="addSiteBtn">+ Add Venue</button>
+        <div class="total-badge" id="totalBadge">Total courts: <strong>10</strong></div>
+        <p class="help" id="venuesShowCourts"></p>
+      </div>
     </div>
 
-    <!-- Hidden legacy toggles (not surfaced in UI) -->
-    <div style="display:none">
-      <input type="checkbox" id="ruleBlanes">
-      <input type="checkbox" id="ruleClub">
-    </div>
-
-    <div class="card" style="margin-top:14px">
-      <div class="stitle">Advanced Scheduling Rules</div>
-      <div style="display:flex;flex-direction:column;gap:14px">
-
-        <div style="display:flex;align-items:flex-start;gap:14px">
-          <label class="rule-toggle" style="margin:0">
-            <input type="checkbox" id="ruleRest" checked>
-            <span class="rule-slider"></span>
-          </label>
-          <div class="rule-lbl">
-            <strong>Team Rest Between Games</strong>
-            <small>When ON, a team gets at least one free slot between two games at the same venue on the same day: 180 min start-to-start, so 90 minutes of actual rest. Turn OFF to allow back-to-back scheduling when courts are limited.</small>
-          </div>
+    <!-- 4 DAYS -->
+    <div class="setup-area" id="area-days" data-area="days">
+      <button type="button" class="area-head" aria-expanded="false" aria-controls="areaBody-days">
+        <span class="area-name">4 Days</span><span class="area-line" id="areaLine-days"></span><span class="area-chev">Open</span>
+      </button>
+      <div class="area-body" id="areaBody-days">
+        <p class="help" style="margin-top:12px">
+          Group games are played on the first <strong style="color:var(--o)">(n-1)</strong> days.
+          The <strong style="color:var(--o)">last day</strong> is always semi-finals and Finals.
+          The number of days is set in <strong>1 Event</strong>.
+        </p>
+        <label style="margin-top:14px">Hours per day</label>
+        <p class="help" style="margin-top:0">A game starts every <span data-rn="slot"></span> minutes from the first game; no game starts after “last game start” or in the lunch break. The game times are shown on each day.</p>
+        <div id="dayHoursContainer"></div>
+        <label style="margin-top:18px">Lunch break</label>
+        <div class="row">
+          <div><input type="time" id="lS" value="13:30"></div>
+          <div><input type="time" id="lE" value="14:30"></div>
         </div>
+        <p class="help">No game starts in the lunch break.</p>
+        <div class="area-sub">A venue is closed</div>
+        <p class="help" style="margin-bottom:10px">Close a venue on one day: no game before a time, and/or no game from a time on. By default every venue is open all day.</p>
+        <div id="venueBlackoutList" style="display:flex;flex-direction:column;gap:8px"></div>
+        <button class="add-btn" id="addBlackoutBtn" style="margin-top:10px">+ A venue is closed</button>
+      </div>
+    </div>
 
-        <div style="display:flex;align-items:flex-start;gap:14px">
-          <label class="rule-toggle" style="margin:0">
-            <input type="checkbox" id="ruleVenueRest" checked onchange="document.getElementById('venueRestModeWrap').style.display=this.checked?'flex':'none'">
-            <span class="rule-slider"></span>
-          </label>
-          <div class="rule-lbl" style="flex:1">
-            <strong>Enforce Venue Change Rest</strong>
-            <small>When ON, a team switching venues on the same day must have at least <strong>180 minutes of actual rest</strong> (270 min start-to-start, a 3-slot gap) before tip-off at the new venue — enough time to pack, travel, eat, warm up. Stricter than the 90-min same-venue team rest — may reduce scheduling density on tight court configs.</small>
-            <div id="venueRestModeWrap" style="display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">
-              <span style="font-family:'Montserrat',sans-serif;font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--g);white-space:nowrap">Mode:</span>
-              <label style="margin:0;display:flex;align-items:center;gap:6px;cursor:pointer">
-                <input type="radio" name="venueRestMode" id="venueRestModePriority" value="priority" onchange="updateVenueRestDesc()" style="width:auto;margin:0;accent-color:var(--o)">
-                <span style="font-size:12px;font-family:'Montserrat',sans-serif;font-weight:700;color:#fff">High Priority</span>
-              </label>
-              <label style="margin:0;display:flex;align-items:center;gap:6px;cursor:pointer">
-                <input type="radio" name="venueRestMode" id="venueRestModeMandatory" value="mandatory" checked onchange="updateVenueRestDesc()" style="width:auto;margin:0;accent-color:var(--o)">
-                <span style="font-size:12px;font-family:'Montserrat',sans-serif;font-weight:700;color:#fff">Mandatory</span>
-              </label>
-              <span id="venueRestModeDesc" style="font-size:11px;color:var(--g);width:100%;margin-top:2px">Hard constraint: games that cannot satisfy the 3-hour gap will be left unscheduled (shown as failures).</span>
+    <!-- 5 GAMES -->
+    <div class="setup-area" id="area-games" data-area="games">
+      <button type="button" class="area-head" aria-expanded="false" aria-controls="areaBody-games">
+        <span class="area-name">5 Games</span><span class="area-line" id="areaLine-games"></span><span class="area-chev">Open</span>
+      </button>
+      <div class="area-body" id="areaBody-games">
+        <!-- Games per team (story 3.8c, #108): the whole tournament, training games included -->
+        <label style="margin-top:12px">Games per team (whole tournament)</label>
+        <div id="gamesPerTeamRow" style="display:flex;gap:22px;align-items:center;flex-wrap:wrap">
+          <span style="display:flex;align-items:center;gap:8px;font-size:13px;color:#e2e8f0">At least
+            <input type="number" id="minGamesPerTeam" value="4" min="0" max="10" step="1" style="width:80px"></span>
+          <span style="display:flex;align-items:center;gap:8px;font-size:13px;color:#e2e8f0">At most
+            <input type="number" id="maxGamesPerTeam" value="5" min="1" max="10" step="1" style="width:80px"></span>
+        </div>
+        <p class="help" style="margin-top:6px">
+          A team below “at least” gets training games to reach it.
+          Training games never take a team above “at most”.
+          0 in “at least” = no minimum.
+        </p>
+        <label style="margin-top:18px">Max games per team per day</label>
+        <input type="number" id="maxGPD" value="2" min="1" max="10">
+        <p class="help" style="margin-top:6px">On a day with its division's playoffs, a team plays at most one group game fewer than this (never fewer than 1), so group and playoff games together stay within it.</p>
+
+        <div class="area-sub">Rest between a team's games</div>
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div style="display:flex;align-items:flex-start;gap:14px">
+            <label class="rule-toggle" style="margin:0">
+              <input type="checkbox" id="ruleRest" checked>
+              <span class="rule-slider"></span>
+            </label>
+            <div class="rule-lbl" id="ruleRestText">
+              <strong>Rest at the same venue</strong>
+              <ul class="onoff">
+                <li><b>ON:</b> at least <b><span data-rn="sameEmpty"></span></b> between a team's two games at the same venue on the same day: their start times are at least <span data-rn="sameStart"></span> minutes apart, so <span data-rn="sameReal"></span> minutes of actual rest.</li>
+                <li><b>OFF:</b> a team may play two games in a row at the same venue. Use it only when courts are short.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:flex-start;gap:14px">
+            <label class="rule-toggle" style="margin:0">
+              <input type="checkbox" id="ruleVenueRest" checked onchange="document.getElementById('venueRestModeWrap').style.display=this.checked?'flex':'none'">
+              <span class="rule-slider"></span>
+            </label>
+            <div class="rule-lbl" style="flex:1" id="ruleVenueRestText">
+              <strong>Rest when changing venue</strong>
+              <ul class="onoff">
+                <li><b>ON:</b> at least <b><span data-rn="venueEmpty"></span></b> when a team's next game that day is at another venue: their start times are at least <span data-rn="venueStart"></span> minutes apart, so <span data-rn="venueReal"></span> minutes of actual rest, to pack, travel, eat and warm up.</li>
+                <li><b>OFF:</b> no rest at all between games at two different venues: a team may play one slot after another at two venues. (The same-venue rest does not cover a change of venue.)</li>
+              </ul>
+              <div id="venueRestModeWrap" style="display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap">
+                <span style="font-family:'Montserrat',sans-serif;font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--g);white-space:nowrap">Mode:</span>
+                <label style="margin:0;display:flex;align-items:center;gap:6px;cursor:pointer">
+                  <input type="radio" name="venueRestMode" id="venueRestModeMandatory" value="mandatory" checked onchange="updateVenueRestDesc()" style="width:auto;margin:0;accent-color:var(--o)">
+                  <span style="font-size:12px;font-family:'Montserrat',sans-serif;font-weight:700;color:#fff">Mandatory</span>
+                </label>
+                <label style="margin:0;display:flex;align-items:center;gap:6px;cursor:not-allowed;opacity:.45" title="Not available: Generate always keeps this rest as Mandatory">
+                  <input type="radio" name="venueRestMode" id="venueRestModePriority" value="priority" disabled onchange="updateVenueRestDesc()" style="width:auto;margin:0;accent-color:var(--o)">
+                  <span style="font-size:12px;font-family:'Montserrat',sans-serif;font-weight:700;color:#fff;text-decoration:line-through">High Priority</span>
+                </label>
+                <span style="font-size:11px;color:var(--g)">High Priority is not available: Generate always keeps this rest as Mandatory.</span>
+                <span id="venueRestModeDesc" style="font-size:11px;color:var(--g);width:100%;margin-top:2px">Mandatory: a game that can't keep this rest is left out and shown in red.</span>
+              </div>
             </div>
           </div>
         </div>
 
+        <div class="area-sub">No blank days</div>
         <div style="display:flex;align-items:flex-start;gap:14px">
           <label class="rule-toggle" style="margin:0">
             <input type="checkbox" id="ruleNoBlankDay" checked>
             <span class="rule-slider"></span>
           </label>
           <div class="rule-lbl" style="flex:1">
-            <strong>Daily Game Distribution (No Blank Days)</strong>
-            <small>When ON, the solver minimizes blank days (0-game days for any team). Any blanks that remain are auto-filled with <strong>training games</strong> — pairing two same-division teams on the same day on a free court. If a team can't be paired (odd-team-out in its division on that day), it's flagged in red so you can resolve it manually. Disable only if blanks are acceptable for your event.</small>
+            <strong>Every team plays every day</strong>
+            <ul class="onoff">
+              <li><b>ON:</b> Generate avoids days without a game. A blank day that is left gets a <b>training game</b> against a team of the same division on a free court; a team that can't be paired is shown in red so you can sort it out.</li>
+              <li><b>OFF:</b> a team may have a day without games.</li>
+            </ul>
           </div>
         </div>
 
-        <!-- Venue Exclusivity -->
-        <div style="padding-top:14px;border-top:1px solid var(--b)">
-          <div class="stitle" style="margin-bottom:12px">Venue Exclusivity</div>
-          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap">
-            <span style="font-family:'Montserrat',sans-serif;font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--g);white-space:nowrap;min-width:120px">Main Venue</span>
-            <select id="mainVenue" style="width:160px;margin:0"></select>
-          </div>
-          <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap">
-            <span style="font-family:'Montserrat',sans-serif;font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--g);white-space:nowrap;min-width:120px">Secondary Venue</span>
-            <select id="secondaryVenue" style="width:160px;margin:0"></select>
-            <span style="font-size:11px;color:var(--g);font-style:italic">Fallback when a row below is set to High Priority</span>
-          </div>
-          <div style="font-family:'Montserrat',sans-serif;font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--g);margin-bottom:4px">Main Venue Preference</div>
-          <p style="font-size:11px;color:var(--g);margin:0 0 12px 0;font-style:italic;line-height:1.5">
-            <strong>Mandatory</strong> = game must be at Main Venue (otherwise left unscheduled).
-            <strong>High Priority</strong> = prefer Main Venue, fall back to Secondary, then any court.
-          </p>
-          <table id="venueExclRows" style="border-collapse:separate;border-spacing:0 8px;width:auto">
-            <colgroup>
-              <col style="width:56px">
-              <col style="width:110px">
-              <col>
-            </colgroup>
-            <tr class="vex-row" data-vex="Final">
-              <td style="vertical-align:middle;padding:0 14px 0 0">
-                <label class="rule-toggle" style="margin:0">
-                  <input type="checkbox" id="mainVenueFinal" class="vex-toggle" data-mode-target="mainVenueFinalMode" checked>
-                  <span class="rule-slider"></span>
-                </label>
-              </td>
-              <td style="vertical-align:middle;padding:0 14px 0 0;font-size:13px;font-weight:600">Final</td>
-              <td style="vertical-align:middle">
-                <span class="vex-mode" data-vex-mode-for="mainVenueFinalMode" style="display:inline-flex;gap:14px;font-size:11px">
-                  <label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px"><input type="radio" name="mainVenueFinalMode" value="mandatory" checked>Mandatory</label>
-                  <label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px"><input type="radio" name="mainVenueFinalMode" value="high-priority">High Priority</label>
-                </span>
-              </td>
-            </tr>
-            <tr class="vex-row" data-vex="3rd">
-              <td style="vertical-align:middle;padding:0 14px 0 0">
-                <label class="rule-toggle" style="margin:0">
-                  <input type="checkbox" id="mainVenue3rd" class="vex-toggle" data-mode-target="mainVenue3rdMode" checked>
-                  <span class="rule-slider"></span>
-                </label>
-              </td>
-              <td style="vertical-align:middle;padding:0 14px 0 0;font-size:13px;font-weight:600">3rd Place</td>
-              <td style="vertical-align:middle">
-                <span class="vex-mode" data-vex-mode-for="mainVenue3rdMode" style="display:inline-flex;gap:14px;font-size:11px">
-                  <label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px"><input type="radio" name="mainVenue3rdMode" value="mandatory" checked>Mandatory</label>
-                  <label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px"><input type="radio" name="mainVenue3rdMode" value="high-priority">High Priority</label>
-                </span>
-              </td>
-            </tr>
-            <tr class="vex-row" data-vex="SF">
-              <td style="vertical-align:middle;padding:0 14px 0 0">
-                <label class="rule-toggle" style="margin:0">
-                  <input type="checkbox" id="mainVenueSF" class="vex-toggle" data-mode-target="mainVenueSFMode">
-                  <span class="rule-slider"></span>
-                </label>
-              </td>
-              <td style="vertical-align:middle;padding:0 14px 0 0;font-size:13px;font-weight:600">Semifinals</td>
-              <td style="vertical-align:middle">
-                <span class="vex-mode" data-vex-mode-for="mainVenueSFMode" style="display:inline-flex;gap:14px;font-size:11px">
-                  <label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px"><input type="radio" name="mainVenueSFMode" value="mandatory" checked>Mandatory</label>
-                  <label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px"><input type="radio" name="mainVenueSFMode" value="high-priority">High Priority</label>
-                </span>
-              </td>
-            </tr>
-            <tr id="showCourtsRow">
-              <td style="vertical-align:top;padding:2px 14px 0 0">
-                <label class="rule-toggle" style="margin:0">
-                  <input type="checkbox" id="showCourtsOn" checked>
-                  <span class="rule-slider"></span>
-                </label>
-              </td>
-              <td style="vertical-align:top;padding:2px 14px 0 0;font-size:13px;font-weight:600">Show courts</td>
-              <td style="vertical-align:top"><div id="showCourtsBody" style="font-size:11px;line-height:1.6;max-width:560px"></div></td>
-            </tr>
-          </table>
+        <div class="area-sub">Finals</div>
+        <label style="margin-top:0">Final time</label>
+        <select id="finalTimes" style="width:160px"></select>
+        <p class="help" style="margin-top:4px">The Finals aim for this slot on the last day; 3rd place aims one slot earlier. When the slot is short, older divisions get it first (see <strong>6 Rules</strong> &rarr; who goes first).</p>
+      </div>
+    </div>
+
+    <!-- 6 RULES -->
+    <div class="setup-area" id="area-rules" data-area="rules">
+      <button type="button" class="area-head" aria-expanded="false" aria-controls="areaBody-rules">
+        <span class="area-name">6 Rules</span><span class="area-line" id="areaLine-rules"></span><span class="area-chev">Open</span>
+      </button>
+      <div class="area-body" id="areaBody-rules">
+        <p class="help" style="margin-top:12px"><strong>Mandatory</strong>: never broken; a game that can't follow it is left out and shown in red.
+          <strong>High Priority</strong>: followed whenever possible.</p>
+
+        <div class="area-sub">Where each division plays</div>
+        <p class="help" style="margin-bottom:10px">Per division, tick one or more venues. <strong>Mandatory</strong>: all its games, playoffs too, only at those venues.
+          <strong>High Priority</strong>: those venues first. A division without a rule plays anywhere. A new team list gets “U18 BOYS only at the main venue, Mandatory” on its own; you can remove it.</p>
+        <div id="venueRulesList" style="display:flex;flex-direction:column;gap:8px"></div>
+        <button class="add-btn" id="addVenueRuleBtn" style="margin-top:10px">+ Add a division rule</button>
+
+        <div class="area-sub">At the main venue (<span class="mv-name"></span>, chosen in 3 Venues)</div>
+        <p class="ro-note" id="mainVenueGroupRule"></p>
+        <p style="font-size:11px;color:var(--g);margin:6px 0 4px 0;line-height:1.5">
+          For each playoff round, all divisions: <strong>Mandatory</strong> = the game must be at <span class="mv-name"></span> (otherwise it is left out).
+          <strong>High Priority</strong> = <span class="mv-name"></span> first, then the next choice below, then any court. Off = any court.
+        </p>
+        <table id="venueExclRows" style="border-collapse:separate;border-spacing:0 8px;width:auto">
+          <colgroup>
+            <col style="width:56px">
+            <col style="width:150px">
+            <col>
+          </colgroup>
+          <tr class="vex-row" data-vex="Final">
+            <td style="vertical-align:middle;padding:0 14px 0 0">
+              <label class="rule-toggle" style="margin:0">
+                <input type="checkbox" id="mainVenueFinal" class="vex-toggle" data-mode-target="mainVenueFinalMode" checked>
+                <span class="rule-slider"></span>
+              </label>
+            </td>
+            <td style="vertical-align:middle;padding:0 14px 0 0;font-size:13px;font-weight:600">Final</td>
+            <td style="vertical-align:middle">
+              <span class="vex-mode" data-vex-mode-for="mainVenueFinalMode" style="display:inline-flex;gap:14px;font-size:11px">
+                <label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px"><input type="radio" name="mainVenueFinalMode" value="mandatory" checked>Mandatory</label>
+                <label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px"><input type="radio" name="mainVenueFinalMode" value="high-priority">High Priority</label>
+              </span>
+            </td>
+          </tr>
+          <tr class="vex-row" data-vex="3rd">
+            <td style="vertical-align:middle;padding:0 14px 0 0">
+              <label class="rule-toggle" style="margin:0">
+                <input type="checkbox" id="mainVenue3rd" class="vex-toggle" data-mode-target="mainVenue3rdMode" checked>
+                <span class="rule-slider"></span>
+              </label>
+            </td>
+            <td style="vertical-align:middle;padding:0 14px 0 0;font-size:13px;font-weight:600">3rd Place</td>
+            <td style="vertical-align:middle">
+              <span class="vex-mode" data-vex-mode-for="mainVenue3rdMode" style="display:inline-flex;gap:14px;font-size:11px">
+                <label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px"><input type="radio" name="mainVenue3rdMode" value="mandatory" checked>Mandatory</label>
+                <label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px"><input type="radio" name="mainVenue3rdMode" value="high-priority">High Priority</label>
+              </span>
+            </td>
+          </tr>
+          <tr class="vex-row" data-vex="SF">
+            <td style="vertical-align:middle;padding:0 14px 0 0">
+              <label class="rule-toggle" style="margin:0">
+                <input type="checkbox" id="mainVenueSF" class="vex-toggle" data-mode-target="mainVenueSFMode">
+                <span class="rule-slider"></span>
+              </label>
+            </td>
+            <td style="vertical-align:middle;padding:0 14px 0 0;font-size:13px;font-weight:600">Semi-finals</td>
+            <td style="vertical-align:middle">
+              <span class="vex-mode" data-vex-mode-for="mainVenueSFMode" style="display:inline-flex;gap:14px;font-size:11px">
+                <label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px"><input type="radio" name="mainVenueSFMode" value="mandatory" checked>Mandatory</label>
+                <label style="cursor:pointer;display:inline-flex;align-items:center;gap:4px"><input type="radio" name="mainVenueSFMode" value="high-priority">High Priority</label>
+              </span>
+            </td>
+          </tr>
+          <tr id="showCourtsRow">
+            <td style="vertical-align:top;padding:2px 14px 0 0">
+              <label class="rule-toggle" style="margin:0">
+                <input type="checkbox" id="showCourtsOn" checked>
+                <span class="rule-slider"></span>
+              </label>
+            </td>
+            <td style="vertical-align:top;padding:2px 14px 0 0;font-size:13px;font-weight:600">Finals on a show court</td>
+            <td style="vertical-align:top"><div id="showCourtsBody" style="font-size:11px;line-height:1.6;max-width:560px"></div></td>
+          </tr>
+        </table>
+        <div style="display:flex;align-items:center;gap:10px;margin:6px 0 0;flex-wrap:wrap">
+          <span style="font-size:12px;color:#e2e8f0">If a High Priority game can't be at <span class="mv-name"></span>, try next:</span>
+          <select id="secondaryVenue" style="width:200px;margin:0"></select>
         </div>
 
+        <div class="area-sub">Who goes first when there is not enough room</div>
+        <p class="help" style="margin:0 0 6px">Today's order, as in past events. It can't be changed yet.</p>
+        <div id="whoGoesFirst"></div>
+
+        <div class="area-sub">Teams that can't play at a venue</div>
+        <p class="help" style="margin-bottom:10px">Pick teams and the venues they can't play at. <strong>Mandatory</strong>: never there in group games, and the playoff games of their whole group stay away from those venues too (who goes through is not known yet).
+          <strong>High Priority</strong>: avoided in group games only. The main venue can't be blocked: every team plays a group game there.</p>
+        <div id="teamVenueRulesList" style="display:flex;flex-direction:column;gap:8px"></div>
+        <button class="add-btn" id="addTeamVenueRuleBtn" style="margin-top:10px">+ Teams that can't play at a venue</button>
+
+        <div class="area-sub">Shuttle zones that can't play at a venue</div>
+        <p class="help" style="margin-bottom:10px">The same for every team of a shuttle zone (<strong>White</strong> or <strong>Black</strong>, set per team in <strong>2 Teams</strong>); a team with no zone is not affected.
+          Mandatory and High Priority work as for teams (Mandatory also keeps their groups' playoff games away). The main venue can't be blocked.</p>
+        <div id="zoneVenueRulesList" style="display:flex;flex-direction:column;gap:8px"></div>
+        <button class="add-btn" id="addZoneVenueRuleBtn" style="margin-top:10px">+ A zone that can't play at a venue</button>
+
+        <div class="area-sub">Late arrivals <span style="font-weight:400;text-transform:none;letter-spacing:0">(always Mandatory)</span></div>
+        <p class="help" style="margin-bottom:10px">For teams that arrive late: on that day no game of theirs starts before the time (a game at exactly that time is allowed).
+          It also holds back the playoff games of their whole group on that day.</p>
+        <div id="teamAvailabilityList" style="display:flex;flex-direction:column;gap:8px"></div>
+        <button class="add-btn" id="addTeamAvailabilityBtn" style="margin-top:10px">+ Teams arrive late</button>
+
+        <!-- Hidden legacy toggles (not surfaced in UI); the backup scheduler reads them. -->
+        <div style="display:none">
+          <input type="checkbox" id="ruleBlanes">
+          <input type="checkbox" id="ruleClub">
+        </div>
       </div>
     </div>
 
-    <div class="card" style="margin-top:14px">
-      <div class="stitle">Venue Priority Rules</div>
-      <p class="help" style="margin-bottom:10px">Per category, pick one or more venues and choose <strong>Mandatory</strong> (MUST play there) or <strong>High Priority</strong> (SHOULD prefer there). Categories without a rule are <strong>Flexible</strong> (any court).</p>
-      <div id="venueRulesList" style="display:flex;flex-direction:column;gap:8px"></div>
-      <button class="add-btn" id="addVenueRuleBtn" style="margin-top:10px">+ Add Priority Rule</button>
-    </div>
-
-    <div class="card" style="margin-top:14px">
-      <div class="stitle">Team Venue Blocks <span style="font-weight:400;font-size:11px;opacity:0.7">(Round-Robin only)</span></div>
-      <p class="help" style="margin-bottom:10px">Pick teams and pick venues those teams <strong>cannot play at</strong> during round-robin games. Playoffs are not affected. The main venue cannot be blocked — every team must play at least one RR there.</p>
-      <div id="teamVenueRulesList" style="display:flex;flex-direction:column;gap:8px"></div>
-      <button class="add-btn" id="addTeamVenueRuleBtn" style="margin-top:10px">+ Add Block Rule</button>
-    </div>
-
-    <div class="card" style="margin-top:14px">
-      <div class="stitle">Zone Venue Blocks <span style="font-weight:400;font-size:11px;opacity:0.7">(Round-Robin only)</span></div>
-      <p class="help" style="margin-bottom:10px">Block every team in a shuttle zone (<strong>White</strong> or <strong>Black</strong>) from one or more venues. Lighter than listing teams one-by-one in Team Venue Blocks. Applies to round-robin only; the main venue cannot be blocked.</p>
-      <div id="zoneVenueRulesList" style="display:flex;flex-direction:column;gap:8px"></div>
-      <button class="add-btn" id="addZoneVenueRuleBtn" style="margin-top:10px">+ Add Zone Block</button>
-    </div>
-
-    <div class="card" style="margin-top:14px">
-      <div class="stitle">Shuttle Dispatcher <span style="font-weight:400;font-size:11px;opacity:0.7">(fleet &amp; dep timing)</span></div>
-      <p class="help" style="margin-bottom:10px">Configure the shuttle fleet that ferries teams between hotels and venues. Each cell lists the bus numbers assigned to that zone &amp; venue (e.g. <code>8-11</code> or <code>8, 9, 10, 11</code>). The Shuttle Load Planner (Schedule tab → <em>Export Shuttle Load Planner</em>) sums each game's team PAX, compares to the bus seats, and flags 🔴/🟡/🟢 per slot.</p>
-      <div style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:12px;font-size:12px;color:#cbd5e0">
-        <label style="display:flex;align-items:center;gap:6px">
-          <span style="color:var(--g)">Default capacity</span>
-          <input type="number" id="busCapacity" min="1" max="200" step="1" value="55" style="width:60px;padding:3px 6px;font-size:13px">
-          <span style="opacity:.7">seats / bus</span>
-        </label>
-        <label style="display:flex;align-items:center;gap:6px">
-          <span style="color:var(--g)">Outbound dep</span>
-          <span style="opacity:.7">game start −</span>
-          <input type="number" id="outLeadMin" min="0" max="180" step="5" value="60" style="width:60px;padding:3px 6px;font-size:13px">
-          <span style="opacity:.7">min</span>
-        </label>
-        <label style="display:flex;align-items:center;gap:6px">
-          <span style="color:var(--g)">Return (last slot of day)</span>
-          <span style="opacity:.7">game start +</span>
-          <input type="number" id="retLastSlotExtendMin" min="0" max="180" step="5" value="90" style="width:60px;padding:3px 6px;font-size:13px">
-          <span style="opacity:.7">min</span>
-        </label>
+    <!-- Capacity Check (#130): a calculator; it only counts. At the end of
+         Setup, folded to one line: its verdict (#140). -->
+    <div class="card cap-folded" id="capacityCard" style="margin-top:14px">
+      <div class="cap-head">
+        <div class="stitle">Capacity Check</div>
+        <span class="cap-line" id="capFoldLine" aria-live="polite"></span>
+        <button type="button" class="cap-fold" id="capFoldBtn" aria-expanded="false" aria-controls="capacityOut">Show the count</button>
+        <button type="button" class="cap-fold" id="capNextBtn">Next: Groups &rarr;</button>
       </div>
-      <div id="shuttleFleetMatrix"></div>
-      <div style="margin-top:14px">
-        <div style="font-weight:700;font-size:11px;color:var(--g);letter-spacing:1.2px;text-transform:uppercase;margin-bottom:6px">Bus Capacity <span style="font-weight:400;text-transform:none;letter-spacing:0;opacity:.75">(per bus, per day — leave blank to use default)</span></div>
-        <div id="shuttleCapacityMatrix"></div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-top:14px">
-      <div class="stitle">Team Late-Arrival Rules</div>
-      <p class="help" style="margin-bottom:10px">For teams arriving late on a tournament day, block scheduling games before the arrival time. Applies to <strong>all games</strong> on that day (round-robin and playoffs).</p>
-      <div id="teamAvailabilityList" style="display:flex;flex-direction:column;gap:8px"></div>
-      <button class="add-btn" id="addTeamAvailabilityBtn" style="margin-top:10px">+ Add Late-Arrival Rule</button>
-    </div>
-
-    <div class="card" style="margin-top:14px">
-      <div class="stitle">Venue Availability Restrictions</div>
-      <p class="help" style="margin-bottom:10px">Block specific venues during certain days or times. By default all venues are available for the full operating day.</p>
-      <div id="venueBlackoutList" style="display:flex;flex-direction:column;gap:8px"></div>
-      <button class="add-btn" id="addBlackoutBtn" style="margin-top:10px">+ Add Restriction</button>
+      <p class="help cap-intro" style="margin-top:10px">Do your teams fit in your venues, days and hours? It updates as you edit Setup.
+        It counts court time only. Rest times and venue rules can still push games out:
+        “Doesn’t fit” is certain; “Fits” means fits on paper.</p>
+      <div id="capacityOut"></div>
     </div>
 
   </div>
@@ -1063,7 +1164,18 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     capDefaultSizes: function(n) { return capDefaultSizes(n); },
     capTrainingDetail: function(sizes, po, minG, maxG) { return capTrainingDetail(sizes, po, minG, maxG); },
     capWorkingSplit: function(n) { return capWorkingSplit(n); },
-    renderCapacity: function() { renderCapacity(); }
+    renderCapacity: function() { renderCapacity(); },
+    // Setup in six areas (#140)
+    setupAreas: function() { return SETUP_AREAS.slice(); },
+    setupAreaLines: function() { return setupAreaLines(); },
+    renderSetupAreas: function() { _saRender(); },
+    dayName: function(i) { return _saDayName(i); },
+    datesText: function(n, withDays) { return _saDatesText(n, withDays); },
+    groupSizeRows: function(n) { return _saGroupSizeRows(n); },
+    mainVenueOrder: function() { return _saMainVenueOrder(divisions); },
+    bestTimeTiers: function() { return _saBestTimeTiers(divisions); },
+    longGameDivs: function() { return SA_LONG_GAME_DIVS.slice(); },
+    ageWeights: function() { return JSON.parse(JSON.stringify(SA_AGE_WEIGHT)); }
   };
   var sched = {};
   var scheduleWarnings = [];  // amber / soft warnings (club conflicts etc.)
@@ -1168,6 +1280,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     if (id === 'schedule') refreshRuleCheckBox();
     // A running Generate shows under the tabs, except on Setup (#54).
     _renderSolveBar();
+    // Groups moved on the Groups tab show in 2 Teams' line (#140).
+    if (id === 'setup') refreshSetupAreas();
     window.scrollTo(0, 0);
   }
   document.getElementById('tab-setup').addEventListener('click', function () { switchTab('setup'); });
@@ -1557,6 +1671,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       secSel.appendChild(opt);
     });
     renderShowCourtsRow();
+    _saSyncMainTicks();
   }
   // Show/hide the inline radios based on the toggle state. When toggle OFF,
   // dim the radios and disable them (they have no effect when toggle is off).
@@ -1630,6 +1745,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     body.innerHTML = h;
     body.style.opacity = showCourts.on ? '1' : '0.35';
     body.querySelectorAll('input.sc-div').forEach(function (cb) { cb.disabled = !showCourts.on; });
+    _saRenderCourtNames();
   }
   document.getElementById('showCourtsOn').addEventListener('change', function () {
     showCourts.on = this.checked;
@@ -1703,7 +1819,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       d.innerHTML = '<span class="site-icon">&#128205;</span>'
         + '<input type="text" class="sname" placeholder="Venue name" value="' + (s.name || '') + '" data-si="' + i + '">'
         + '<input type="number" class="snum" min="1" max="30" value="' + (s.numCourts || 1) + '" data-si="' + i + '" title="Courts at this venue">'
-        + '<button class="rm-btn" data-rmi="' + i + '"' + (sites.length === 1 ? ' disabled' : '') + '>x</button>';
+        + '<label class="site-main" title="The main venue: the Finals and the most games are played here">'
+        + '<input type="radio" name="siteMainPick" class="smain" data-si="' + i + '"> main venue</label>'
+        + '<button class="rm-btn" data-rmi="' + i + '"' + (sites.length === 1 ? ' disabled' : '') + '>x</button>'
+        + '<div class="site-courts" data-si="' + i + '"></div>';
       el.appendChild(d);
     });
     updateTotal();
@@ -1719,6 +1838,17 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       renderShuttleFleet();
     }
     if (e.target.classList.contains('snum')) { sites[si].numCourts = parseInt(e.target.value) || 1; updateTotal(); }
+  });
+  // The "main venue" tick on a venue (#140) writes the main-venue value the
+  // way the old drop-down did: the same value, then the same change event.
+  document.getElementById('siteList').addEventListener('change', function (e) {
+    if (!e.target.classList || !e.target.classList.contains('smain')) return;
+    var site = sites[parseInt(e.target.dataset.si, 10)];
+    var name = site ? (site.name || '').trim() : '';
+    var mainSel = document.getElementById('mainVenue');
+    if (!name || !mainSel) { _saSyncMainTicks(); return; }
+    mainSel.value = name;
+    mainSel.dispatchEvent(new Event('change', { bubbles: true }));
   });
   document.getElementById('siteList').addEventListener('click', function (e) {
     if (e.target.dataset.rmi === undefined) return;
@@ -1860,8 +1990,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     if (!el) return;
     var mandatory = document.getElementById('venueRestModeMandatory').checked;
     el.textContent = mandatory
-      ? 'Hard constraint: games that cannot keep the ' + realRest(REST_VENUE_CHANGE) + ' minutes of actual rest will be left unscheduled (shown as failures).'
-      : 'Soft constraint: games may violate the rule if no other slot exists \u2014 a warning is shown.';
+      ? 'Mandatory: a game that can\u2019t keep the ' + realRest(REST_VENUE_CHANGE) + ' minutes of actual rest is left out and shown in red.'
+      : 'This setup says High Priority, but Generate keeps this rest as Mandatory anyway. Only the rule check after Generate and the Audit list a short venue change as a note.';
   };
 
   // venueRules: per-category Blanes priority rules set by the admin.
@@ -1951,16 +2081,18 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var h = '<div class="day-hours-grid">'
       + '<div class="dh-hdr"></div>'
       + '<div class="dh-hdr">First Game</div>'
-      + '<div class="dh-hdr">Last Game Start</div>';
+      + '<div class="dh-hdr">Last Game Start</div>'
+      + '<div class="dh-hdr">Game times</div>';
     for (var i = 0; i < n; i++) {
       var isLast   = (i === n - 1);
       var defStart = prev[i] ? prev[i].start : '09:00';
       var defEnd   = prev[i] ? prev[i].end   : (isLast ? '17:30' : '19:00');
-      h += '<div class="dh-lbl">Day ' + (i + 1)
+      h += '<div class="dh-lbl" data-day="' + i + '">' + escHtml(_saDayName(i))
         + (isLast ? '<span class="final-day-badge">Finals</span>' : '')
         + '</div>';
       h += '<input type="time" id="dayStart_' + i + '" value="' + defStart + '">';
       h += '<input type="time" id="dayEnd_'   + i + '" value="' + defEnd   + '">';
+      h += '<div class="dh-times" data-day="' + i + '"></div>';
     }
     h += '</div>';
     document.getElementById('dayHoursContainer').innerHTML = h;
@@ -4127,7 +4259,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     function escH(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
     if (!teamAvailability.length) {
-      el.innerHTML = '<p class="help" style="opacity:.5;margin:0">No late-arrival rules — all teams assumed available from the start of each day.</p>';
+      el.innerHTML = '<p class="help" style="opacity:.5;margin:0">No late arrivals: every team can play from the first game of each day.</p>';
       return;
     }
 
@@ -4168,7 +4300,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       // Day dropdown
       var dayOpts = '';
       for (var di = 0; di < nDays; di++) {
-        dayOpts += '<option value="' + di + '"' + (rule.day === di ? ' selected' : '') + '>Day ' + (di + 1) + '</option>';
+        dayOpts += '<option value="' + di + '"' + (rule.day === di ? ' selected' : '') + '>' + escHtml(_saDayName(di)) + '</option>';
       }
 
       var row = document.createElement('div');
@@ -4190,10 +4322,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         + '</div>'
         + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
         +   '<span style="font-size:12px;opacity:0.75">Not available on</span>'
-        +   '<select class="tav-day" data-idx="' + idx + '" style="width:90px">' + dayOpts + '</select>'
+        +   '<select class="tav-day" data-idx="' + idx + '" style="width:170px">' + dayOpts + '</select>'
         +   '<span style="font-size:12px;opacity:0.75">before</span>'
         +   '<input type="time" class="tav-not-before" data-idx="' + idx + '" value="' + escH(rule.notBefore) + '" style="width:110px">'
-        +   '<span style="font-size:11px;opacity:0.6">(applies to RR + playoffs)</span>'
+        +   '<span style="font-size:11px;opacity:0.6">(group games, and the playoff games of their groups)</span>'
         + '</div>';
       el.appendChild(row);
     });
@@ -4253,7 +4385,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     // Prune entries whose day exceeds current nDays
     venueBlackouts = venueBlackouts.filter(function(b) { return b.day < nDays; });
     if (!venueBlackouts.length) {
-      el.innerHTML = '<p class="help" style="opacity:.5;margin:0">No restrictions — all venues available all day.</p>';
+      el.innerHTML = '<p class="help" style="opacity:.5;margin:0">No closed times: every venue is open all day.</p>';
       return;
     }
     venueBlackouts.forEach(function(b, idx) {
@@ -4271,11 +4403,11 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       // Day dropdown
       var dayOpts = '';
       for (var di = 0; di < nDays; di++) {
-        dayOpts += '<option value="' + di + '"' + (b.day === di ? ' selected' : '') + '>Day ' + (di + 1) + '</option>';
+        dayOpts += '<option value="' + di + '"' + (b.day === di ? ' selected' : '') + '>' + escHtml(_saDayName(di)) + '</option>';
       }
       row.innerHTML =
         '<select class="vb-venue" data-idx="' + idx + '" style="flex:1;min-width:100px">' + venueOpts + '</select>'
-        + '<select class="vb-day" data-idx="' + idx + '" style="width:80px">' + dayOpts + '</select>'
+        + '<select class="vb-day" data-idx="' + idx + '" style="width:170px">' + dayOpts + '</select>'
         + '<label style="font-size:12px;color:#aaa;white-space:nowrap">no games before</label>'
         + '<input type="time" class="vb-before" data-idx="' + idx + '" value="' + (b.beforeTime || '') + '" style="width:110px">'
         + '<label style="font-size:12px;color:#aaa;white-space:nowrap">or at/after</label>'
@@ -5071,7 +5203,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     });
     var vrSection = vrRows
       ? '<ul>' + vrRows + '<li><em>All other divisions</em> \u2014 <span style="color:var(--g)">Flexible (any court)</span></li></ul>'
-      : '<p style="color:var(--g);font-style:italic">No rules configured — all divisions are Flexible (any court). Add rules in the Venue Priority Rules card.</p>';
+      : '<p style="color:var(--g);font-style:italic">No rules configured — all divisions are Flexible (any court). Add rules in Setup \u2192 6 Rules \u2192 Where each division plays.</p>';
 
     // Venue Blackouts summary (read live from venueBlackouts[])
     var blackoutRows = '';
@@ -5084,7 +5216,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     });
     var blackoutSection = blackoutRows
       ? '<ul>' + blackoutRows + '</ul>'
-      : '<p style="color:var(--g);font-style:italic">None configured. Add per-venue, per-day blackout windows in the <em>Venue Availability Restrictions</em> card.</p>';
+      : '<p style="color:var(--g);font-style:italic">None configured. Add them in Setup \u2192 4 Days \u2192 <em>A venue is closed</em>.</p>';
 
     // Helpers for rendering each Venue Exclusivity row in its actual current mode.
     function _vexBadge(toggleOn, mode) {
@@ -5105,16 +5237,15 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
 
       // ── 1. Groups ──────────────────────────────────────────────────────────
       + '<div class="algo-section"><h4>Step 1 — Groups</h4>'
-      + '<p>After pasting team lists, click <strong>Assign Groups</strong> (or go to the <strong>Groups</strong> tab) to review the automatic grouping. '
-      + 'You can drag teams between groups before generating the schedule.</p>'
-      + '<p><strong>Hard cap (Rule 9):</strong> any group can hold at most <strong>5 teams</strong>. The auto-grouper picks layouts that respect this:</p><ul>'
-      + '<li>\u2264 5 teams \u2192 single group (everyone plays everyone)</li>'
-      + '<li>6 teams \u2192 2 groups of 3</li>'
-      + '<li>7\u20138 teams \u2192 2 groups of 4</li>'
-      + '<li>9\u201310 teams \u2192 2 groups of 4\u20135</li>'
-      + '<li>11\u201312 teams \u2192 3 groups of 3\u20134</li>'
-      + '<li>13\u201316 teams \u2192 4 groups of 3\u20134 (balanced)</li>'
-      + '<li>17+ teams \u2192 multiple groups of 4\u20135 (balanced)</li>'
+      + '<p>After the team list is read (Setup \u2192 2 Teams), open the <strong>Groups</strong> tab to review the automatic grouping. '
+      + 'You can move teams between groups there before generating the schedule.</p>'
+      + '<p><strong>Hard cap (Rule 9):</strong> any group can hold at most <strong>' + MAX_GROUP_SIZE + ' teams</strong>. '
+      + 'The groups the page makes for each number of teams, and whether Generate takes them:</p><ul>'
+      + _saGroupSizeRows(20).map(function(r) {
+          var g = r.sizes.length === 1 ? '1 group' : r.sizes.length + ' groups (' + r.sizes.join(' + ') + ')';
+          return '<li>' + r.teams + ' team' + (r.teams === 1 ? '' : 's') + ' \u2192 ' + g
+            + (r.ok ? '' : ' \u2014 <span style="color:#fc8181">Generate stops: ' + esc(r.reason) + '</span>') + '</li>';
+        }).join('')
       + '</ul>'
       + '<p><strong>Round-robin completeness (Rule 1):</strong> within every group, every team plays every other team exactly once. The engine never schedules duplicates and never skips a pairing.</p>'
       + '<p><strong>National mixing:</strong> the app automatically tries to ensure no group contains more than 2 teams from the same country '
@@ -5132,7 +5263,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       // ── 3. Game Spread + Daily Limits ──────────────────────────────────────
       + '<div class="algo-section"><h4>Step 3 — Spreading Games &amp; Daily Limits</h4>'
       + '<p>Round-robin games fill the first <strong>' + rrDays + ' day(s)</strong>. The last tournament day is reserved for playoffs.</p>'
-      + '<p><strong>Rule 5 — Max games per team per day:</strong> at most <strong>' + maxGPD + '</strong>. Configurable in Setup under <em>Max games per team per day</em>.</p>'
+      + '<p><strong>Rule 5 — Max games per team per day:</strong> at most <strong>' + maxGPD + '</strong>. Configurable in Setup \u2192 5 Games under <em>Max games per team per day</em>.</p>'
       + '<p><strong>Rule 5b — Games per team (whole tournament):</strong> ' + esc(_gamesPerTeamSummary()) + ' Configurable in Setup under <em>Games per team</em>.</p>'
       + '<p><strong>Rule 10 — Court capacity:</strong> at most one game per court per time slot.</p>'
       + '<p><strong>Rule 10b — Main-venue guarantee:</strong> every team plays at least <strong>one round-robin game</strong> at <strong>' + mv + '</strong>. The engine guarantees this even when the team\'s division is otherwise scheduled at external courts.</p>'
@@ -5142,7 +5273,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<span style="color:#fc8181;font-weight:700">Failed / Unscheduled</span> in the status bar — no rule is silently broken.</p></div>'
 
       // ── 4. Rest Rules ──────────────────────────────────────────────────────
-      + '<div class="algo-section"><h4>Rest Rules <span style="font-weight:400;font-size:11px">(Advanced Scheduling Rules card)</span></h4>'
+      + '<div class="algo-section"><h4>Rest Rules <span style="font-weight:400;font-size:11px">(Setup \u2192 5 Games)</span></h4>'
       + '<p><strong>Rule 6 — Team Rest Between Games</strong> ' + on(ruleRest) + '<br>'
       + (ruleRest
           ? 'At the same venue, a team must have at least <strong>one clear slot</strong> between two games on the same day: they start at least ' + REST_SAME_VENUE + ' min apart (' + realRest(REST_SAME_VENUE) + ' min of actual rest). '
@@ -5156,8 +5287,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
             + 'Mode: <strong>' + (vrMandatory ? 'Mandatory' : 'High Priority') + '</strong>. '
             + (vrMandatory
                 ? 'Hard constraint — any game that cannot satisfy the gap is left unscheduled rather than violating the rule.'
-                : 'Best-effort — the engine tries hard to respect the gap but may relax it if no other slot is available.')
-          : 'Currently <em>disabled</em> — venue changes on the same day have no additional rest requirement beyond the standard team rest.')
+                : 'The full scheduler keeps this rest as Mandatory anyway (it has no High Priority version); only the rule check after Generate and the Audit list a short venue change as a note.')
+          : 'Currently <em>OFF</em> — there is <strong>no rest at all</strong> between games at two different venues: the same-venue rest (Rule 6) does not cover a change of venue, so a team may play one slot after another at two venues.')
       + '</p>'
       + '<p style="margin-top:10px"><strong>Rule 4 — Semi-final timing:</strong> the later games of a bracket (Final, 3rd Place, or medal) begin at least <strong>' + REST_SAME_VENUE + ' min after</strong> each of its semi-finals starts, or ' + REST_VENUE_CHANGE + ' min when they are at another venue.</p>'
       + '<p style="margin-top:10px"><strong>Daily Game Distribution (No Blank Days)</strong> ' + on(ruleNBD) + '<br>'
@@ -5167,7 +5298,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '</p></div>'
 
       // ── 5. Venue Priority ──────────────────────────────────────────────────
-      + '<div class="algo-section"><h4>Venue Priority Rules (per division) <span style="font-weight:400;font-size:11px">(Venue Priority Rules card)</span></h4>'
+      + '<div class="algo-section"><h4>Venue Priority Rules (per division) <span style="font-weight:400;font-size:11px">(Setup \u2192 6 Rules \u2192 Where each division plays)</span></h4>'
       + '<p>Each division can be configured with a list of allowed venues and a mode. The list can include <strong>multiple venues</strong> (e.g. <em>Blanes + Pineda</em>) \u2014 not only the main venue. Add or remove rules using the <em>+ Add Priority Rule</em> button.</p>'
       + '<p><strong>Modes:</strong></p><ul>'
       + '<li><strong>Mandatory</strong> \u2014 <em>all</em> games for that division (round-robin, semi-finals, consolation, medal games) are placed exclusively at the listed venues. '
@@ -5178,11 +5309,11 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<p><strong>Current rules:</strong></p>' + vrSection + '</div>'
 
       // ── 5b. Per-team Venue Blocks (RR only) ───────────────────────────────
-      + '<div class="algo-section"><h4>Team Venue Blocks <span style="font-weight:400;font-size:11px">(Round-Robin only — Team Venue Blocks card)</span></h4>'
-      + '<p>Per-team venue <strong>blocklist</strong> for <strong>round-robin games only</strong>. Pick one or more teams and pick venues those teams <strong>cannot play at</strong> during the group stage. <strong>Playoffs are not affected</strong> by these rules.</p>'
+      + '<div class="algo-section"><h4>Team Venue Blocks <span style="font-weight:400;font-size:11px">(Setup \u2192 6 Rules \u2192 Teams that can\u2019t play at a venue)</span></h4>'
+      + '<p>Per-team venue <strong>blocklist</strong>. Pick one or more teams and pick venues those teams <strong>cannot play at</strong>. A shuttle-zone block works the same way for every team of the zone.</p>'
       + '<p><strong>Modes &amp; interactions:</strong></p><ul>'
-      + '<li><strong>Mandatory</strong> — the team cannot be placed at the blocked venues for RR (hard constraint).</li>'
-      + '<li><strong>High Priority</strong> — the team should avoid the blocked venues; soft penalty so the engine falls back to those venues only when no better slot exists.</li>'
+      + '<li><strong>Mandatory</strong> — the team cannot be placed at the blocked venues in group games (hard constraint), and the playoff games of its <strong>whole group</strong> are kept off those venues too, because who goes through is not known yet.</li>'
+      + '<li><strong>High Priority</strong> — the team should avoid the blocked venues in group games; soft penalty so the engine falls back to those venues only when no better slot exists. Playoffs are not affected.</li>'
       + '<li>The main venue <strong>(' + mv + ')</strong> cannot be blocked — every team must play at least one RR there.</li>'
       + '<li>Combines with a division’s Mandatory venue list: effective allowed = division Mandatory venues minus the blocked venues.</li>'
       + '</ul>'
@@ -5195,11 +5326,11 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
                 return '<li><strong>' + mode + '</strong> — ' + (teamLabels || '(no teams)') + ' cannot play at <em>' + venueList + '</em></li>';
               }).join('')
             + '</ul>'
-          : '<p style="color:var(--g);font-style:italic">No team venue blocks configured. Add blocks in the Team Venue Blocks card.</p>')
+          : '<p style="color:var(--g);font-style:italic">No team venue blocks configured. Add them in Setup \u2192 6 Rules.</p>')
       + '</div>'
 
       // ── 6. Venue Exclusivity ───────────────────────────────────────────────
-      + '<div class="algo-section"><h4>Venue Exclusivity (Final / 3rd / Semi-finals) <span style="font-weight:400;font-size:11px">(Venue Exclusivity card)</span></h4>'
+      + '<div class="algo-section"><h4>Venue Exclusivity (Final / 3rd / Semi-finals) <span style="font-weight:400;font-size:11px">(Setup \u2192 6 Rules \u2192 At the main venue)</span></h4>'
       + '<p>Each playoff category has its own toggle. When ON, choose between <strong>Mandatory</strong> (hard) and <strong>High Priority</strong> (soft, falls back to the Secondary Venue then to anywhere). When OFF, the game can land on any allowed court.</p>'
       + '<p><strong>Main venue:</strong> <strong>' + mv + '</strong>'
         + (secV ? ' &middot; <strong>Secondary venue:</strong> <strong>' + secV + '</strong>' : ' &middot; <em>Secondary venue not configured</em>')
@@ -5212,7 +5343,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '</ul></div>'
 
       // \u2500\u2500 6b. Venue Blackouts \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
-      + '<div class="algo-section"><h4>Venue Blackouts <span style="font-weight:400;font-size:11px">(Venue Availability Restrictions card)</span></h4>'
+      + '<div class="algo-section"><h4>Venue Blackouts <span style="font-weight:400;font-size:11px">(Setup \u2192 4 Days \u2192 A venue is closed)</span></h4>'
       + '<p><strong>Rule 8 \u2014 Hard blackout windows.</strong> A blackout marks specific times on a specific day at a specific venue as unavailable \u2014 the engine treats those slots as if the courts did not exist. Useful when a venue has a regional event, a school activity, or limited morning/evening access.</p>'
       + '<p>Format: per venue, per day, you can block <em>before</em> a time (no games before that time on that day) and/or <em>at or after</em> a time (no games at or after that time on that day).</p>'
       + '<p><strong>Active blackouts:</strong></p>' + blackoutSection + '</div>'
@@ -5220,7 +5351,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       // \u2500\u2500 7. Soft Preferences \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
       + '<div class="algo-section"><h4>Soft Preferences (objective \u2014 nudges, not hard rules)</h4>'
       + '<p>These are not constraints \u2014 they are weighted terms in the solver\'s objective function. The engine tries to satisfy them but may trade them off against each other when the schedule is tight.</p><ul>'
-      + '<li><strong>Division priority hierarchy</strong> \u2014 the order of divisions in the Setup tab matters. Higher-priority divisions (top of the list, e.g. <em>U18 BOYS</em>) get the strongest pull toward ' + mv + ' courts during round-robin. The weight is exponential (each rank up roughly doubles the pull) so the top division dominates ' + mv + ' allocation when slots are scarce.</li>'
+      + '<li><strong>Division priority hierarchy</strong> \u2014 divisions are ranked oldest first, boys before girls of the same age (MIXED counts as boys); the order of the team list only breaks ties (Setup \u2192 6 Rules shows the order). Higher-ranked divisions (e.g. <em>U18 BOYS</em>) get the strongest pull toward ' + mv + ' courts during round-robin. The weight is exponential (each rank up roughly doubles the pull) so the top division dominates ' + mv + ' allocation when slots are scarce.</li>'
       + '<li><strong>Showcase-slot Finals</strong> \u2014 each Championship Final is pulled toward the configured target slot (<strong>' + esc(finalTimesVal) + '</strong>) via a symmetric distance-from-target penalty. 3rd Place games target the slot one step earlier (<strong>' + esc(_xlsxThirdTargetLabel(finalTimesVal)) + '</strong>) so they don\'t compete with Finals for the same court. <strong>Older brackets (U18) get priority</strong> for the target slot: when overflow forces a Final to drop a slot, the youngest division goes first (U12 \u2192 U14 \u2192 U16 \u2192 U18). This is on top of the hard \u201cmust be at ' + mv + '\u201d when Final is set to Mandatory.</li>'
       + '<li><strong>3rd Place before Final</strong> \u2014 within the same bracket, the 3rd Place game is preferred earlier than the Championship Final on finals day. Avoids the medal ceremony for 3rd happening after the gold-medal game has already finished.</li>'
       + '<li><strong>Main-venue density</strong> \u2014 ' + mv + ' courts are preferred over external courts for round-robin games when no division-level rule overrides this. Keeps the host venue busy for spectators and reduces team travel.</li>'
@@ -5248,7 +5379,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<p><strong>Finals target slot:</strong> <em>' + esc(finalTimesVal) + '</em>. '
       + 'Each Championship Final is pulled toward this slot by a symmetric distance penalty; 3rd Place games target the slot one step earlier (' + esc(_xlsxThirdTargetLabel(finalTimesVal)) + '). '
       + 'Older brackets (U18 first) get priority for the Finals slot when capacity is tight; younger brackets overflow one slot earlier. '
-      + 'Change the target in Setup under <em>Finals Target Time Slot</em>.</p>'
+      + 'Change the target in Setup \u2192 5 Games \u2192 <em>Final time</em>.</p>'
       + '<p><strong>3rd Place before Final (soft):</strong> within the same bracket, the 3rd Place game is preferred earlier on finals day than the Championship Final, so the bronze medal is decided before the gold-medal game finishes.</p>'
       + '<p>Playoff team slots show placeholders (e.g. <em>"1st Group A"</em>) until all round-robin scores are entered — they fill in automatically once the round-robin is complete.</p></div>'
 
@@ -5278,7 +5409,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       + '<li>\u2705 <strong>Rule 5 \u2014 Max games per team per day:</strong> at most <strong>' + maxGPD + '</strong>.</li>'
       + '<li>✅ <strong>Rule 5b — Games per team (whole tournament):</strong> ' + esc(_gamesPerTeamSummary()) + '</li>'
       + (ruleRest ? '<li>\u2705 <strong>Rule 6 \u2014 Team rest:</strong> one free slot between a team\'s games at the same venue on the same day (' + REST_SAME_VENUE + ' min start-to-start).</li>' : '<li>\u26A0\uFE0F <strong>Rule 6 — Team rest</strong> is currently <strong>OFF</strong> (back-to-back games allowed).</li>')
-      + (ruleVR   ? '<li>\u2705 <strong>Rule 7 \u2014 Venue-change rest:</strong> ' + realRest(REST_VENUE_CHANGE) + ' min actual rest (' + REST_VENUE_CHANGE + ' min start-to-start) when a team switches venues on the same day' + (vrMandatory ? ' (hard).' : ' (best-effort).') + '</li>' : '<li>\u26A0\uFE0F <strong>Rule 7 — Venue-change rest</strong> is currently <strong>OFF</strong>.</li>')
+      + (ruleVR   ? '<li>\u2705 <strong>Rule 7 \u2014 Venue-change rest:</strong> ' + realRest(REST_VENUE_CHANGE) + ' min actual rest (' + REST_VENUE_CHANGE + ' min start-to-start) when a team switches venues on the same day (hard' + (vrMandatory ? '' : ': the setup says High Priority, but the full scheduler keeps it as Mandatory') + ').</li>' : '<li>\u26A0\uFE0F <strong>Rule 7 — Venue-change rest</strong> is currently <strong>OFF</strong>.</li>')
       + '<li>\u2705 <strong>Rule 8 \u2014 Venue blackouts.</strong> Configured blackout windows are honoured; the engine will never place a game in a blacked-out slot.</li>'
       + '<li>\u2705 <strong>Rule 9 \u2014 Max group size:</strong> at most 5 teams per group.</li>'
       + '<li>\u2705 <strong>Rule 10 \u2014 Court capacity:</strong> at most one game per court per slot.</li>'
@@ -12399,6 +12530,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         renderZoneVenueRules();
         renderTeamAvailability();
         renderVenueBlackouts();
+        refreshSetupAreas();   // the closed lines show the loaded setup (#140)
         renderSched();
         switchTab('schedule');
         // Show any auto-fix summary AFTER render so the toast overlays the schedule
@@ -13486,7 +13618,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var m = capacityModel(cfg), c = m.checks, N = m.nDays;
     var h = '', lines = [];
     if (!divisions.length) {
-      out.innerHTML = '<p class="help" style="margin:0">Add your teams above (Parse Teams) to see whether they fit.</p>';
+      out.innerHTML = '<p class="help cap-empty" style="margin:0">Add your teams in 2 Teams (Parse Teams) to see whether they fit.</p>';
+      _saCapLine();
       return;
     }
     if (m.status === 'short') {
@@ -13585,9 +13718,11 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     h += '<td class="num">' + c.all.avail + '</td></tr></table>';
     h += '<p class="help">Uses each day’s hours, the lunch break and the venue restrictions in Setup.</p>';
     out.innerHTML = h;
+    _saCapLine();
   }
 
   function scheduleCapacityRender() {
+    refreshSetupAreas();
     if (_capTimer) clearTimeout(_capTimer);
     _capTimer = setTimeout(function() { _capTimer = null; renderCapacity(); }, 120);
   }
@@ -13625,6 +13760,447 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     page.addEventListener('click', onSetupEdit);
   }());
 
+  // ── Setup in six areas (#140) ─────────────────────────────────────────
+  // The Setup tab is six areas in the order an event is prepared: 1 Event,
+  // 2 Teams, 3 Venues, 4 Days, 5 Games, 6 Rules. Each area is one line when
+  // closed. The line is built from what Generate sends (_buildSolverConfig),
+  // so a closed area never hides a value Generate uses: tests/
+  // setup-layout-tests.js changes every sent value and checks a line follows.
+  // The areas only move and relabel the inputs (each keeps its id); a closed
+  // area is hidden by style only, so Generate reads it as before.
+  var SETUP_AREAS = ['event', 'teams', 'venues', 'days', 'games', 'rules'];
+  var SA_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var SA_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  // Shown in "who goes first" only; the page never schedules with them.
+  // Copies of scheduler.py (OLDER_DIVS in _solve_phase1, _age_weight); a page
+  // test reads scheduler.py and fails when they differ.
+  var SA_LONG_GAME_DIVS = ['U16 BOYS', 'U16 GIRLS', 'U18 BOYS', 'U18 GIRLS'];
+  var SA_AGE_WEIGHT = { 18: 4, 16: 3, 14: 2, 12: 1 };
+  var _saTimer = null;
+
+  // A day's date, the way the Excel day sheets read it (_xlsxDayDate).
+  function _saDayShort(i) {
+    var d = _xlsxDayDate(i);
+    return d ? SA_WEEKDAYS[d.getDay()] + ' ' + d.getDate() + ' ' + SA_MONTHS[d.getMonth()] : 'Day ' + (i + 1);
+  }
+  // "Day 1 · Fri 19 Jun" (or "Day 1" with no first day), for every day picker.
+  function _saDayName(i) {
+    var d = _xlsxDayDate(i);
+    return 'Day ' + (i + 1) + (d ? ' \u00B7 ' + SA_WEEKDAYS[d.getDay()] + ' ' + d.getDate() + ' ' + SA_MONTHS[d.getMonth()] : '');
+  }
+  // "19–21 Jun 2026", "30 Jun – 2 Jul 2026", "31 Dec 2026 – 2 Jan 2027";
+  // with weekdays: "Fri 19 – Sun 21 Jun 2026". '' when the first day is not set.
+  function _saDatesText(n, withDays) {
+    var a = _xlsxDayDate(0), b = _xlsxDayDate(Math.max(0, n - 1));
+    if (!a || !b) return '';
+    function wd(d) { return withDays ? SA_WEEKDAYS[d.getDay()] + ' ' : ''; }
+    var m1 = SA_MONTHS[a.getMonth()], m2 = SA_MONTHS[b.getMonth()], y1 = a.getFullYear(), y2 = b.getFullYear();
+    if (n <= 1) return wd(a) + a.getDate() + ' ' + m1 + ' ' + y1;
+    if (y1 === y2 && m1 === m2) return wd(a) + a.getDate() + (withDays ? ' \u2013 ' : '\u2013') + wd(b) + b.getDate() + ' ' + m2 + ' ' + y2;
+    if (y1 === y2) return wd(a) + a.getDate() + ' ' + m1 + ' \u2013 ' + wd(b) + b.getDate() + ' ' + m2 + ' ' + y2;
+    return wd(a) + a.getDate() + ' ' + m1 + ' ' + y1 + ' \u2013 ' + wd(b) + b.getDate() + ' ' + m2 + ' ' + y2;
+  }
+  // Rest in slots: start times N minutes apart leave N / slot − 1 empty slots.
+  function _saEmptySlots(startToStart) { return Math.max(0, Math.round(startToStart / SLOT_MINUTES) - 1); }
+  function _saSlotsText(n) { return n + ' empty slot' + (n === 1 ? '' : 's'); }
+
+  function _saPart(text, kind) { return { t: text, k: kind || '' }; }
+  function _saModeText(mode) { return mode === 'mandatory' ? 'Mandatory' : 'High Priority'; }
+  // Up to `max` parts, then "and N more …".
+  function _saSome(parts, max, more) {
+    if (parts.length <= max) return parts;
+    var rest = parts.length - max;
+    return parts.slice(0, max).concat([_saPart('and ' + rest + ' more ' + more,
+      parts.slice(max).some(function(p) { return p.k; }) ? 'warn' : '')]);
+  }
+
+  function _saEventParts(cfg) {
+    var p = [], sf = cfg.setupFields;
+    var name = (getFieldVal('tName') || '').trim();
+    p.push(_saPart(name || 'No event name', name ? '' : 'warn'));
+    var n = parseInt(sf.nDays, 10) || 0;
+    var dates = _saDatesText(n, true), days = _count(n, 'day', 'days');
+    p.push(dates ? _saPart(dates + ' (' + days + ')') : _saPart('First day not set (' + days + ')', 'warn'));
+    p.push(_saPart('shuttle bus plan: ' + (shuttleConfig.busCapacity || '?') + ' seats a bus'));
+    return p;
+  }
+
+  function _saTeamParts(cfg) {
+    var p = [], divs = cfg.divisions || [];
+    var nTeams = divs.reduce(function(s, d) { return s + (d.teams || []).length; }, 0);
+    if (!divs.length) return [_saPart('No teams yet: paste the team list and press Parse Teams', 'warn')];
+    p.push(_saPart(nTeams + ' teams in ' + _count(divs.length, 'division', 'divisions')));
+    divs.forEach(function(d) {
+      var n = (d.teams || []).length;
+      var groups = Array.isArray(d.manualGroups) ? d.manualGroups : null;
+      p.push(_saPart(d.name + ' ' + n + (groups
+        ? ' (' + (groups.length === 1 ? '1 group' : groups.map(function(g) { return (g || []).length; }).join('+')) + ')'
+        : ' (groups not made yet: open the Groups tab)')));
+    });
+    // Generate stops for these divisions (#106): with no groups yet, judged
+    // on the groups the Groups tab will make, as Generate does.
+    divs.forEach(function(d) {
+      var groups = Array.isArray(d.manualGroups) ? d.manualGroups
+        : applyNationalMixing(chunk(d.teams || [], optimalChunkSize((d.teams || []).length)));
+      var pr = divisionSupportProblem({ name: d.name, teams: d.teams || [], manualGroups: groups });
+      if (pr) p.push(_saPart('\u26D4 Generate would stop: ' + pr.head + '. ' + pr.reason, 'stop'));
+    });
+    var have = _teamKeys();
+    function tally(list, isSet) {
+      var t = { set: 0, old: 0 };
+      (list || []).forEach(function(e) {
+        if (!e) return;
+        if (have[String(e.div || '').trim() + '\x00' + String(e.team || '').trim()]) { if (isSet(e)) t.set++; }
+        else t.old++;
+      });
+      return t;
+    }
+    var z = tally(cfg.teamZones, function(e) { return e.zone === 'white' || e.zone === 'black'; });
+    var x = tally(cfg.teamPax, function(e) { return e.pax > 0; });
+    p.push(_saPart('shuttle zones set for ' + z.set + ' of ' + nTeams + ' teams'));
+    p.push(_saPart('people counts for ' + x.set + ' of ' + nTeams));
+    if (z.old) p.push(_saPart(_count(z.old, 'shuttle zone', 'shuttle zones') + ' for teams not in the list: Generate won\u2019t use ' + (z.old === 1 ? 'it' : 'them'), 'warn'));
+    if (x.old) p.push(_saPart(_count(x.old, 'people count', 'people counts') + ' for teams not in the list: Generate won\u2019t use ' + (x.old === 1 ? 'it' : 'them'), 'warn'));
+    return p;
+  }
+
+  function _saVenueParts(cfg) {
+    var p = [], sf = cfg.setupFields, main = sf.mainVenue, mainL = main.toLowerCase(), total = 0, exact = false;
+    (cfg.sites || []).forEach(function(st) {
+      var n = parseInt(st.numCourts, 10) || 0, nm = (st.name || '').trim();
+      total += n;
+      if (nm === main) exact = true;
+      p.push(nm ? _saPart(nm + ' ' + n + (nm === main ? ' (main venue)' : '')) : _saPart('a venue with no name (' + n + ')', 'warn'));
+    });
+    p.push(_saPart(_count(total, 'court', 'courts') + ' in all'));
+    var inMain = (cfg.sites || []).some(function(st) { return (st.name || '').toLowerCase().indexOf(mainL) !== -1; });
+    if (!inMain) p.push(_saPart('The main venue \u201C' + main + '\u201D is none of your venues: no court counts as the main venue', 'warn'));
+    else if (!exact) p.push(_saPart('main venue: every venue whose name contains \u201C' + main + '\u201D'));
+    var sc = showCourtList().map(function(c) { return c.court; });
+    if (!sf.showCourts) p.push(_saPart('show courts off (6 Rules)'));
+    else if (!sc.length) p.push(_saPart('no show courts: ' + main + ' has fewer than ' + SHOW_COURT_COUNT + ' courts'));
+    else p.push(_saPart('show courts ' + sc.join(', ')));
+    return p;
+  }
+
+  function _saDayParts(cfg) {
+    var p = [], sf = cfg.setupFields, dh = sf.dayHours || [], n = dh.length, i = 0;
+    while (i < n) {
+      var last = i === n - 1, j = i;
+      if (!last) {
+        while (j + 1 < n - 1 && dh[j + 1].start === dh[i].start && dh[j + 1].end === dh[i].end) j++;
+      }
+      p.push(_saPart((j === i ? _saDayShort(i) : _saDayShort(i) + ' \u2013 ' + _saDayShort(j))
+        + (last && n > 1 ? ' (Finals)' : '') + ' ' + (dh[i].start || '?') + '\u2013' + (dh[i].end || '?')));
+      i = j + 1;
+    }
+    dh.forEach(function(h, k) {
+      if (!h.start || !h.end || toM(h.end) < toM(h.start)) {
+        p.push(_saPart('Day ' + (k + 1) + ': the last game start is before the first game', 'warn'));
+      }
+    });
+    p.push(_saPart('lunch ' + sf.lS + '\u2013' + sf.lE));
+    var vb = cfg.venueBlackouts || [];
+    if (!vb.length) p.push(_saPart('no closed times'));
+    p = p.concat(_saSome(vb.map(function(b) {
+      var bits = [];
+      if (b.beforeTime) bits.push('before ' + b.beforeTime);
+      if (b.afterTime) bits.push('from ' + b.afterTime);
+      var known = sites.some(function(st) { return st.name === b.venue; });
+      var t = (b.venue || 'a venue') + ' closed ' + _saDayShort(+b.day || 0) + ' ' + (bits.length ? bits.join(' and ') : '(no time set: does nothing)');
+      return _saPart(known ? t : t + ' (not one of your venues: not used)', known && bits.length ? '' : 'warn');
+    }), 3, 'closed times'));
+    return p;
+  }
+
+  function _saGameParts(cfg) {
+    var p = [], sf = cfg.setupFields, gpt = readGamesPerTeam();
+    if (gpt.problems.length) p.push(_saPart('\u26D4 Games per team can\u2019t be used: ' + gpt.problems.join(' '), 'stop'));
+    else if (!sf.minGamesPerTeam) p.push(_saPart('at most ' + sf.maxGamesPerTeam + ' games a team (no minimum)'));
+    else if (sf.minGamesPerTeam === sf.maxGamesPerTeam) p.push(_saPart(sf.maxGamesPerTeam + ' games a team'));
+    else p.push(_saPart(sf.minGamesPerTeam + '\u2013' + sf.maxGamesPerTeam + ' games a team'));
+    var gpd = String(sf.maxGPD == null ? '' : sf.maxGPD).trim();
+    p.push(/^\d+$/.test(gpd) && +gpd > 0 ? _saPart('at most ' + gpd + ' a day') : _saPart('Max games per day is not set (\u201C' + gpd + '\u201D)', 'warn'));
+    p.push(_saPart(sf.ruleRest ? 'rest: ' + _saSlotsText(_saEmptySlots(REST_SAME_VENUE)) + ' at the same venue' : 'no rest at the same venue (OFF)'));
+    p.push(_saPart(!sf.ruleVenueRest ? 'no rest when changing venue (OFF)'
+      : _saSlotsText(_saEmptySlots(REST_VENUE_CHANGE)) + ' when changing venue'
+        + (sf.venueRestMandatory ? '' : ' (the setup says High Priority: Generate keeps it as Mandatory)')));
+    p.push(_saPart(sf.ruleNoBlankDay ? 'no blank days' : 'blank days allowed'));
+    p.push(sf.finalTimes ? _saPart('Finals at ' + sf.finalTimes) : _saPart('No Final time', 'warn'));
+    (cfg.requiredTrainingGames || []).forEach(function(r) {
+      p.push(_saPart('the page adds a last-day training game for the ' + String(r.t1 || '').replace(/^4th /, '4th team of ' + r.divName + ' ')));
+    });
+    return p;
+  }
+
+  function _saRuleParts(cfg) {
+    var p = [], sf = cfg.setupFields, main = sf.mainVenue;
+    var divNames = (cfg.divisions || []).map(function(d) { return d.name; });
+    var vr = cfg.venueRules || [];
+    if (!vr.length) p.push(_saPart('every division plays anywhere'));
+    p = p.concat(_saSome(vr.map(function(r) {
+      var vs = Array.isArray(r.venues) ? r.venues : [], hp = r.mode !== 'mandatory';
+      var known = divNames.indexOf(r.divName) !== -1, gone = _goneVenues(vs);
+      var t = (r.divName || 'a rule with no division') + (vs.length
+        ? (hp ? ' prefers ' : ' only at ') + vs.join(', ') + ' (' + (hp ? 'High Priority' : 'Mandatory') + ')'
+        : ': no venue ticked (does nothing)');
+      if (!known) t += ' (not in your teams: not used)';
+      if (gone.length) t += ' (' + gone.join(', ') + ' not in your venues)';
+      return _saPart(t, known && vs.length && !gone.length ? '' : 'warn');
+    }), 4, 'division rules'));
+    p.push(_saPart('every team plays a group game at ' + main));
+    function round(on, mode, what) { return _saPart(on ? what + ' at ' + main + ' (' + _saModeText(mode) + ')' : what + ' anywhere'); }
+    p.push(round(sf.mainVenueFinal, sf.mainVenueFinalMode, 'Final'));
+    p.push(round(sf.mainVenue3rd, sf.mainVenue3rdMode, '3rd place'));
+    p.push(round(sf.mainVenueSF, sf.mainVenueSFMode, 'semi-finals'));
+    p.push(_saPart(!sf.showCourts ? 'Finals on a show court: off'
+      : 'Finals on a show court: ' + ((sf.showCourtDivs || []).length ? sf.showCourtDivs.join(', ') : 'no division ticked')));
+    p.push(_saPart(sf.secondaryVenue ? 'next choice venue: ' + sf.secondaryVenue : 'no next choice venue'));
+    p.push(_saPart('older divisions go first'));
+    function teamRule(what, r) {
+      var vs = Array.isArray(r.venues) ? r.venues : [], gone = _goneTeams(r.teams).length + _goneVenues(vs).length;
+      var t = what + ' can\u2019t play at ' + (vs.length ? vs.join(', ') : 'no venue ticked') + ' (' + _saModeText(r.mode) + ')';
+      return _saPart(gone ? t + ' (some names not in your setup: not used)' : t, gone || !vs.length ? 'warn' : '');
+    }
+    var tv = cfg.teamVenueRules || [], zv = cfg.zoneVenueRules || [], ta = cfg.teamAvailability || [];
+    if (!tv.length) p.push(_saPart('no team blocks'));
+    p = p.concat(_saSome(tv.map(function(r) { return teamRule(_count((r.teams || []).length, 'team', 'teams'), r); }), 3, 'team blocks'));
+    if (!zv.length) p.push(_saPart('no zone blocks'));
+    p = p.concat(_saSome(zv.map(function(r) {
+      return teamRule((r.zone === 'black' ? 'Black' : r.zone === 'white' ? 'White' : String(r.zone || '?')) + ' zone', r);
+    }), 3, 'zone blocks'));
+    if (!ta.length) p.push(_saPart('no late arrivals'));
+    p = p.concat(_saSome(ta.map(function(r) {
+      var gone = _goneTeams(r.teams).length;
+      var t = _count((r.teams || []).length, 'team arrives', 'teams arrive') + ' late: ' + _saDayShort(+r.day || 0) + ', no game before ' + (r.notBefore || '?');
+      return _saPart(gone ? t + ' (some teams not in your list: not used)' : t, gone ? 'warn' : '');
+    }), 3, 'late arrivals'));
+    return p;
+  }
+
+  // Every area's closed line: { parts, html, text, warn, stop }.
+  function setupAreaLines(cfg) {
+    cfg = cfg || _buildSolverConfig();
+    var build = { event: _saEventParts, teams: _saTeamParts, venues: _saVenueParts,
+                  days: _saDayParts, games: _saGameParts, rules: _saRuleParts };
+    var out = {};
+    SETUP_AREAS.forEach(function(a) {
+      var parts = build[a](cfg);
+      out[a] = {
+        parts: parts,
+        html: parts.map(function(x) {
+          var h = escHtml(x.t);
+          return x.k === 'stop' ? '<span class="as">' + h + '</span>' : x.k === 'warn' ? '<span class="aw">\u26A0 ' + h + '</span>' : h;
+        }).join(' \u00B7 '),
+        text: parts.map(function(x) { return x.t; }).join(' \u00B7 '),
+        warn: parts.some(function(x) { return x.k === 'warn'; }),
+        stop: parts.some(function(x) { return x.k === 'stop'; })
+      };
+    });
+    return out;
+  }
+
+  // "Who goes first when there is not enough room": today's hidden orders,
+  // shown read-only. Main venue: oldest first, boys before girls (MIXED counts
+  // as boys), as scheduler.py ranks divisions for the main venue's courts.
+  function _saMainVenueOrder(divs) {
+    function age(n) { var m = /[Uu](\d+)/.exec(n || ''); return m ? parseInt(m[1], 10) : 0; }
+    function girls(n) { var u = String(n || '').toUpperCase(); return u.indexOf('GIRL') !== -1 || u.indexOf('WOMEN') !== -1 ? 1 : 0; }
+    return divs.map(function(d, i) { return { n: d.name, i: i }; }).sort(function(a, b) {
+      return (age(b.n) - age(a.n)) || (girls(a.n) - girls(b.n)) || (a.i - b.i);
+    }).map(function(x) { return x.n; });
+  }
+  // Best times: by age (scheduler.py _age_weight); the same weight shares a tier.
+  function _saBestTimeTiers(divs) {
+    var tiers = {};
+    divs.forEach(function(d) {
+      var m = /U(\d{2})/.exec(d.name || ''), w = m ? (SA_AGE_WEIGHT[parseInt(m[1], 10)] || 1) : 1;
+      (tiers[w] = tiers[w] || []).push(d.name);
+    });
+    return Object.keys(tiers).map(Number).sort(function(a, b) { return b - a; }).map(function(w) { return tiers[w]; });
+  }
+  function _saWhoGoesFirstHtml(main) {
+    if (!divisions.length) return '<p class="ro-note">Parse the team list to see the order.</p>';
+    var longs = divisions.map(function(d) { return d.name; }).filter(function(n) { return SA_LONG_GAME_DIVS.indexOf(n) !== -1; });
+    return '<table class="ro-table">'
+      + '<tr><td>Courts at ' + escHtml(main) + '</td><td>' + _saMainVenueOrder(divisions).map(escHtml).join(' \u203A ')
+      + '<br>older divisions get the main venue\u2019s courts first; boys before girls of the same age</td></tr>'
+      + '<tr><td>Best times</td><td>' + _saBestTimeTiers(divisions).map(function(t) { return t.map(escHtml).join(', '); }).join(' \u203A ')
+      + '<br>for the Final and 3rd place times, early semi-finals, the show courts, and who is kept from a day without games</td></tr>'
+      + '<tr><td>Long games</td><td>' + (longs.length
+        ? longs.map(escHtml).join(', ') + ': two of their group games one after another on the same court are avoided (they often run late)'
+        : 'none of your divisions (only ' + SA_LONG_GAME_DIVS.join(', ') + ' count, spelled exactly so)') + '</td></tr>'
+      + '</table>';
+  }
+  function _saMainGroupRuleHtml(main) {
+    var inMain = sites.some(function(st) { return (st.name || '').toLowerCase().indexOf(main.toLowerCase()) !== -1; });
+    return 'Every team plays at least <b>1 group game</b> at <b>' + escHtml(main) + '</b>: always on, Mandatory (it can\u2019t be changed yet).'
+      + (inMain ? '' : ' <span style="color:#fbbf24">No court is at \u201C' + escHtml(main) + '\u201D, so this rule does nothing.</span>');
+  }
+
+  // The court names under each venue, as Generate names them; ★ = show court.
+  function _saRenderCourtNames() {
+    var stars = {};
+    if (showCourts.on) showCourtList().forEach(function(c) { stars[c.loc + '\x00' + c.court] = true; });
+    document.querySelectorAll('#siteList .site-courts').forEach(function(el) {
+      var s = sites[+el.dataset.si];
+      if (!s) return;
+      var n = parseInt(s.numCourts) || 1, name = s.name || 'Unnamed Venue', names = [];
+      for (var k = 0; k < n; k++) names.push(globalCourtName(name, k));
+      el.innerHTML = 'Courts: ' + names.map(function(c) {
+        return stars[name + '\x00' + c] ? '<b>' + escHtml(c) + ' \u2605</b>' : escHtml(c);
+      }).join(' \u00B7 ');
+    });
+  }
+  // The "main venue" tick on each venue follows the main-venue value.
+  function _saSyncMainTicks() {
+    var v = (document.getElementById('mainVenue') || {}).value || '';
+    document.querySelectorAll('#siteList input.smain').forEach(function(r) {
+      var s = sites[+r.dataset.si], nm = s ? (s.name || '').trim() : '';
+      r.disabled = !nm;
+      r.checked = !!nm && nm === v;
+    });
+  }
+
+  // The folded Capacity Check's one line: the verdict's headline and its
+  // first sentence, plus the card's own warning. Read from the card itself,
+  // so it can't say something else; the whole verdict is in its title.
+  function _saCapLine() {
+    var line = document.getElementById('capFoldLine');
+    if (!line) return;
+    var verdict = document.getElementById('capVerdict');
+    var empty = document.querySelector('#capacityOut .cap-empty');
+    var warn = document.querySelector('#capacityOut .cap-warn');
+    var text = '', full = '', status = '';
+    if (verdict) {
+      var tmp = document.createElement('div');
+      var parts = verdict.innerHTML.split(/<br\s*\/?>/i).map(function(h) {
+        tmp.innerHTML = h;
+        return tmp.textContent.trim();
+      }).filter(Boolean);
+      text = parts.slice(0, 2).join(' ');
+      full = parts.join(' ');
+      status = ['ok', 'tight', 'short'].filter(function(c) { return verdict.classList.contains(c); })[0] || '';
+    } else if (empty) {
+      text = full = empty.textContent.trim();
+    }
+    if (warn) { text += ' \u00B7 ' + warn.textContent.trim(); full += ' ' + warn.textContent.trim(); }
+    line.textContent = text;
+    line.title = full;
+    line.className = 'cap-line' + (status ? ' ' + status : '');
+  }
+
+  function refreshSetupAreas() {
+    if (_saTimer) clearTimeout(_saTimer);
+    _saTimer = setTimeout(function() { _saTimer = null; _saRender(); }, 100);
+  }
+  // Writes text only: nothing here changes a value Generate reads.
+  function _saRender() {
+    var cfg;
+    try { cfg = _buildSolverConfig(); } catch (e) { return; }
+    var lines = setupAreaLines(cfg), sf = cfg.setupFields, main = sf.mainVenue;
+    SETUP_AREAS.forEach(function(a) {
+      var el = document.getElementById('areaLine-' + a), box = document.getElementById('area-' + a);
+      if (!el || !box) return;
+      el.innerHTML = lines[a].html;
+      box.classList.toggle('has-stop', lines[a].stop);
+      box.classList.toggle('has-warn', !lines[a].stop && lines[a].warn);
+    });
+    var badge = document.getElementById('hdrDates');
+    if (badge) badge.textContent = _saDatesText(parseInt(sf.nDays, 10) || 1, false) || 'Dates not set';
+    document.querySelectorAll('#page-setup .mv-name').forEach(function(el) { el.textContent = main; });
+    var rule = document.getElementById('mainVenueGroupRule');
+    if (rule) rule.innerHTML = _saMainGroupRuleHtml(main);
+    var who = document.getElementById('whoGoesFirst');
+    if (who) who.innerHTML = _saWhoGoesFirstHtml(main);
+    var sc = document.getElementById('venuesShowCourts'), scList = showCourtList();
+    if (sc) {
+      sc.textContent = !showCourts.on ? 'Show courts are switched off (6 Rules).'
+        : scList.length ? '\u2605 = show court: the last ' + SHOW_COURT_COUNT + ' courts of the main venue. The Finals ticked in 6 Rules try to use them.'
+        : main + ' has fewer than ' + SHOW_COURT_COUNT + ' courts, so there are no show courts.';
+    }
+    // Dated days: the day rows, their game times, and every day picker.
+    (sf.dayHours || []).forEach(function(h, i) {
+      var lbl = document.querySelector('#dayHoursContainer .dh-lbl[data-day="' + i + '"]');
+      if (lbl) lbl.innerHTML = escHtml(_saDayName(i)) + (i === sf.dayHours.length - 1 ? '<span class="final-day-badge">Finals</span>' : '');
+      var tm = document.querySelector('#dayHoursContainer .dh-times[data-day="' + i + '"]');
+      if (tm) {
+        var slots = h.start && h.end ? buildTimeSlots(toM(h.start), toM(h.end), toM(sf.lS), toM(sf.lE)).map(toT) : [];
+        tm.textContent = slots.length ? slots.join(' \u00B7 ') + ' (' + _count(slots.length, 'game time', 'game times') + ')' : 'no game times';
+      }
+    });
+    document.querySelectorAll('#page-setup select.vb-day option, #page-setup select.tav-day option').forEach(function(o) {
+      o.textContent = _saDayName(+o.value);
+    });
+  }
+
+  function _saSetOpen(area, open) {
+    var box = document.getElementById('area-' + area);
+    if (!box) return;
+    box.classList.toggle('open', open);
+    var head = box.querySelector('.area-head');
+    head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    head.querySelector('.area-chev').textContent = open ? 'Close' : 'Open';
+    var all = SETUP_AREAS.every(function(a) { var b = document.getElementById('area-' + a); return b && b.classList.contains('open'); });
+    var btn = document.getElementById('setupOpenAll');
+    btn.textContent = all ? 'Close all' : 'Open all';
+    btn.setAttribute('aria-pressed', all ? 'true' : 'false');
+  }
+  (function wireSetupAreas() {
+    var page = document.getElementById('page-setup');
+    page.addEventListener('click', function(e) {
+      var head = e.target && e.target.closest ? e.target.closest('.area-head') : null;
+      if (!head || !page.contains(head)) return;
+      var box = head.parentElement;
+      _saSetOpen(box.getAttribute('data-area'), !box.classList.contains('open'));
+    });
+    document.getElementById('setupOpenAll').addEventListener('click', function() {
+      var open = this.getAttribute('aria-pressed') !== 'true';
+      SETUP_AREAS.forEach(function(a) { _saSetOpen(a, open); });
+    });
+    // Any Setup edit refreshes the lines (the Capacity Check's own listener
+    // works the same way).
+    page.addEventListener('input', refreshSetupAreas);
+    page.addEventListener('change', refreshSetupAreas);
+    page.addEventListener('click', refreshSetupAreas);
+    // The Capacity Check is folded to one line (its verdict); it opens in place.
+    var card = document.getElementById('capacityCard');
+    document.getElementById('capFoldBtn').addEventListener('click', function() {
+      var open = card.classList.contains('cap-folded');
+      card.classList.toggle('cap-folded', !open);
+      this.textContent = open ? 'Hide the count' : 'Show the count';
+      this.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    document.getElementById('capNextBtn').addEventListener('click', function() {
+      document.getElementById('tab-groups').click();
+    });
+    // The rule numbers in the rest texts come from the shared list (#46).
+    var rn = {
+      slot: SLOT_MINUTES,
+      sameStart: REST_SAME_VENUE, sameReal: realRest(REST_SAME_VENUE), sameEmpty: _saSlotsText(_saEmptySlots(REST_SAME_VENUE)),
+      venueStart: REST_VENUE_CHANGE, venueReal: realRest(REST_VENUE_CHANGE), venueEmpty: _saSlotsText(_saEmptySlots(REST_VENUE_CHANGE))
+    };
+    page.querySelectorAll('[data-rn]').forEach(function(el) {
+      var v = rn[el.getAttribute('data-rn')];
+      if (v !== undefined) el.textContent = String(v);
+    });
+  }());
+
+  // The group sizes the page makes for each team count, from the real
+  // grouping (optimalChunkSize, chunk, applyNationalMixing), and whether
+  // Generate takes them (divisionSupportProblem). For the help window.
+  function _saGroupSizeRows(maxTeams) {
+    var rows = [];
+    for (var n = 1; n <= maxTeams; n++) {
+      var names = [];
+      for (var i = 0; i < n; i++) names.push('T' + i);
+      var groups = applyNationalMixing(chunk(names, optimalChunkSize(n)));
+      var pr = divisionSupportProblem({ name: '', teams: names, manualGroups: groups });
+      rows.push({ teams: n, sizes: groups.map(function(g) { return g.length; }), ok: !pr, reason: pr ? pr.reason : '' });
+    }
+    return rows;
+  }
+
   // ── Init ──────────────────────────────────────────────
   renderSites();
   renderDayHours();
@@ -13633,6 +14209,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   updateVenueExclusivityRows();
   _shuttleInputsSync();
   _shuttleInputsWire();
+  _saRender();   // the six closed lines, at once (#140)
 
 }());
 </script>
