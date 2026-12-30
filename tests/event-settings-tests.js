@@ -199,6 +199,25 @@ async function testDefaults() {
   check('The page\'s bus size is the engine\'s default (scheduler.py)', !!m && +m[1] === p.fn.busSeatsDefault() && p.byId('busCapacity').value === m[1],
     m ? m[1] + ' / ' + p.fn.busSeatsDefault() : 'not found in scheduler.py');
   check('1 Event\'s line: shuttles on, the bus size, the zones', /shuttles on, bus size 55 seats · zones White, Black/.test(p.line('event')), p.line('event'));
+  // All four, read from the engine: what a fresh page sends, and the page's
+  // own list of defaults (EVENT_SETTING_DEFAULTS, for the setup fingerprint).
+  const engine = {
+    busSeats: m ? +m[1] : null,
+    noMainVenue: (/has_main_venue = not _setting_on\(sf\.get\('noMainVenue'\), (True|False)\)/.exec(py) || [])[1] === 'True',
+    mainVenueGroupGame: (/return v if v in MAIN_GROUP_GAME_MODES else '([a-z-]+)'/.exec(py) || [])[1],
+    lunchBreak: (/lunch_break = _setting_on\(sf\.get\('lunchBreak'\), (True|False)\)/.exec(py) || [])[1] === 'True'
+  };
+  const sent = { busSeats: sf.busSeats, noMainVenue: sf.noMainVenue, mainVenueGroupGame: sf.mainVenueGroupGame, lunchBreak: sf.lunchBreak };
+  check('All four defaults are the engine\'s (scheduler.py), and the page\'s own list of them',
+    engine.mainVenueGroupGame === 'mandatory' && canon(sent) === canon(engine) && canon(p.fn.eventSettingDefaults()) === canon(engine),
+    JSON.stringify(engine) + ' / ' + JSON.stringify(p.fn.eventSettingDefaults()));
+  // A bold word in an ON / OFF line stays in its line (the owner's screen
+  // check of #58): only a setting's title stands on a line of its own.
+  const bold = Array.from(p.doc.querySelectorAll('.onoff strong')), titles = Array.from(p.doc.querySelectorAll('.rule-lbl > strong'));
+  check('A bold word in an ON / OFF line ("in 2 Teams.") stays in the line; each setting\'s title is on its own line',
+    bold.length >= 3 && bold.every((el) => p.win.getComputedStyle(el).display !== 'block')
+    && titles.length >= 6 && titles.every((el) => p.win.getComputedStyle(el).display === 'block'),
+    bold.length + ' bold words, ' + titles.length + ' titles');
   check('No page errors', !p.errors.length, p.errors.join(' | '));
   p.close();
 }
@@ -220,13 +239,20 @@ async function testBusSize() {
       && g.titles[0] === '⛔ Can’t generate yet: check the bus size' && !g.request, line + ' | ' + g.titles.join(' / '));
     check('…and the last good size stays what Generate and the bus plan use', p.sf().busSeats === 55
       && p.fn.buildSnapshot().shuttleConfig.busCapacity === 55, String(p.sf().busSeats));
+    check('…and the box itself is marked: a red border and aria-invalid', bus.getAttribute('aria-invalid') === 'true'
+      && !!bus.style.borderColor, bus.getAttribute('aria-invalid') + ' / ' + bus.style.borderColor);
   }
   await p.set(bus, '40', 'input');
+  check('Fixed: the red border and aria-invalid are gone', !bus.hasAttribute('aria-invalid') && !bus.style.borderColor && !bus.disabled);
   check('Bus size 40: sent as busSeats, shown in the line, and the bus plan\'s size for every bus without its own',
     p.sf().busSeats === 40 && /shuttles on, bus size 40 seats/.test(p.line('event')) && !p.box('event').classList.contains('has-stop')
     && p.fn.buildSnapshot().shuttleConfig.busCapacity === 40, p.line('event'));
   const g = await p.generate();
   check('…and Generate sends 40', !!g.request && g.request.setupFields.busSeats === 40, g.titles.join(' / '));
+  const help = bus.closest('.rule-lbl').textContent.replace(/\s+/g, ' ');
+  check('Its help says when Generate uses it: teams with a zone and a people count, away from the main venue (every venue with none)',
+    /Generate uses it only when teams have a zone and a people count/.test(help)
+    && /at venues other than the main venue \(at every venue when there is no main venue\)/.test(help), help.slice(0, 260));
   p.close();
 
   section('1b. "Shuttles off with a wrong bus size": nothing uses it, so Generate does not stop');
@@ -238,6 +264,34 @@ async function testBusSize() {
     !!off.request && off.request.setupFields.busSeats === 55 && off.titles.indexOf('⛔ Can’t generate yet: check the bus size') === -1
     && /shuttles off/.test(q.line('event')) && !q.box('event').classList.contains('has-stop'), off.titles.join(' / ') + ' | ' + q.line('event'));
   q.close();
+
+  section('1d. "Shuttles on, zones off": the bus size is used by nothing, so it is not checked or sent');
+  const r = await openPage();
+  await r.openAll();
+  const rbus = r.byId('busCapacity');
+  await r.set(rbus, '40', 'input');
+  await r.click(r.byId('zonesOn'));
+  check('Zones off: the bus size box is greyed and switched off, with a note why', rbus.disabled
+    && parseFloat(r.win.getComputedStyle(r.byId('busSizeRow')).opacity) < 1 && r.shown(r.byId('busSizeUnused'))
+    && /^Not used while zones are off/.test(r.byId('busSizeUnused').textContent));
+  check('…Generate is sent the default 55, not the box\'s 40', r.sf().busSeats === 55, String(r.sf().busSeats));
+  check('…1 Event\'s line says the bus size is not used', /shuttles on · bus size not used \(zones off\)/.test(r.line('event')), r.line('event'));
+  r.fn.setSetupUseState({ leftovers: [] });
+  check('…and so does the panel "What Generate will use"', /Shuttlesbus size not used \(zones off\)/.test(r.byId('setupUsePanel').textContent),
+    r.byId('setupUsePanel').textContent.slice(0, 200));
+  // A wrong size typed while zones were on, then zones switched off.
+  await r.click(r.byId('zonesOn'));
+  await r.set(rbus, '0', 'input');
+  await r.click(r.byId('zonesOn'));
+  const z = await r.generate();
+  check('…a wrong bus size stops nothing while zones are off, and is not marked red', !!z.request && z.request.setupFields.busSeats === 55
+    && z.titles.indexOf('⛔ Can’t generate yet: check the bus size') === -1 && !rbus.hasAttribute('aria-invalid')
+    && !r.box('event').classList.contains('has-stop'), z.titles.join(' / '));
+  await r.click(r.byId('zonesOn'));
+  const zl = r.line('event');
+  check('Zones on again: the box is on and marked red, and the line stops', !rbus.disabled && rbus.getAttribute('aria-invalid') === 'true'
+    && r.box('event').classList.contains('has-stop') && !r.shown(r.byId('busSizeUnused')), zl);
+  r.close();
 }
 
 async function testShuttlesOff() {
@@ -303,13 +357,14 @@ async function testZones() {
   await p.openAll();
   await p.click(p.byId('zonesOn'));
   const off = p.cfg();
-  check('Zones off: no zones, people counts or zone rules are sent; the bus size still is',
+  check('Zones off: no zones, people counts or zone rules are sent, and the default bus size (nothing uses it)',
     !off.teamZones.length && !off.teamPax.length && !off.zoneVenueRules.length && off.setupFields.busSeats === 55);
-  check('…the zone rules and the bus plan are hidden, with a note why; the bus size stays',
+  check('…the zone rules and the bus plan are hidden, with a note why; the bus size stays, greyed, with a note why',
     !p.shown(p.byId('zoneRulesBlock')) && !p.shown(p.byId('busPlanBlock')) && p.shown(p.byId('busPlanNeedsZones'))
-    && p.shown(p.byId('busSizeRow')) && !p.shown(p.doc.querySelector('#divList .zone-btn')));
+    && p.shown(p.byId('busSizeRow')) && p.byId('busCapacity').disabled && p.shown(p.byId('busSizeUnused'))
+    && !p.shown(p.doc.querySelector('#divList .zone-btn')));
   check('…the Add Training Game window has no zone choice', !p.shown(p.byId('atgZoneRow')));
-  check('1 Event\'s line says "zones off"', /shuttles on, bus size 55 seats · zones off/.test(p.line('event')), p.line('event'));
+  check('1 Event\'s line says "zones off", and that the bus size is not used', /shuttles on · bus size not used \(zones off\)/.test(p.line('event')), p.line('event'));
   check('…2 Teams\' line has no zone counts', !/shuttle zones set/.test(p.line('teams')), p.line('teams'));
   check('…the opponent picker no longer greys a team for a zone rule', !p.fn.isTeamBlockedFromVenue(black.div, black.team, 'Pineda'));
   const zoneCells = (rows) => rows.filter((r) => r[1] === 'White' || r[1] === 'Black').length;
@@ -343,15 +398,33 @@ async function testNoMainVenue() {
   check('(Before) the Final, 3rd place and the group game are at the main venue, Mandatory',
     p.sf().mainVenueFinal && p.sf().mainVenueFinalMode === 'mandatory' && p.fn.showCourtList().length === 2);
   await p.openAll();
+  const whoCourts = () => p.byId('whoCourtsRow'), whoBest = () => p.byId('whoBestTimesRow');
+  const warnBefore = (p.line('rules'), p.box('rules').classList.contains('has-warn'));
+  check('(Before) Who goes first: the courts at Blanes in use, and the best times count the show courts',
+    !/Not used/.test(whoCourts().textContent) && !whoCourts().querySelector('.mv-unused') && /the show courts/.test(whoBest().textContent));
   await p.click(p.byId('noMainVenue'));
   const sf = p.sf();
   check('Ticked: Generate sends noMainVenue; the Final setting is kept as it is (the engine does not use it)',
     sf.noMainVenue === true && sf.mainVenueFinal === true && sf.mainVenueGroupGame === 'mandatory');
-  check('6 Rules\' line says which settings are not used, marked',
-    /⚠ no main venue, so these are not used: every team plays a group game at Blanes \(Mandatory\), Final at Blanes \(Mandatory\), 3rd place at Blanes \(Mandatory\), Finals on a show court: U18 BOYS, U18 GIRLS/.test(p.line('rules'))
-    && p.box('rules').classList.contains('has-warn'), p.line('rules'));
-  check('…and the settings themselves say "Not used", greyed', p.shown(p.byId('mainVenueUnusedNote'))
-    && /^Not used: there is no main venue/.test(p.byId('mainVenueUnusedNote').textContent) && p.byId('mainVenueRules').classList.contains('mv-unused'));
+  const rulesLine = p.line('rules'), info = p.doc.querySelector('#areaLine-rules .ai');
+  check('6 Rules\' line says which settings are not used, in the info style (a choice, not a warning)',
+    /^no main venue, so these are not used: every team plays a group game at Blanes \(Mandatory\), Final at Blanes \(Mandatory\), 3rd place at Blanes \(Mandatory\), Finals on a show court: U18 BOYS, U18 GIRLS, who goes first for the courts at Blanes$/.test(info ? info.textContent : '')
+    && !/⚠ no main venue/.test(rulesLine) && p.box('rules').classList.contains('has-warn') === warnBefore
+    && /older divisions get the best times first/.test(rulesLine), rulesLine);
+  check('…and the settings themselves say "Not used", greyed, in the info style', p.shown(p.byId('mainVenueUnusedNote'))
+    && /^Not used: there is no main venue/.test(p.byId('mainVenueUnusedNote').textContent) && p.byId('mainVenueRules').classList.contains('mv-unused')
+    && p.byId('mainVenueUnusedNote').classList.contains('mv-info'));
+  const fs1 = p.byId('mainVenueRules');
+  check('…they are switched off while it is ticked (the group game, the rounds, the show courts, the next choice venue)',
+    fs1.tagName === 'FIELDSET' && fs1.disabled && fs1.contains(p.byId('mainVenueGroupGameOff')) && fs1.contains(p.byId('mainVenueFinal'))
+    && fs1.contains(p.byId('showCourtsOn')) && fs1.contains(p.byId('secondaryVenue')));
+  await p.click(p.byId('mainVenueGroupGameOff'));
+  check('…so a click changes nothing', p.sf().mainVenueGroupGame === 'mandatory' && p.byId('mainVenueGroupGameMandatory').checked);
+  check('Who goes first: the courts at Blanes say "Not used: there is no main venue", the order greyed',
+    /^Courts at BlanesNot used: there is no main venue\./.test(whoCourts().textContent) && !!whoCourts().querySelector('.mv-unused'),
+    whoCourts().textContent.slice(0, 80));
+  check('…and the best times no longer count the show courts', !/the show courts/.test(whoBest().textContent)
+    && /early semi-finals, and who is kept from a day without games/.test(whoBest().textContent), whoBest().textContent);
   check('3 Venues: the main-venue tick on each venue is gone, and the line says all venues are equal',
     !Array.from(p.doc.querySelectorAll('#siteList .site-main')).some(p.shown)
     && /no main venue: all venues are equal/.test(p.line('venues')) && !/\(main venue\)/.test(p.line('venues')), p.line('venues'));
@@ -369,11 +442,20 @@ async function testNoMainVenue() {
   check('Parse Teams with no main venue: no "U18 BOYS only at the main venue" rule is added',
     !p.cfg().venueRules.some((r) => r.divName === 'U18 BOYS B'), JSON.stringify(p.cfg().venueRules));
   await p.click(p.byId('noMainVenue'));
+  check('Unticked: the main-venue settings are on again, each as it was (the semi-finals\' choice stays off with its switch)',
+    !fs1.disabled && !p.byId('mainVenueFinal').disabled && !p.doc.querySelector('input[name=mainVenueFinalMode]').disabled
+    && p.doc.querySelector('input[name=mainVenueSFMode]').disabled && !p.byId('mainVenueSF').checked);
+  p.fn.renderSetupAreas();
+  check('…Who goes first is as before', !/Not used/.test(whoCourts().textContent) && !whoCourts().querySelector('.mv-unused')
+    && /the show courts/.test(whoBest().textContent));
   check('Unticked: everything comes back (6 Rules\' line, show courts, the tick on the main venue)',
     /every team plays a group game at Blanes \(Mandatory\) · Final at Blanes \(Mandatory\)/.test(p.line('rules'))
     && p.fn.showCourtList().length === 2 && p.shown(p.doc.querySelector('#siteList .site-main'))
     && !p.shown(p.byId('mainVenueUnusedNote')) && p.sf().noMainVenue === false, p.line('rules'));
   check('…and the Audit\'s main-venue row is back', !!auditRow(p, 'Every team plays ≥1 RR game at main venue'));
+  await p.click(p.byId('mainVenueGroupGameOff'));
+  check('…and a click on the group game works again', p.sf().mainVenueGroupGame === 'off');
+  await p.click(p.byId('mainVenueGroupGameMandatory'));
   p.byId('pasteBox').value = p.byId('pasteBox').value + '\nU18 BOYS C: R1, R2, R3, R4';
   await p.click(p.byId('parseBtn'));
   check('(Control) Parse Teams with a main venue adds the U18 BOYS rule as before',
@@ -414,15 +496,28 @@ async function testGroupGame() {
   await p.openAll();
   const tBox = () => p.doc.querySelector('#teamVenueRulesList input.tvr-venue[data-venue="Blanes"]');
   const zBox = () => p.doc.querySelector('#zoneVenueRulesList input.zvr-venue[data-venue="Blanes"]');
+  const kept = (box) => /kept, not used while every team must play a group game at the main venue/.test(box.parentElement.textContent);
   check('Mandatory (default): Blanes can\'t be blocked for a team or a zone (as the engine keeps it open)',
-    tBox().disabled && !tBox().checked && zBox().disabled && !zBox().checked
-    && !p.fn.isTeamBlockedFromVenue(div, team, 'Blanes') && p.fn.isTeamBlockedFromVenue(div, team, 'Pineda'));
+    tBox().disabled && zBox().disabled && !p.fn.isTeamBlockedFromVenue(div, team, 'Blanes') && p.fn.isTeamBlockedFromVenue(div, team, 'Pineda'));
+  check('…a block on Blanes from before is shown ticked, switched off, "kept, not used"', tBox().checked && zBox().checked && kept(tBox()) && kept(zBox()));
+  check('…and 6 Rules\' line marks Blanes not used for the block, not in force',
+    /1 team can’t play at Pineda \(Mandatory\) \(Blanes kept, not used while every team must play a group game there\)/.test(p.line('rules'))
+    && /White zone can’t play at no venue in use \(Mandatory\) \(Blanes kept, not used while every team must play a group game there\)/.test(p.line('rules')),
+    p.line('rules'));
+  // The main venue's name read with the engine's default when the box is
+  // empty (#58): "Blanes", so the block on Blanes is still not used.
+  const mvSel = p.byId('mainVenue'), mvWas = mvSel.value;
+  mvSel.value = '';
+  check('…with the main venue box empty, the main venue is "Blanes", as the engine reads it: still not blocked',
+    mvSel.value === '' && !p.fn.isTeamBlockedFromVenue(div, team, 'Blanes'));
+  mvSel.value = mvWas;
   check('…its text says what Mandatory does', /^Mandatory: every team plays at least 1 group game at Blanes\./.test(p.byId('mainVenueGroupRule').textContent));
   await p.click(p.byId('mainVenueGroupGamePriority'));
   check('High Priority: sent, and 6 Rules\' line says it', p.sf().mainVenueGroupGame === 'high-priority'
     && /every team plays a group game at Blanes \(High Priority\)/.test(p.line('rules')), p.line('rules'));
   check('…Blanes can now be blocked: the saved block on Blanes shows ticked and is used', !tBox().disabled && tBox().checked
-    && !zBox().disabled && zBox().checked && p.fn.isTeamBlockedFromVenue(div, team, 'Blanes'));
+    && !zBox().disabled && zBox().checked && p.fn.isTeamBlockedFromVenue(div, team, 'Blanes') && !kept(tBox())
+    && /1 team can’t play at Blanes, Pineda \(Mandatory\)/.test(p.line('rules')) && !/kept, not used/.test(p.line('rules')), p.line('rules'));
   check('…its text says a team that misses it is named, not broken', /^High Priority: Generate tries hard/.test(p.byId('mainVenueGroupRule').textContent));
   setGames(p, [{ time: '09:00', loc: 'Pineda', t1: 'Lions', t2: 'Bears' }]);
   let row = auditRow(p, 'Every team plays ≥1 RR game at main venue');
@@ -433,8 +528,8 @@ async function testGroupGame() {
     && !auditRow(p, 'Every team plays ≥1 RR game at main venue'), p.line('rules'));
   await p.click(p.byId('mainVenueGroupGameMandatory'));
   row = auditRow(p, 'Every team plays ≥1 RR game at main venue');
-  check('Mandatory again: Blanes can\'t be blocked (the block is kept, not used), and the Audit fails the team',
-    tBox().disabled && !tBox().checked && !p.fn.isTeamBlockedFromVenue(div, team, 'Blanes')
+  check('Mandatory again: Blanes can\'t be blocked (the block is kept, shown ticked, not used), and the Audit fails the team',
+    tBox().disabled && tBox().checked && kept(tBox()) && !p.fn.isTeamBlockedFromVenue(div, team, 'Blanes')
     && p.cfg().teamVenueRules[0].venues.indexOf('Blanes') !== -1 && !!row && !row.pass && !row.soft);
   check('No page errors', !p.errors.length, p.errors.join(' | '));
   p.close();
@@ -449,6 +544,11 @@ async function testLunch() {
   await p.set(p.byId('dayEnd_0'), '13:30');
   const slotsBefore = p.fn.capacityModel(p.fn.capacityConfig()).dayTotals[0];
   const before = p.cfg();
+  const lunchText = p.byId('lunchBreak').closest('div[style*="display:flex"]').textContent.replace(/\s+/g, ' ');
+  check('Its OFF line warns that the afternoon game times change, and to check the Finals time',
+    /OFF: no lunch break: the games go on all day, one slot after another\. The afternoon game times change; check the Finals time in 5 Games\./.test(lunchText),
+    lunchText.slice(0, 200));
+  const toasts = () => p.byId('toast-stack').textContent;
   await p.click(p.byId('lunchBreak'));
   const sf = p.sf();
   check('Lunch off: Generate sends lunchBreak false; the lunch times are kept as they were',
@@ -460,15 +560,27 @@ async function testLunch() {
   const opts = Array.from(p.byId('finalTimes').options).map((o) => o.value).join(',');
   check('…the Finals time picks from those times; 16:00 is not one, so the last one goes, and the line says so',
     opts === '09:00,10:30,12:00,13:30,15:00,16:30' && p.sf().finalTimes === '16:30' && /Finals at 16:30/.test(p.line('games')), opts);
+  check('…and a message says it moved', /Finals time moved to 16:30: 16:00 is no longer a game time\./.test(toasts()), toasts().slice(-200));
   const slotsAfter = p.fn.capacityModel(p.fn.capacityConfig()).dayTotals[0];
   check('…the Capacity Check counts the slot the lunch break took (Day 1 to 13:30: 4 slots, not 3)', slotsAfter > slotsBefore
     && slotsAfter / slotsBefore === 4 / 3, slotsBefore + ' -> ' + slotsAfter);
+  // The Capacity Check's own count (capVenueSlots), given the lunch times
+  // with the lunch break off: they are not used.
+  const capCfg = p.fn.capacityConfig();
+  const capOff = p.fn.capacityModel(Object.assign({}, capCfg, { lunch: false, lunchS: '13:30', lunchE: '14:30' })).dayTotals[0];
+  const capOn = p.fn.capacityModel(Object.assign({}, capCfg, { lunch: true, lunchS: '13:30', lunchE: '14:30' })).dayTotals[0];
+  check('…its count ignores the lunch times while lunch is off', capCfg.lunch === false && capOff === slotsAfter && capOn === slotsBefore,
+    capOn + ' / ' + capOff);
   check('…the panel "What Generate will use" says no lunch break', (await p.groups(), /no lunch break/.test(p.byId('setupUsePanel').textContent)));
   await p.setup();
   const help = (p.byId('algoBtn').click(), p.byId('algoModalBody').textContent);
   check('…the help window says there is no lunch break', /No lunch break/.test(help) && /There is no lunch break/.test(help));
   await p.click(p.byId('lunchBreak'));
   check('Lunch on again: the same request as before, the Finals time back at 16:00', canon(p.cfg()) === canon(before), p.sf().finalTimes);
+  check('…and a message says it is back', /Finals time back to 16:00, as you chose\./.test(toasts()), toasts().slice(-200));
+  p.byId('toast-stack').innerHTML = '';
+  await p.set(p.byId('dayStart_2'), '09:00');
+  check('…an hours change that moves nothing says nothing', !/Finals time/.test(toasts()), toasts());
   check('…and the times show again', p.shown(p.byId('lS')) && /lunch 13:30–14:30/.test(p.line('days')), p.line('days'));
   check('No page errors', !p.errors.length, p.errors.join(' | '));
   p.close();
@@ -489,6 +601,37 @@ async function testVenueRest() {
   await p.click(p.byId('ruleRest'));
   check('…both off: no rest when changing venue', /no rest when changing venue \(OFF\)/.test(p.line('games')), p.line('games'));
   p.close();
+
+  // Edit Mode's opponent picker counts the rest as the solver does: with
+  // venue-change rest off, a team that changes venue still needs the
+  // same-venue rest (#141).
+  const q = await openPage();
+  const d = q.cfg().divisions[0], [host, near, other] = d.teams;
+  q.win._setSched({ gameDays: [{ label: 'Day 1', dayIndex: 0, divs: [{ name: d.name, color: '#fff', groups: { 'Group A': { group: 'A', games: [
+    { time: '09:00', court: 'Court 10', loc: 'Pineda', t1: near, t2: other, score1: null, score2: null }] } } }] }],
+  bracketDays: [], courts: [{ court: 'Court 1', loc: 'Blanes' }, { court: 'Court 10', loc: 'Pineda' }], daySlots: [['09:00', '10:30', '12:00']],
+  trainingGames: [{ day: 0, time: '10:30', court: 'Court 1', loc: 'Blanes', divName: d.name, t1: host, t2: 'TBD', isTraining: true }] });
+  q.fn.setServerAvailable(false);   // games per team not checked: only the day's rules grey a team
+  q.fn.renderSched();
+  const pick = async () => {
+    q.doc.querySelector('#schedOut .tg-tbd-btn[data-tg-idx="0"]').click();
+    await tick(40);
+    const b = [...q.doc.querySelectorAll('#tbdPickerList .tbd-pick-row')].find((x) => x.dataset.team === near);
+    const out = b ? { disabled: b.disabled, why: b.lastElementChild.textContent } : null;
+    q.byId('tbdPickerCancel').click();
+    await tick(20);
+    return out;
+  };
+  const on = await pick();
+  await q.click(q.byId('ruleVenueRest'));
+  const off = await pick();
+  check('Opponent picker, venue-change rest OFF: a team that played at another venue one slot before is still greyed (same-venue rest)',
+    !!on && on.disabled && /breaks rest rule/.test(on.why) && !!off && off.disabled && /breaks rest rule/.test(off.why),
+    JSON.stringify({ on, off }));
+  await q.click(q.byId('ruleRest'));
+  const none = await pick();
+  check('…with both rests off it can be picked', !!none && !none.disabled, JSON.stringify(none));
+  q.close();
 }
 
 // ── 7. What Generate will use: the setup check's notes on settings ──────────
@@ -514,15 +657,220 @@ async function testSetupUsePanel() {
   check('Old entries stay under their own heading, without the two above', !!old && /^⚠ 1 entry doesn’t match today’s setup/.test(old.textContent)
     && !/can't be placed|not used/.test(old.textContent), old ? old.textContent.slice(0, 120) : 'none');
   check('The Shuttles row says what Generate gets', /zones · \d+ people counts · bus size 55 seats|none set · bus size 55 seats/.test(panel.textContent), panel.textContent.slice(0, 300));
+  // With "No main venue" ticked, the note about it is a choice, not a problem.
   await p.setup();
+  await p.click(p.byId('noMainVenue'));
+  await p.groups();
+  await until(() => panel.querySelector('.setup-use-info'), 5000);
+  const inf = panel.querySelector('.setup-use-info');
+  check('"No main venue" ticked: its "not used" note is said in the info style, not as a warning',
+    !!inf && /^ℹ Not used: there is no main venue\. As you chose in 3 Venues/.test(inf.textContent)
+    && /Finals at the main venue/.test(inf.textContent) && !panel.querySelector('.setup-use-unused'), inf ? inf.textContent.slice(0, 160) : 'none');
+  await p.setup();
+  await p.click(p.byId('noMainVenue'));
   await p.click(p.byId('zonesOn'));
   await p.groups();
-  check('…zones off: "zones off"', /Shuttleszones off · bus size 55 seats/.test(panel.textContent));
+  check('…zones off: the bus size is not used', /Shuttlesbus size not used \(zones off\)/.test(panel.textContent), panel.textContent.slice(0, 300));
   await p.setup();
   await p.click(p.byId('shuttlesOn'));
   await p.groups();
   check('…shuttles off: "off"', /Shuttlesoff/.test(panel.textContent));
   p.close();
+}
+
+// ── 8. Files: the bus size of an old file, or of one with none ─────────────
+async function testOldFiles() {
+  section('8. "A file from before, or one with no bus size": what Generate plans with');
+  const p = await openPage();
+  await p.set(p.byId('busCapacity'), '40', 'input');
+  const base = plain(p.fn.buildSnapshot());
+  base.sched = { gameDays: [] };
+  const noBus = plain(base);
+  delete noBus.shuttleConfig;
+  await sc.loadFile(p, noBus);
+  check('A file with no bus settings: the bus size goes back to 55, not the 40 the page had',
+    p.byId('busCapacity').value === '55' && p.sf().busSeats === 55 && p.fn.buildSnapshot().shuttleConfig.busCapacity === 55, p.byId('busCapacity').value);
+  await p.set(p.byId('busCapacity'), '40', 'input');
+  const textBus = plain(base);
+  textBus.shuttleConfig.busCapacity = 'abc';
+  await sc.loadFile(p, textBus);
+  check('…one whose bus size is not a number: 55 too', p.byId('busCapacity').value === '55' && p.sf().busSeats === 55, p.byId('busCapacity').value);
+  p.close();
+
+  // Saved before #58: none of the new settings, a bus size of 50 from the
+  // bus plan, and zones and people counts, so Generate will now use it.
+  const q = await openPage();
+  const sd = shuttleData(q);
+  const old = plain(q.fn.buildSnapshot());
+  old.sched = { gameDays: [] };
+  ['shuttlesOn', 'zonesOn', 'noMainVenue', 'mainVenueGroupGame', 'lunchBreak'].forEach((k) => delete old.setupFields[k]);
+  old.teamZones = sd.zones;
+  old.teamPax = sd.pax;
+  old.shuttleConfig.busCapacity = 50;
+  const msg = 'This file was saved before Generate used the bus size. Generate now plans with its bus size: 50 seats '
+    + '(before, it always used 55). You can change it in 1 Event.';
+  await sc.loadFile(q, old);
+  check('A file from before #58 with a bus size of 50, zones and people counts: a message says Generate now plans with 50',
+    q.byId('toast-stack').textContent.indexOf(msg) !== -1 && q.sf().busSeats === 50 && q.byId('busCapacity').value === '50',
+    q.byId('toast-stack').textContent.slice(-300));
+  check('…an info message, said once', q.doc.querySelectorAll('#toast-stack .toast-info').length >= 1
+    && q.byId('toast-stack').textContent.split('saved before Generate used the bus size').length === 2);
+  q.close();
+  for (const [what, change] of [
+    ['with no people counts', (f) => { f.teamPax = []; }],
+    ['with no zones', (f) => { f.teamZones = []; }],
+    ['with the bus size 55', (f) => { f.shuttleConfig.busCapacity = 55; }],
+    ['saved with #58 (it has the new settings)', (f) => { f.setupFields.zonesOn = true; }]
+  ]) {
+    const t = await openPage();
+    const f = plain(old);
+    change(f);
+    await sc.loadFile(t, f);
+    check('…no message for a file ' + what, !/saved before Generate used the bus size/.test(t.byId('toast-stack').textContent));
+    t.close();
+  }
+}
+
+// ── 9. The training game the page asks for ─────────────────────────────────
+async function testTrainingGameVenue() {
+  section('9. The last-day training game of a [4,3,3,3] division: at the main venue by its name, or no venue first');
+  const p = await openPage();
+  const file = plain(p.fn.buildSnapshot());
+  file.sched = { gameDays: [] };
+  const d = file.divisions.find((x) => x.manualGroups && x.manualGroups.length === 4 && x.manualGroups.every((g) => g.length === 3));
+  d.teams = d.teams.concat([d.name + ' EXTRA']);
+  d.manualGroups[0] = d.manualGroups[0].concat([d.name + ' EXTRA']);
+  await sc.loadFile(p, file);
+  const req = () => p.cfg().requiredTrainingGames;
+  check('(Before) the page asks for a training game at the main venue, Blanes (as before)', req().length === 1 && req()[0].preferredVenue === 'Blanes'
+    && req()[0].divName === d.name, JSON.stringify(req()));
+  const renamed = plain(file);
+  renamed.sites.forEach((st) => { if (st.name === 'Blanes') st.name = 'Costa Hall'; });
+  renamed.setupFields.mainVenue = 'Costa Hall';
+  renamed.venueRules = [];
+  await sc.loadFile(p, renamed);
+  check('A main venue with another name: the training game asks for that venue', req().length === 1 && req()[0].preferredVenue === 'Costa Hall'
+    && p.sf().mainVenue === 'Costa Hall', JSON.stringify(req()));
+  await p.setup();
+  await p.click(p.byId('noMainVenue'));
+  check('No main venue: it asks for no venue first ("")', req().length === 1 && req()[0].preferredVenue === '', JSON.stringify(req()));
+  p.close();
+}
+
+// ── 10. The hand-outs follow the schedule ──────────────────────────────────
+async function testHandOuts() {
+  section('10. "Lunch changed after Generate": the hand-outs follow the schedule, not today\'s Setup');
+  const p = await openPage();
+  const d = p.cfg().divisions[0], t = d.teams;
+  // Made with no lunch break: games at 13:30 and 14:30, in what would be lunch.
+  const made = () => ({
+    gameDays: [{ label: 'Day 1', dayIndex: 0, divs: [{ name: d.name, color: '#fff', groups: { 'Group A': { group: 'A', games: [
+      { time: '12:00', court: 'Court 10', loc: 'Pineda', t1: t[0], t2: t[1], score1: null, score2: null },
+      { time: '13:30', court: 'Court 10', loc: 'Pineda', t1: t[2], t2: t[3], score1: null, score2: null },
+      { time: '14:30', court: 'Court 10', loc: 'Pineda', t1: t[4], t2: t[5], score1: null, score2: null }] } } }] }],
+    bracketDays: [], courts: [{ court: 'Court 10', loc: 'Pineda' }],
+    daySlots: [['09:00', '10:30', '12:00', '13:30', '14:30', '16:00']], trainingGames: []
+  });
+  p.win._setTeamZones([{ div: d.name, team: t[4], zone: 'white' }, { div: d.name, team: t[5], zone: 'white' }]);
+  let printed = '';
+  p.win.open = () => ({ document: { write(h) { printed = h; }, close() {} }, focus() {} });
+  const look = () => {
+    p.fn.renderSched();
+    printed = '';
+    p.fn.printCourtGrid();
+    const rep = p.fn.shuttleBuildReport();
+    const out = rep && rep.out.find((b) => b.gameTime === '14:30' && b.venue === 'Pineda');
+    return {
+      tab: p.doc.querySelectorAll('#schedOut .lunch').length,
+      excel: p.fn.xlsxDaySheets().some((sh) => sh.result.rows.some((r) => r && r[1] === 'LUNCH TIME')),
+      print: /LUNCH BREAK/.test(printed),
+      bus: out ? out.depTime : null
+    };
+  };
+  await p.openAll();
+  await p.click(p.byId('lunchBreak'));            // Generate is sent: no lunch break
+  const key = p.fn.setupKey();
+  p.fn.importSolverResult({ sched: made(), unscheduledGames: [] }, key);
+  await p.setup();
+  await p.click(p.byId('lunchBreak'));            // then Setup gets its lunch break back
+  const a = look();
+  check('A schedule made with no lunch break keeps that: sched.lunchBreak is false', p.fn.getSched().lunchBreak === false);
+  check('…with lunch back on in Setup: no lunch bar on the Schedule tab, no LUNCH TIME row in Excel, none in the print grid',
+    a.tab === 0 && !a.excel && !a.print, JSON.stringify(a));
+  check('…and the bus plan does not move a departure for a lunch the schedule has not got', a.bus === '13:30', JSON.stringify(a));
+  const saved = plain(p.fn.buildSnapshot());
+  check('…Save JSON keeps it', saved.sched.lunchBreak === false);
+  p.close();
+
+  const q = await openPage();
+  saved.setupFields.lunchBreak = true;
+  await sc.loadFile(q, saved);
+  q.win._setTeamZones([{ div: d.name, team: t[4], zone: 'white' }, { div: d.name, team: t[5], zone: 'white' }]);
+  q.win.open = p.win.open;
+  const qa = (() => { q.fn.renderSched(); return { tab: q.doc.querySelectorAll('#schedOut .lunch').length,
+    excel: q.fn.xlsxDaySheets().some((sh) => sh.result.rows.some((r) => r && r[1] === 'LUNCH TIME')) }; })();
+  check('Load JSON: the schedule still has no lunch break, whatever Setup says', q.fn.getSched().lunchBreak === false && qa.tab === 0 && !qa.excel,
+    JSON.stringify(qa));
+  q.close();
+
+  // The other way round: made with a lunch break, Setup's lunch then off.
+  const r = await openPage();
+  r.win._setTeamZones([{ div: d.name, team: t[4], zone: 'white' }, { div: d.name, team: t[5], zone: 'white' }]);
+  r.win.open = () => ({ document: { write(h) { printed = h; }, close() {} }, focus() {} });
+  r.fn.importSolverResult({ sched: made(), unscheduledGames: [] }, r.fn.setupKey());
+  await r.openAll();
+  await r.click(r.byId('lunchBreak'));
+  r.fn.renderSched();
+  printed = '';
+  r.fn.printCourtGrid();
+  const rb = r.fn.shuttleBuildReport().out.find((b) => b.gameTime === '14:30' && b.venue === 'Pineda');
+  check('Made with a lunch break (held as the server sent it, no flag), Setup\'s lunch then off: the hand-outs still show it',
+    r.fn.getSched().lunchBreak === undefined && r.doc.querySelectorAll('#schedOut .lunch').length === 1
+    && r.fn.xlsxDaySheets().some((sh) => sh.result.rows.some((x) => x && x[1] === 'LUNCH TIME')) && /LUNCH BREAK/.test(printed)
+    && !!rb && rb.depTime === '13:40', rb ? rb.depTime : 'no bus row');
+  // A schedule from before #58 has no flag: it had a lunch break.
+  const older = made();
+  r.win._setSched(older);
+  r.fn.renderSched();
+  check('A schedule from before (no flag) has its lunch break, as it did', older.lunchBreak === undefined
+    && r.doc.querySelectorAll('#schedOut .lunch').length === 1);
+  check('No page errors', !r.errors.length, r.errors.join(' | '));
+  r.close();
+}
+
+// ── 11. The backup scheduler's draft says what it ignores ──────────────────
+async function testDraft() {
+  section('11. No server: the draft question names the settings of today\'s setup the draft ignores');
+  const noServer = { '/api/health': undefined };
+  const ask = async (p) => {
+    p.byId('genBtn').click();
+    await until(() => p.dialog(), 8000);
+    const d = p.dialog();
+    if (d) p.byId('appConfirmCancel').click();
+    await tick(30);
+    return d;
+  };
+  const p = await openPage(noServer);
+  const plainDraft = await ask(p);
+  check('(Control) at the defaults it says nothing more', !!plainDraft && plainDraft.title === 'No scheduler server'
+    && !/It also ignores/.test(plainDraft.body), plainDraft && plainDraft.body);
+  await p.openAll();
+  await p.click(p.byId('lunchBreak'));
+  await p.click(p.byId('noMainVenue'));
+  await p.click(p.byId('ruleVenueRest'));
+  p.win._setTeamZones([{ div: p.cfg().divisions[0].name, team: p.cfg().divisions[0].teams[0], zone: 'white' }]);
+  const all = await ask(p);
+  check('Lunch off, no main venue, zones, venue-change rest off: all four are named, in one sentence',
+    !!all && /It also ignores these settings of today’s setup: no lunch break \(the draft keeps one\); “No main venue” \(the draft still uses Blanes as the main venue\); the zones; the 1 empty slot kept when changing venue \(venue-change rest OFF\)\./.test(all.body),
+    all && all.body);
+  p.close();
+  const q = await openPage(noServer);
+  await q.openAll();
+  await q.click(q.byId('mainVenueGroupGamePriority'));
+  const hp = await ask(q);
+  check('…the main-venue group game when it is not Mandatory', !!hp && /It also ignores these settings of today’s setup: the group game at the main venue \(High Priority\)\./.test(hp.body),
+    hp && hp.body);
+  q.close();
 }
 
 (async function main() {
@@ -536,6 +884,10 @@ async function testSetupUsePanel() {
   await testLunch();
   await testVenueRest();
   await testSetupUsePanel();
+  await testOldFiles();
+  await testTrainingGameVenue();
+  await testHandOuts();
+  await testDraft();
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 }()).catch((e) => { console.error(e); process.exit(1); });

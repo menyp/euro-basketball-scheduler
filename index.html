@@ -167,7 +167,7 @@ textarea{resize:vertical;min-height:160px;line-height:1.7;font-size:13px}
 .rule-slider::before{content:'';position:absolute;height:16px;width:16px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.2s}
 .rule-toggle input:checked+.rule-slider{background:var(--o)}
 .rule-toggle input:checked+.rule-slider::before{transform:translateX(18px)}
-.rule-lbl strong{font-family:'Montserrat',sans-serif;font-weight:700;font-size:12px;color:#fff;display:block;margin-bottom:3px}
+.rule-lbl > strong{font-family:'Montserrat',sans-serif;font-weight:700;font-size:12px;color:#fff;display:block;margin-bottom:3px}
 .rule-lbl small{font-size:11px;color:var(--g);line-height:1.55}.settings-wrap{position:relative;display:flex;align-items:center;padding:0 6px;flex-shrink:0}
 .settings-btn{background:none;border:none;color:var(--g);cursor:pointer;width:38px;height:38px;border-radius:8px;display:flex;align-items:center;justify-content:center;transition:all .2s;flex-shrink:0}
 .settings-btn:hover{color:#fff;background:rgba(255,255,255,.1)}
@@ -207,6 +207,11 @@ footer span{color:var(--o)}
 .ev-toggle-row{display:flex;align-items:flex-start;gap:14px}
 .ev-bus-row{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
 .mv-unused{opacity:.45}
+/* Not used by choice (No main venue): said in a calm info blue, not amber. */
+.mv-info{color:#93c5fd}
+fieldset#mainVenueRules{border:0;margin:0;padding:0;min-width:0}
+.setup-use-info{margin-top:12px;padding:10px 12px;border-radius:8px;font-size:13px;border:1px solid #3b82f6;background:rgba(59,130,246,.08);color:#bfdbfe}
+.setup-use-info ul{margin:6px 0 0 18px;padding:0}
 .setup-use-unused,.setup-use-clash{margin-top:12px;padding:10px 12px;border-radius:8px;font-size:13px}
 .setup-use-unused{border:1px solid #fbbf24;background:rgba(251,191,36,.08);color:#fde68a}
 .setup-use-clash{border:1px solid #f87171;background:rgba(248,113,113,.08);color:#fecaca}
@@ -225,6 +230,7 @@ footer span{color:var(--o)}
 .area-name{flex:0 0 110px;font-family:'Montserrat',sans-serif;font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:1.5px;color:var(--o);padding-top:1px;white-space:nowrap}
 .area-line{flex:1;font-size:13px;line-height:1.6;color:#d7deeb}
 .area-line .aw{color:#fbbf24}
+.area-line .ai{color:#93c5fd}
 .area-line .as{color:#fca5a5;font-weight:700}
 .area-chev{flex:0 0 auto;color:var(--g);font-size:11px;padding-top:2px;font-family:'Montserrat',sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:1px}
 .area-body{display:none;padding:6px 18px 18px;border-top:1px solid var(--b)}
@@ -232,7 +238,7 @@ footer span{color:var(--o)}
 .area-sub{font-family:'Montserrat',sans-serif;font-weight:800;font-size:11px;letter-spacing:1.5px;color:#9fb0cf;text-transform:uppercase;margin:20px 0 8px}
 .area-sub:first-child{margin-top:12px}
 .onoff{margin:4px 0 0;padding:0;list-style:none;font-size:11px;color:var(--g);line-height:1.6}
-.onoff li b{color:#e2e8f0}
+.onoff li b,.onoff li strong{color:#e2e8f0}
 .ro-note{font-size:12px;color:var(--g);line-height:1.6;margin:4px 0}
 .ro-note b{color:#e2e8f0}
 .ro-table{border-collapse:collapse;font-size:12px;margin-top:4px}
@@ -382,6 +388,7 @@ footer span{color:var(--o)}
 /* Hidden by an event setting that is off (#58): keep these last. */
 body.no-shuttles .shuttle-only,body.no-zones .zone-only,body:not(.no-zones) .no-zone-only,body.no-main-venue .main-venue-only,
 body.no-lunch .lunch-only{display:none!important}
+body.no-zones #busSizeRow{opacity:.45}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 </head>
@@ -489,7 +496,9 @@ body.no-lunch .lunch-only{display:none!important}
                 <input type="number" id="busCapacity" min="1" max="200" step="1" value="55" style="width:70px;padding:3px 6px;font-size:13px">
                 <span style="font-size:12px;color:var(--g)">seats</span>
               </div>
-              <p class="help shuttle-only" style="margin-top:4px">Generate uses it with the zones and the people counts: at a venue other than the main venue, it tries to keep each zone's people at one time within one bus.
+              <p class="ro-note shuttle-only no-zone-only mv-info" id="busSizeUnused" style="margin-top:4px">Not used while zones are off: Generate uses the bus size only with the zones.</p>
+              <p class="help shuttle-only" style="margin-top:4px">Generate uses it only when teams have a zone and a people count (set in <strong>2 Teams</strong>):
+                at venues other than the main venue (at every venue when there is no main venue), it tries to keep each zone's people at one time within one bus.
                 The bus plan uses it for every bus that has no size of its own.</p>
             </div>
           </div>
@@ -616,7 +625,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
             <strong>Lunch break</strong>
             <ul class="onoff">
               <li><b>ON:</b> no game starts in the lunch break, on every day.</li>
-              <li><b>OFF:</b> no lunch break: the games go on all day, one slot after another.</li>
+              <li><b>OFF:</b> no lunch break: the games go on all day, one slot after another. The afternoon game times change; check the Finals time in <strong>5 Games</strong>.</li>
             </ul>
             <div class="row lunch-only" style="margin-top:8px">
               <div><input type="time" id="lS" value="13:30" aria-label="Lunch starts"></div>
@@ -733,9 +742,11 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
 
         <div class="area-sub">At the main venue (<span class="mv-name"></span>, chosen in 3 Venues)</div>
         <!-- With "No main venue" (#58) these settings are not used: shown
-             dimmed, with the reason, and kept for when a main venue is chosen. -->
-        <p class="ro-note" id="mainVenueUnusedNote" style="display:none;color:#fbbf24"></p>
-        <div id="mainVenueRules">
+             dimmed and switched off (a fieldset, so each control keeps its
+             own state), with the reason in the info style (a choice, not a
+             problem), and kept for when a main venue is chosen. -->
+        <p class="ro-note mv-info" id="mainVenueUnusedNote" style="display:none"></p>
+        <fieldset id="mainVenueRules">
         <!-- "Every team plays at least 1 group game at the main venue" (#58):
              sent as setupFields.mainVenueGroupGame. Mandatory = as always. -->
         <div id="mainVenueGroupRow" style="display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin:4px 0 2px">
@@ -817,7 +828,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           <span style="font-size:12px;color:#e2e8f0">If a High Priority game can't be at <span class="mv-name"></span>, try next:</span>
           <select id="secondaryVenue" style="width:200px;margin:0"></select>
         </div>
-        </div>
+        </fieldset>
 
         <div class="area-sub">Who goes first when there is not enough room</div>
         <p class="help" style="margin:0 0 6px">Today's order, as in past events. It can't be changed yet.</p>
@@ -1237,7 +1248,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     renderSched: function() { renderSched(); },
     ruleCheckState: function() { return ruleCheckState(); },
     setupKey: function() { return _setupKey(); },
-    importSolverResult: function(data) { return _importSolverResult(data); },
+    importSolverResult: function(data, setupKey) { return _importSolverResult(data, setupKey); },
     getSchedEngine: function() { return schedEngine; },
     countScheduleWork: function() { return countScheduleWork(); },
     setServerAvailable: function(ok) { _cpSatAvailable = !!ok; },
@@ -1281,6 +1292,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     },
     readBusSize: function() { return readBusSize(); },
     busSeatsDefault: function() { return DEFAULT_BUS_SEATS; },
+    eventSettingDefaults: function() { return JSON.parse(JSON.stringify(EVENT_SETTING_DEFAULTS)); },
+    printCourtGrid: function() { printCourtGrid(); },
     busSeatsLimit: function() { return BUS_SEATS_LIMIT; },
     isMainVenueName: function(loc, main) { return isMainVenueName(loc, main); },
     isTeamBlockedFromVenue: function(div, team, venue) { return isTeamBlockedFromVenue(div, team, venue); },
@@ -2219,14 +2232,40 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
              problem: 'it must be a whole number of seats from 1 to ' + BUS_SEATS_LIMIT
                + (raw ? ' (it says \u201C' + raw + '\u201D)' : ' (the box is empty, or not a number)') };
   }
-  // The bus size Generate is sent: the box with shuttles on. With shuttles
-  // off nothing uses it, so the default goes, as before #58.
-  function busSeatsToSend() { return shuttlesOn() ? readBusSize().seats : DEFAULT_BUS_SEATS; }
+  // The bus size Generate is sent: the box with zones on. With shuttles or
+  // zones off nothing uses it (the engine balances buses by zone), so the
+  // default goes, as before #58.
+  function busSeatsToSend() { return zonesOn() ? readBusSize().seats : DEFAULT_BUS_SEATS; }
+  // Generate plans with the bus size only for teams with a zone and a people
+  // count (scheduler.py, the seat balance): zones on, and at least one team
+  // of today's setup with both.
+  function busSizeInUse() {
+    if (!zonesOn()) return false;
+    var have = _teamKeys(), zoned = {};
+    function key(e) { return String((e && e.div) || '').trim() + '\x00' + String((e && e.team) || '').trim(); }
+    (teamZones || []).forEach(function(e) {
+      var z = String((e && e.zone) || '').trim().toLowerCase();
+      if (z === 'white' || z === 'black') zoned[key(e)] = true;
+    });
+    return (teamPax || []).some(function(e) { var k = key(e); return have[k] && zoned[k] && parseInt(e.pax, 10) > 0; });
+  }
+  // The box says when it is wrong: a red border and aria-invalid while
+  // Generate can't use it. Zones off: greyed and switched off (not used).
+  function _markBusSize() {
+    var el = document.getElementById('busCapacity');
+    if (!el) return;
+    var used = zonesOn(), bad = used && !!readBusSize().problem;
+    el.style.borderColor = bad ? '#f87171' : '';
+    el.style.boxShadow = bad ? '0 0 0 1px #f87171' : '';
+    if (bad) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
+    el.disabled = !used;
+  }
   // Generate stops (one message, OK only, nothing changed) when the bus size
-  // can't be used. Returns false when it stopped.
+  // can't be used. Not while zones are off: nothing uses it then.
+  // Returns false when it stopped.
   function validateBusSize() {
     var b = readBusSize();
-    if (!shuttlesOn() || !b.problem) return true;
+    if (!zonesOn() || !b.problem) return true;
     appConfirm({
       title: '\u26D4 Can\u2019t generate yet: check the bus size',
       message: '<div style="font-size:13px;line-height:1.5;margin-bottom:12px">The bus size Generate plans with can\u2019t be used: '
@@ -2245,9 +2284,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     b.classList.toggle('no-zones', !zonesOn());
     b.classList.toggle('no-main-venue', noMainVenue());
     b.classList.toggle('no-lunch', !lunchBreakOn());
+    _markBusSize();
     var none = noMainVenue();
     var rules = document.getElementById('mainVenueRules');
-    if (rules) rules.classList.toggle('mv-unused', none);
+    if (rules) { rules.classList.toggle('mv-unused', none); rules.disabled = none; }
     var note = document.getElementById('mainVenueUnusedNote');
     if (note) {
       note.style.display = none ? '' : 'none';
@@ -2305,10 +2345,11 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     for (var di = 0; di < n2; di++) {
       var sEl = document.getElementById('dayStart_' + di);
       var eEl = document.getElementById('dayEnd_' + di);
-      if (sEl) sEl.addEventListener('change', renderFinalsDropdown);
-      if (eEl) eEl.addEventListener('change', renderFinalsDropdown);
+      if (sEl) sEl.addEventListener('change', _finalsDropdownAfterChange);
+      if (eEl) eEl.addEventListener('change', _finalsDropdownAfterChange);
     }
   }
+  function _finalsDropdownAfterChange() { _sayFinalsTimeMove(renderFinalsDropdown); }
 
   // ── Finals target dropdown ────────────────────────────
   // Populates #finalTimes with the actual time slots available on finals day.
@@ -2337,6 +2378,20 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     if (_finalTimeWanted && slotStrs.indexOf(_finalTimeWanted) !== -1) sel.value = _finalTimeWanted;
     else if (slotStrs.indexOf(prev) !== -1) sel.value = prev;
     else sel.value = slotStrs[slotStrs.length - 1] || '';
+  }
+  // After the organiser changes the hours, the lunch break or the number of
+  // days (#58): runs fn and says so when it moved the Finals time, or put
+  // back the one the organiser chose. A file or a reset says nothing.
+  function _sayFinalsTimeMove(fn) {
+    var before = getFieldVal('finalTimes');
+    fn();
+    var after = getFieldVal('finalTimes');
+    if (!before || !after || before === after) return;
+    if (after === _finalTimeWanted) {
+      showToast('Finals time back to ' + after, 'Finals time back to ' + after + ', as you chose.', 'info');
+    } else {
+      showToast('Finals time moved to ' + after, 'Finals time moved to ' + after + ': ' + before + ' is no longer a game time.', 'info');
+    }
   }
 
   // ── Scheduling helpers ─────────────────────────────────
@@ -3902,8 +3957,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     // Shuttles as Generate gets them (#58): off, zones off, or the zones and
     // people counts it balances with, and the bus size.
     var shuttles = !shuttlesOn() ? 'off'
-      : (!zonesOn() ? 'zones off'
-        : (zones || pax) ? _count(zones, 'zone', 'zones') + ' · ' + _count(pax, 'people count', 'people counts') : 'none set')
+      : !zonesOn() ? 'bus size not used (zones off)'
+      : ((zones || pax) ? _count(zones, 'zone', 'zones') + ' · ' + _count(pax, 'people count', 'people counts') : 'none set')
         + ' · bus size ' + _count(sf.busSeats, 'seat', 'seats');
     var rows = [
       ['Teams', nTeams + ' in ' + _count(cfg.divisions.length, 'division', 'divisions')],
@@ -3925,14 +3980,23 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       // Three kinds of note (#58), each under its own heading: settings that
       // clash (the games Generate will leave out), settings that are set but
       // not used, and old entries that match nothing today.
-      var parts = { clash: [], unused: [], old: [] };
-      st.leftovers.forEach(function(it) { parts[SETTING_NOTE_KINDS[it && it.kind] || 'old'].push(it); });
+      // With "No main venue" ticked, the main-venue settings it lists are
+      // not used by choice: said in the info style, not as a warning.
+      var parts = { clash: [], unused: [], old: [], info: [] };
+      st.leftovers.forEach(function(it) {
+        var k = SETTING_NOTE_KINDS[it && it.kind] || 'old';
+        parts[k === 'unused' && it.kind === 'mainVenue' && sf.noMainVenue ? 'info' : k].push(it);
+      });
       var li = function(t) { return '<li>' + escHtml(t) + '</li>'; };
       var plainList = function(list) { return '<ul>' + list.map(function(it) { return li(it && it.text); }).join('') + '</ul>'; };
       if (parts.clash.length) {
         html += '<div class="setup-use-clash">⛔ <b>Settings that clash.</b> As they stand, '
           + (parts.clash.length === 1 ? 'this game' : 'these games') + ' can’t be placed, so Generate will leave '
           + (parts.clash.length === 1 ? 'it' : 'them') + ' out:' + plainList(parts.clash) + '</div>';
+      }
+      if (parts.info.length) {
+        html += '<div class="setup-use-info">ℹ <b>Not used: there is no main venue.</b> As you chose in 3 Venues; '
+          + 'they are kept for when you choose a main venue again:' + plainList(parts.info) + '</div>';
       }
       if (parts.unused.length) {
         html += '<div class="setup-use-unused">⚠ <b>Settings not used.</b> They are set, but with today’s setup Generate won’t use them:'
@@ -4065,7 +4129,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var el = document.getElementById('zoneVenueRulesList');
     if (!el) return;
     el.innerHTML = '';
-    var mainVenueName = (document.getElementById('mainVenue').value || '').trim() || 'Blanes';
+    var mainVenueName = _mainVenueName();
     var siteNames = sites.map(function(s) { return s.name; }).filter(Boolean);
     zoneVenueRules.forEach(function(rule, idx) {
       // Zone dropdown (White / Black)
@@ -4074,16 +4138,19 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         + '<option value="black"' + (rule.zone === 'black' ? ' selected' : '') + '>Black</option>';
       // Venue checkboxes (built from sites[]). The main venue can't be
       // blocked while every team must play a group game there (Mandatory):
-      // the engine leaves it out of the block then (#58).
+      // the engine leaves it out of the block then (#58). One ticked before
+      // is kept, shown ticked and switched off, and not used.
       var venuesList = rule.venues || [];
       var mainLocked = !mainVenueBlockable();
       var venueChecks = siteNames.length
         ? siteNames.map(function(v) {
             var esc = v.replace(/"/g,'&quot;');
             var isMain = mainLocked && isMainVenueName(v, mainVenueName);
-            var checked = !isMain && venuesList.indexOf(v) !== -1 ? ' checked' : '';
+            var kept = isMain && venuesList.indexOf(v) !== -1;
+            var checked = venuesList.indexOf(v) !== -1 ? ' checked' : '';
             var disabled = isMain ? ' disabled' : '';
-            var label = isMain ? ' <span style="opacity:.55;font-size:11px">(main venue: not blockable while every team must play a group game there)</span>' : '';
+            var label = kept ? ' <span class="block-kept" style="opacity:.75;font-size:11px">(kept, not used while every team must play a group game at the main venue)</span>'
+              : isMain ? ' <span style="opacity:.55;font-size:11px">(main venue: not blockable while every team must play a group game there)</span>' : '';
             return '<label style="display:inline-flex;align-items:center;gap:4px;margin-right:12px;cursor:' + (isMain ? 'not-allowed' : 'pointer') + (isMain ? ';opacity:0.55' : '') + '">'
               + '<input type="checkbox" class="zvr-venue" data-idx="' + idx + '" data-venue="' + esc + '"' + checked + disabled + '>'
               + v + label + '</label>';
@@ -4320,6 +4387,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         shuttleConfig.busCapacity = b.seats;
         renderShuttleCapacityMatrix(); // placeholders + totals depend on the default
       }
+      _markBusSize();
     });
     if (out) out.addEventListener('input', function() {
       var v = parseInt(this.value, 10);
@@ -4378,18 +4446,21 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       // Venue checkboxes (blocked venues)
       // The main venue can't be blocked while every team must play a group
       // game there (Mandatory): the engine leaves it out of the block (#58).
-      var mvNow = (document.getElementById('mainVenue') || {}).value || 'Blanes';
+      // One ticked before is kept, shown ticked and switched off, and not used.
+      var mvNow = _mainVenueName();
       var mainLocked = !mainVenueBlockable();
       var venueChecks = siteNames.length
         ? siteNames.map(function(v) {
             var esc = v.replace(/"/g, '&quot;');
             var isMain = mainLocked && isMainVenueName(v, mvNow);
-            var checked = !isMain && rule.venues.indexOf(v) !== -1 ? ' checked' : '';
+            var kept = isMain && rule.venues.indexOf(v) !== -1;
+            var checked = rule.venues.indexOf(v) !== -1 ? ' checked' : '';
             var disabledAttr = isMain ? ' disabled' : '';
             var tooltip = isMain ? ' title="The main venue can\u2019t be blocked while every team must play a group game there (6 Rules)"' : '';
             return '<label style="display:inline-flex;align-items:center;gap:4px;margin-right:12px;cursor:' + (isMain ? 'not-allowed' : 'pointer') + ';' + (isMain ? 'opacity:0.45' : '') + '"' + tooltip + '>'
               + '<input type="checkbox" class="tvr-venue" data-idx="' + idx + '" data-venue="' + esc + '"' + checked + disabledAttr + '>'
-              + v + (isMain ? ' (cannot block)' : '') + '</label>';
+              + v + (kept ? ' <span class="block-kept">(kept, not used while every team must play a group game at the main venue)</span>'
+                : isMain ? ' (cannot block)' : '') + '</label>';
           }).join('')
         : '<span style="opacity:0.6;font-size:12px">Add at least one venue above to pick from.</span>';
       // Mode radios
@@ -5406,7 +5477,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     var crts     = getCourts();
     var rrDays   = Math.max(1, nDays - 1);
     var dayHours = getDayHours();
-    var mv       = (document.getElementById('mainVenue') || {}).value || 'Main Venue';
+    var mv       = _mainVenueName();
     var secV     = (document.getElementById('secondaryVenue') || {}).value || '';
 
     // Read current rule state so the description reflects what is actually active
@@ -5982,7 +6053,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   function renderMgSlotGrid(dayIdx) {
     var courts = sched.courts || [];
     var slots = (sched.daySlots && sched.daySlots[Math.min(dayIdx, sched.daySlots.length - 1)]) || [];
-    var lun = lunchWindow();   // null: no lunch break, no lunch row (#58)
+    var lun = schedLunchWindow();   // null: made with no lunch break, no lunch row (#58)
     var lS = lun ? lun.s : '', lE = lun ? lun.e : '';
     var lSm = toM(lS);
     var h = '<table class="mg-grid"><thead><tr><th class="mg-th-time"></th>';
@@ -6504,11 +6575,26 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
 
   // No scheduler server (#48): only the simple backup can run. It is never
   // used by surprise: the organiser chooses, and its schedule is labelled.
+  // The settings of today's setup the backup scheduler does not know (#48
+  // keeps it frozen; #58 added them), only those that are set.
+  function _draftIgnores() {
+    var out = [], mode = mainVenueGroupGame();
+    if (!lunchBreakOn()) out.push('no lunch break (the draft keeps one)');
+    if (noMainVenue()) out.push('\u201CNo main venue\u201D (the draft still uses ' + _mainVenueName() + ' as the main venue)');
+    else if (mode !== 'mandatory') out.push('the group game at the main venue (' + (mode === 'off' ? 'Off' : 'High Priority') + ')');
+    if (zonesOn() && ((teamZones || []).length || (zoneVenueRules || []).length)) out.push('the zones');
+    if (!_isChecked('ruleVenueRest', true) && _isChecked('ruleRest', true)) {
+      out.push('the ' + _saSlotsText(_saEmptySlots(REST_SAME_VENUE)) + ' kept when changing venue (venue-change rest OFF)');
+    }
+    return out;
+  }
   function _askForDraft() {
+    var ignored = _draftIgnores();
     appConfirm({
       title:       'No scheduler server',
       message:     'There is no scheduler server, so only the simple backup scheduler can run. '
                  + 'It follows fewer rules and its schedule is <strong>not for the event</strong>.'
+                 + (ignored.length ? ' It also ignores these settings of today\u2019s setup: ' + escHtml(ignored.join('; ')) + '.' : '')
                  + '<br><br>If you expected the full scheduler, reload the page and Generate again.'
                  + '<br><br>Make a draft anyway?',
       okLabel:     'Make a draft',
@@ -6535,7 +6621,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         maxGamesPerTeam: gpt.max,
         lS: document.getElementById('lS').value || '13:30',
         lE: document.getElementById('lE').value || '14:30',
-        mainVenue: (document.getElementById('mainVenue').value || '').trim() || 'Blanes',
+        mainVenue: _mainVenueName(),
         secondaryVenue: (document.getElementById('secondaryVenue').value || '').trim(),
         ruleRest: document.getElementById('ruleRest').checked,
         ruleVenueRest: document.getElementById('ruleVenueRest').checked,
@@ -6572,13 +6658,14 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       // TBD opponent. t1 carries a placeholder string ('4th Group X') that
       // seedBracketFromStandings resolves once RR scores are entered — same
       // mechanism the bracket uses for '1st Group A' etc. Backend places the
-      // slot preferring Blanes; empty/missing field = behave as today.
+      // slot preferring the main venue (by its name, #58); '' with no main
+      // venue = no venue first.
       requiredTrainingGames: findAsymmetricDivisions().map(function(a) {
         return {
           divName: a.divName,
           t1: '4th Group ' + a.groupLetter,
           t2: 'TBD',
-          preferredVenue: 'Blanes',
+          preferredVenue: noMainVenue() ? '' : _mainVenueName(),
           day: 'last'
         };
       }),
@@ -7003,16 +7090,37 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   // was before them), so a schedule saved before #58 keeps its fingerprint.
   // '' when the setup can't be read.
   var EVENT_SETTING_DEFAULTS = { busSeats: DEFAULT_BUS_SEATS, noMainVenue: false, mainVenueGroupGame: 'mandatory', lunchBreak: true };
+  // The lunch break of each setup fingerprinted (#58), so a schedule records
+  // the lunch break Generate sent, even if Setup changed while it ran.
+  var _lunchBySetupKey = {};
   function _setupKey(config) {
     try {
       var c = JSON.parse(JSON.stringify(config || _buildSolverConfig()));
       (c.divisions || []).forEach(function(d) { if (Array.isArray(d.teams)) d.teams.sort(); });
       var sf = c.setupFields || {};
+      var lunch = sf.lunchBreak !== false;
       Object.keys(EVENT_SETTING_DEFAULTS).forEach(function(k) {
         if (Object.prototype.hasOwnProperty.call(sf, k) && sf[k] === EVENT_SETTING_DEFAULTS[k]) delete sf[k];
       });
-      return _hashText(JSON.stringify(c));
+      var key = _hashText(JSON.stringify(c));
+      _lunchBySetupKey[key] = lunch;
+      return key;
     } catch (e) { return ''; }
+  }
+  // The lunch break the schedule being imported was made with: the one of
+  // the setup Generate sent (setupKey), else today's.
+  function _lunchSentWith(setupKey) {
+    var has = function() { return !!setupKey && Object.prototype.hasOwnProperty.call(_lunchBySetupKey, setupKey); };
+    if (!has()) _setupKey();   // today's setup, if it is the one that was sent
+    return has() ? _lunchBySetupKey[setupKey] : lunchBreakOn();
+  }
+  // The lunch break of the schedule on screen (#58): the hand-outs follow
+  // the schedule, not a later Setup change. A schedule from before #58, or
+  // from the backup scheduler, has no flag: it had a lunch break. The times
+  // are Setup's, as before. null: no lunch break.
+  function schedLunchWindow() {
+    if (sched && sched.lunchBreak === false) return null;
+    return { s: getFieldVal('lS') || '13:30', e: getFieldVal('lE') || '14:30' };
   }
 
   // What the server said about a schedule it made (#49), as kept with it.
@@ -7049,6 +7157,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     // Load solver output into the app state
     sched = data.sched;
     window.sched = sched;
+    // Made with no lunch break (#58): kept with it (Save JSON too), so the
+    // hand-outs follow it. No flag means a lunch break, as before #58, so a
+    // schedule made with one is held as the server sent it.
+    if (sched && typeof sched === 'object' && !_lunchSentWith(setupKey)) sched.lunchBreak = false;
     unscheduledGames = data.unscheduledGames || [];
     ruleCheck = _ruleCheckFrom({ check: data.check || null, unmatchedRules: data.unmatchedRules,
                                  warnings: data.warnings, setupKey: setupKey || _setupKey() });
@@ -9262,7 +9374,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   function isTeamBlockedFromVenue(divName, team, venueName) {
     var lower = (venueName || '').toLowerCase();
     if (!lower) return false;
-    if (!mainVenueBlockable() && isMainVenueName(venueName, (document.getElementById('mainVenue') || {}).value || '')) return false;
+    if (!mainVenueBlockable() && isMainVenueName(venueName, _mainVenueName())) return false;
     // Per-team mandatory blocks.
     for (var i = 0; i < (teamVenueRules || []).length; i++) {
       var r = teamVenueRules[i];
@@ -10365,8 +10477,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     // as soon as the RR scores are entered. Idempotent — once a placeholder
     // resolves to a real team name, the regex won't match it again.
     seedBracketFromStandings();
-    // The lunch bar between the slots; '' with no lunch break (#58).
-    var lunNow = lunchWindow();
+    // The lunch bar between the slots; '' when the schedule was made with
+    // no lunch break (#58).
+    var lunNow = schedLunchWindow();
     var lS = lunNow ? lunNow.s : '';
     var lE = lunNow ? lunNow.e : '';
     var totTeams = divisions.reduce(function(s, d) { return s + d.teams.length; }, 0);
@@ -11265,7 +11378,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     // hours or the lunch break on Setup after generating can no longer push
     // games out of the file. Lunch is read from Setup only to place the
     // divider row. The court list also comes from the schedule.
-    var lun = lunchWindow();   // null: no lunch break, so no LUNCH TIME row (#58)
+    var lun = schedLunchWindow();   // null: made with no lunch break, so no LUNCH TIME row (#58)
     var lS = lun ? lun.s : '';
     var lE = lun ? lun.e : '';
     var gridMins = _xlsxDaySlotMinutes(dayIdx, lS, lE);
@@ -11790,8 +11903,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     //     lunch (so buses don't depart right as everyone is sitting down).
     //   - RET dep that lands exactly on lunch END gets pulled back to lunch
     //     start (so teams head home before lunch instead of waiting it out).
-    // No lunch break (#58): '' never matches a time, so nothing moves.
-    var _lun = lunchWindow();
+    // Made with no lunch break (#58): '' never matches a time, so nothing moves.
+    var _lun = schedLunchWindow();
     var lunchStart = _lun ? _lun.s : '';
     var lunchEnd   = _lun ? _lun.e : '';
     var POST_LUNCH_OUT_BUFFER = 10;
@@ -12164,7 +12277,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   function printCourtGrid() {
     if (!sched.gameDays) { showToast('No schedule yet', 'Generate a schedule first.', 'warn'); return; }
     var courts = sched.courts || getCourts();
-    var _lunP = lunchWindow();   // no lunch row without a lunch break (#58)
+    var _lunP = schedLunchWindow();   // no lunch row when made with no lunch break (#58)
     var lunchStart = _lunP ? (getFieldVal('lS') || '') : '';
     var lunchEnd   = _lunP ? (getFieldVal('lE') || '') : '';
 
@@ -12726,9 +12839,13 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         }
         // Restore per-team PAX (sibling to teamZones) before renderDivisions.
         teamPax          = Array.isArray(data.teamPax) ? data.teamPax : [];
-        // Restore shuttleConfig if present (otherwise keep current defaults).
+        // The bus size Generate plans with (#58): the file's, or the default
+        // when the file has none that is a number of seats, never the one the
+        // page had. A size out of range is kept: the box then shows it in red.
+        var fileBus = data.shuttleConfig && typeof data.shuttleConfig === 'object' ? data.shuttleConfig.busCapacity : undefined;
+        shuttleConfig.busCapacity = typeof fileBus === 'number' && isFinite(fileBus) && fileBus >= 1 ? fileBus : DEFAULT_BUS_SEATS;
+        // Restore the rest of shuttleConfig if present (otherwise keep current defaults).
         if (data.shuttleConfig && typeof data.shuttleConfig === 'object') {
-          if (typeof data.shuttleConfig.busCapacity === 'number') shuttleConfig.busCapacity = data.shuttleConfig.busCapacity;
           if (data.shuttleConfig.busCapacities && typeof data.shuttleConfig.busCapacities === 'object') {
             shuttleConfig.busCapacities = data.shuttleConfig.busCapacities;
           }
@@ -12740,9 +12857,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
           if (data.shuttleConfig.slotOverrides && typeof data.shuttleConfig.slotOverrides === 'object') {
             shuttleConfig.slotOverrides = data.shuttleConfig.slotOverrides;
           }
-          _shuttleInputsSync();
-          renderShuttleFleet();
         }
+        _shuttleInputsSync();
+        renderShuttleFleet();
         // Repopulate the Teams and Divisions textarea + division cards from
         // the loaded divisions[]. Without this, the textarea keeps stale
         // sample/default data even though divisions[] is correct.
@@ -12824,6 +12941,12 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         _setRadio('mainVenueGroupGame', MAIN_GROUP_GAME_MODES.indexOf(sf.mainVenueGroupGame) !== -1 ? sf.mainVenueGroupGame : 'mandatory');
         setChecked('lunchBreak', sf.lunchBreak !== false);
         applyEventSettings();
+        // A file saved before #58 kept a bus size Generate did not read (it
+        // always planned with 55). Said once, when Generate will now use it.
+        var oldFileBus = !['shuttlesOn', 'zonesOn', 'noMainVenue', 'mainVenueGroupGame', 'lunchBreak'].some(function(k) {
+          return Object.prototype.hasOwnProperty.call(sf, k);
+        }) && busSizeInUse() ? readBusSize() : null;
+        if (oldFileBus && (oldFileBus.problem || oldFileBus.seats === DEFAULT_BUS_SEATS)) oldFileBus = null;
         updateVenueExclusivityRows();
         // Show courts (#107). A file saved before this setting existed gets
         // the defaults, which match the old fixed U18 rule.
@@ -12866,6 +12989,10 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         switchTab('schedule');
         // Show any auto-fix summary AFTER render so the toast overlays the schedule
         reportSanitizeFixes(sanitizeFixes);
+        if (oldFileBus) {
+          showToast('The bus size is now used', 'This file was saved before Generate used the bus size. Generate now plans with its bus size: '
+            + oldFileBus.seats + ' seats (before, it always used ' + DEFAULT_BUS_SEATS + '). You can change it in 1 Event.', 'info');
+        }
   }
 
   function importScheduleFromJSON(file) {
@@ -13722,17 +13849,17 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
 
   // Re-render day-hours grid whenever the number of days changes.
   document.getElementById('nDays').addEventListener('change', function() {
-    renderDayHours();
+    _sayFinalsTimeMove(renderDayHours);
     renderShuttleCapacityMatrix(); // columns track tournament-day count
   });
   // Lunch window changes affect which time slots exist on finals day.
-  document.getElementById('lS').addEventListener('change', renderFinalsDropdown);
-  document.getElementById('lE').addEventListener('change', renderFinalsDropdown);
+  document.getElementById('lS').addEventListener('change', _finalsDropdownAfterChange);
+  document.getElementById('lE').addEventListener('change', _finalsDropdownAfterChange);
   document.getElementById('finalTimes').addEventListener('change', function() { _finalTimeWanted = this.value; });
   // The event settings (#58). Lunch on/off changes the game times too.
   document.getElementById('lunchBreak').addEventListener('change', function() {
     applyEventSettings();
-    renderFinalsDropdown();
+    _finalsDropdownAfterChange();
   });
   document.getElementById('shuttlesOn').addEventListener('change', applyEventSettings);
   document.getElementById('zonesOn').addEventListener('change', applyEventSettings);
@@ -14174,7 +14301,7 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     if (parts.length <= max) return parts;
     var rest = parts.length - max;
     return parts.slice(0, max).concat([_saPart('and ' + rest + ' more ' + more,
-      parts.slice(max).some(function(p) { return p.k; }) ? 'warn' : '')]);
+      parts.slice(max).some(function(p) { return p.k === 'warn' || p.k === 'stop'; }) ? 'warn' : '')]);
   }
 
   function _saEventParts(cfg) {
@@ -14187,11 +14314,15 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     // The event settings (#58): shuttles, the bus size Generate is sent, zones.
     if (!shuttlesOn()) {
       p.push(_saPart('shuttles off'));
+    } else if (!zonesOn()) {
+      // Zones off: nothing uses the bus size, so a wrong one stops nothing.
+      p.push(_saPart('shuttles on'));
+      p.push(_saPart('bus size not used (zones off)'));
     } else {
       var bus = readBusSize();
       p.push(bus.problem ? _saPart('\u26D4 The bus size can\u2019t be used: ' + bus.problem, 'stop')
         : _saPart('shuttles on, bus size ' + sf.busSeats + ' seats'));
-      p.push(_saPart(zonesOn() ? 'zones White, Black' : 'zones off'));
+      p.push(_saPart('zones White, Black'));
     }
     return p;
   }
@@ -14327,7 +14458,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       return _saPart(t, known && vs.length && !gone.length ? '' : 'warn');
     }), 4, 'division rules'));
     // At the main venue. With no main venue (#58) none of it is used: the
-    // line names what is set and not used, as the engine's setup check does.
+    // line names what is set and not used, as the engine's setup check does,
+    // in the info style: it is a choice, not a problem. The order for the
+    // main venue's courts (Who goes first) is not used either.
     var mvg = sf.mainVenueGroupGame;
     function round(on, mode, what) { return _saPart(on ? what + ' at ' + main + ' (' + _saModeText(mode) + ')' : what + ' anywhere'); }
     if (sf.noMainVenue) {
@@ -14338,8 +14471,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
       if (sf.mainVenueSF) unused.push('semi-finals at ' + main + ' (' + _saModeText(sf.mainVenueSFMode) + ')');
       if (sf.showCourts && (sf.showCourtDivs || []).length) unused.push('Finals on a show court: ' + sf.showCourtDivs.join(', '));
       if (sf.secondaryVenue) unused.push('next choice venue: ' + sf.secondaryVenue);
-      p.push(unused.length ? _saPart('no main venue, so these are not used: ' + unused.join(', '), 'warn')
-        : _saPart('no main venue: no main-venue rules'));
+      unused.push('who goes first for the courts at ' + main);
+      p.push(_saPart('no main venue, so these are not used: ' + unused.join(', '), 'info'));
     } else {
       p.push(_saPart(mvg === 'off' ? 'no group game needed at ' + main + ' (Off)'
         : 'every team plays a group game at ' + main + ' (' + _saModeText(mvg) + ')'));
@@ -14350,11 +14483,18 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         : 'Finals on a show court: ' + ((sf.showCourtDivs || []).length ? sf.showCourtDivs.join(', ') : 'no division ticked')));
       p.push(_saPart(sf.secondaryVenue ? 'next choice venue: ' + sf.secondaryVenue : 'no next choice venue'));
     }
-    p.push(_saPart('older divisions go first'));
+    p.push(_saPart(sf.noMainVenue ? 'older divisions get the best times first' : 'older divisions go first'));
+    // While every team must play a group game at the main venue, a block
+    // there is kept but not used (scheduler.py keep_main_open, #58).
+    var mainOpen = !sf.noMainVenue && mvg === 'mandatory';
     function teamRule(what, r) {
       var vs = Array.isArray(r.venues) ? r.venues : [], gone = _goneTeams(r.teams).length + _goneVenues(vs).length;
-      var t = what + ' can\u2019t play at ' + (vs.length ? vs.join(', ') : 'no venue ticked') + ' (' + _saModeText(r.mode) + ')';
-      return _saPart(gone ? t + ' (some names not in your setup: not used)' : t, gone || !vs.length ? 'warn' : '');
+      var kept = mainOpen ? vs.filter(function(v) { return isMainVenueName(v, main); }) : [];
+      var used = vs.filter(function(v) { return kept.indexOf(v) === -1; });
+      var t = what + ' can\u2019t play at ' + (used.length ? used.join(', ') : vs.length ? 'no venue in use' : 'no venue ticked')
+        + ' (' + _saModeText(r.mode) + ')';
+      if (kept.length) t += ' (' + kept.join(', ') + ' kept, not used while every team must play a group game there)';
+      return _saPart(gone ? t + ' (some names not in your setup: not used)' : t, gone || !used.length || kept.length ? 'warn' : '');
     }
     var tv = cfg.teamVenueRules || [], zv = cfg.zoneVenueRules || [], ta = cfg.teamAvailability || [];
     if (!tv.length) p.push(_saPart('no team blocks'));
@@ -14384,7 +14524,8 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
         parts: parts,
         html: parts.map(function(x) {
           var h = escHtml(x.t);
-          return x.k === 'stop' ? '<span class="as">' + h + '</span>' : x.k === 'warn' ? '<span class="aw">\u26A0 ' + h + '</span>' : h;
+          return x.k === 'stop' ? '<span class="as">' + h + '</span>' : x.k === 'warn' ? '<span class="aw">\u26A0 ' + h + '</span>'
+            : x.k === 'info' ? '<span class="ai">' + h + '</span>' : h;
         }).join(' \u00B7 '),
         text: parts.map(function(x) { return x.t; }).join(' \u00B7 '),
         warn: parts.some(function(x) { return x.k === 'warn'; }),
@@ -14413,14 +14554,20 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
     });
     return Object.keys(tiers).map(Number).sort(function(a, b) { return b - a; }).map(function(w) { return tiers[w]; });
   }
+  // With no main venue (#58) the first order is not used (scheduler.py: all
+  // venues are equal, no division goes first) and there are no show courts.
   function _saWhoGoesFirstHtml(main) {
     if (!divisions.length) return '<p class="ro-note">Parse the team list to see the order.</p>';
     var longs = divisions.map(function(d) { return d.name; }).filter(function(n) { return SA_LONG_GAME_DIVS.indexOf(n) !== -1; });
+    var none = noMainVenue(), showCourtsUsed = !none && showCourts.on;
     return '<table class="ro-table">'
-      + '<tr><td>Courts at ' + escHtml(main) + '</td><td>' + _saMainVenueOrder(divisions).map(escHtml).join(' \u203A ')
-      + '<br>older divisions get the main venue\u2019s courts first; boys before girls of the same age</td></tr>'
-      + '<tr><td>Best times</td><td>' + _saBestTimeTiers(divisions).map(function(t) { return t.map(escHtml).join(', '); }).join(' \u203A ')
-      + '<br>for the Final and 3rd place times, early semi-finals, the show courts, and who is kept from a day without games</td></tr>'
+      + '<tr id="whoCourtsRow"><td' + (none ? ' class="mv-unused"' : '') + '>Courts at ' + escHtml(main) + '</td><td>'
+      + (none ? '<b class="mv-info">Not used: there is no main venue.</b><br><span class="mv-unused">' : '<span>')
+      + _saMainVenueOrder(divisions).map(escHtml).join(' \u203A ')
+      + '<br>older divisions get the main venue\u2019s courts first; boys before girls of the same age</span></td></tr>'
+      + '<tr id="whoBestTimesRow"><td>Best times</td><td>' + _saBestTimeTiers(divisions).map(function(t) { return t.map(escHtml).join(', '); }).join(' \u203A ')
+      + '<br>for the Final and 3rd place times, early semi-finals, ' + (showCourtsUsed ? 'the show courts, ' : '')
+      + 'and who is kept from a day without games</td></tr>'
       + '<tr><td>Long games</td><td>' + (longs.length
         ? longs.map(escHtml).join(', ') + ': two of their group games one after another on the same court are avoided (they often run late)'
         : 'none of your divisions (only ' + SA_LONG_GAME_DIVS.join(', ') + ' count, spelled exactly so)') + '</td></tr>'
