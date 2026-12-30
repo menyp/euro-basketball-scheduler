@@ -395,8 +395,7 @@ BUGS = [
        'from rule_numbers import SLOT_MINUTES, REST_SAME_VENUE, REST_VENUE_CHANGE, PREFERRED_REST\n'
        'REST_VENUE_CHANGE = 180\n')], ['python']),
     ('RN11', "Setup's Team Rest text states other numbers than the list", 'index.html',
-     [('their start times are at least <span data-rn="sameStart"></span> minutes apart, so <span data-rn="sameReal"></span> minutes of actual rest.',
-       'their start times are at least 120 minutes apart, so 30 minutes of actual rest.')],
+     [('sameStart: REST_SAME_VENUE, sameReal: realRest(REST_SAME_VENUE)', 'sameStart: 120, sameReal: 30')],
      ['page-unit']),
     # Story 3.4 (#47): the organiser decides when a long solve stops.
     ('AS1', 'A better schedule does not restart the wait before the question', 'solve_control.py',
