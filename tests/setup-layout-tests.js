@@ -19,6 +19,11 @@
  *      sends the same request and has the same fingerprint.
  * The frozen backup scheduler's own test (unit-tests.js, FROZEN_BACKUP_NAMES)
  * is not touched by this story.
+ *
+ * The event settings (#58) added four values Generate sends (busSeats,
+ * noMainVenue, mainVenueGroupGame, lunchBreak; at their defaults they are the
+ * rules as they were), so the "before" file was updated for them on purpose,
+ * in a commit of its own. Their own checks are in event-settings-tests.js.
  */
 
 const path = require('path');
@@ -113,13 +118,6 @@ const MUTATIONS = [
   ['setupFields.finalTimes', 'games', async (p) => p.set(p.doc.getElementById('finalTimes'), '16:00')],
   ['setupFields.secondaryVenue', 'rules', async (p) => p.set(p.doc.getElementById('secondaryVenue'), 'Pineda')],
   ['setupFields.ruleRest', 'games', async (p) => p.click(p.doc.getElementById('ruleRest'))],
-  // High Priority can no longer be picked; a saved file can still carry it.
-  ['setupFields.venueRestMandatory', 'games', async (p) => {
-    p.doc.getElementById('venueRestModePriority').checked = true;
-    p.doc.getElementById('venueRestModeMandatory').checked = false;
-    p.doc.getElementById('venueRestModeMandatory').dispatchEvent(new p.win.Event('change', { bubbles: true }));
-    await tick(30);
-  }],
   ['setupFields.ruleVenueRest', 'games', async (p) => p.click(p.doc.getElementById('ruleVenueRest'))],
   ['setupFields.ruleNoBlankDay', 'games', async (p) => p.click(p.doc.getElementById('ruleNoBlankDay'))],
   ['setupFields.mainVenueFinalMode', 'rules', async (p) => p.click(p.doc.querySelector('input[name=mainVenueFinalMode][value="high-priority"]'))],
@@ -144,8 +142,19 @@ const MUTATIONS = [
     p.win._setManualGroups('U14 BOYS', [d.teams.slice(0, 4), d.teams.slice(4, 7), d.teams.slice(7, 10), d.teams.slice(10, 13)]);
     p.doc.getElementById('tab-setup').click();
     await tick(30);
-  }]
+  }],
+  // The event settings (#58). Last, as an organiser would switch them: with
+  // lunch off the lunch times are not used, and with no main venue none of
+  // the main-venue settings above is.
+  ['setupFields.busSeats', 'event', async (p) => p.set(p.doc.getElementById('busCapacity'), '40', 'input')],
+  ['setupFields.mainVenueGroupGame', 'rules', async (p) => p.click(p.doc.getElementById('mainVenueGroupGamePriority'))],
+  ['setupFields.lunchBreak', 'days', async (p) => p.click(p.doc.getElementById('lunchBreak'))],
+  ['setupFields.noMainVenue', 'venues', async (p) => p.click(p.doc.getElementById('noMainVenue'))]
 ];
+// Values Generate sends that the organiser can't change, and why.
+const CONSTANT_KEYS = {
+  'setupFields.venueRestMandatory': 'always true since #58: the venue-change rest has no High Priority choice, as Generate always kept it (checked in k)'
+};
 // Parts of a sent value no closed line spells out, and why.
 const NOT_IN_A_LINE = {
   'divisions[].color': 'the division\'s colour on screen, not a setting (it follows the order of the team list)',
@@ -165,11 +174,13 @@ async function testEveryKeyInALine() {
   const cfg0 = plain(p.fn.buildSolverConfig());
   const sent = Object.keys(cfg0).filter((k) => k !== 'setupFields').concat(Object.keys(cfg0.setupFields).map((k) => 'setupFields.' + k));
   const covered = MUTATIONS.map((m) => m[0]);
-  const missing = sent.filter((k) => covered.indexOf(k) < 0);
+  const missing = sent.filter((k) => covered.indexOf(k) < 0 && !CONSTANT_KEYS[k]);
   const extra = covered.filter((k) => sent.indexOf(k) < 0);
   check('Every key Generate sends has a closed-line check (' + sent.length + ' keys)', !missing.length && !extra.length,
     (missing.length ? 'no check for: ' + missing.join(', ') : '') + (extra.length ? ' not sent any more: ' + extra.join(', ') : '') || 'all covered');
   Object.keys(NOT_IN_A_LINE).forEach((k) => console.log('        (not in a line: ' + k + ': ' + NOT_IN_A_LINE[k] + ')'));
+  Object.keys(CONSTANT_KEYS).forEach((k) => console.log('        (not changeable: ' + k + ': ' + CONSTANT_KEYS[k] + ')'));
+  const constant = Object.keys(CONSTANT_KEYS).map((k) => [k, valueAt(cfg0, k)]);
   const areaOf = {};
   for (const [key, area, mutate] of MUTATIONS) {
     const beforeCfg = plain(p.fn.buildSolverConfig());
@@ -184,6 +195,8 @@ async function testEveryKeyInALine() {
       !valueChanged ? 'the test did not change it: ' + JSON.stringify(valueAt(afterCfg, key))
         : 'lines changed: ' + (changedAreas.join(', ') || 'none') + ' | ' + area + ': ' + after[area].slice(0, 160));
   }
+  check('…and the values no one can change did not change on the way', constant.every(([k, v]) => sc.canon(valueAt(plain(p.fn.buildSolverConfig()), k)) === sc.canon(v)),
+    constant.map(([k]) => k + ' = ' + JSON.stringify(valueAt(plain(p.fn.buildSolverConfig()), k))).join(', '));
   // The line on screen is the same text.
   p.fn.renderSetupAreas();
   const l = p.fn.setupAreaLines();
@@ -205,6 +218,7 @@ async function testWhatCouldGoWrong() {
   check('Six areas in the order an event is prepared, then the Capacity Check',
     areas.join(',') === AREAS.map((a) => 'area-' + a).join(',') && setup.lastElementChild.id === 'capacityCard', areas.join(', '));
   const where = { tName: 'event', sDate: 'event', nDays: 'event', busCapacity: 'event', pasteBox: 'teams', divList: 'teams',
+    shuttlesOn: 'event', zonesOn: 'event', noMainVenue: 'venues', lunchBreak: 'days', mainVenueGroupGameMandatory: 'rules',
     siteList: 'venues', mainVenue: 'venues', dayHoursContainer: 'days', lS: 'days', lE: 'days', venueBlackoutList: 'days',
     minGamesPerTeam: 'games', maxGamesPerTeam: 'games', maxGPD: 'games', ruleRest: 'games', ruleVenueRest: 'games', ruleNoBlankDay: 'games',
     finalTimes: 'games', venueRulesList: 'rules', mainVenueFinal: 'rules', showCourtsOn: 'rules', secondaryVenue: 'rules',
@@ -221,7 +235,7 @@ async function testWhatCouldGoWrong() {
   check('Games: 4–5 a team, 2 a day, rest in empty slots, Finals time',
     /4–5 games a team · at most 2 a day · rest: 1 empty slot at the same venue · 2 empty slots when changing venue · no blank days · Finals at 17:30/.test(p.lineEl('games')), p.lineEl('games'));
   check('Rules: U18 BOYS only at Blanes, the main-venue group game, Final and 3rd place, show courts, who goes first',
-    /U18 BOYS only at Blanes \(Mandatory\) · every team plays a group game at Blanes · Final at Blanes \(Mandatory\) · 3rd place at Blanes \(Mandatory\) · semi-finals anywhere · Finals on a show court: U18 BOYS, U18 GIRLS/.test(p.lineEl('rules'))
+    /U18 BOYS only at Blanes \(Mandatory\) · every team plays a group game at Blanes \(Mandatory\) · Final at Blanes \(Mandatory\) · 3rd place at Blanes \(Mandatory\) · semi-finals anywhere · Finals on a show court: U18 BOYS, U18 GIRLS/.test(p.lineEl('rules'))
     && /older divisions go first · no team blocks · no zone blocks · no late arrivals/.test(p.lineEl('rules')), p.lineEl('rules'));
 
   // c) "Open all" opens every area, and closes them again.
@@ -364,18 +378,19 @@ async function testWhatCouldGoWrong() {
     && /⚠ First day not set \(3 days\)/.test(p.lineEl('event')), p.lineEl('event'));
   p.win.close();
 
-  // k) Venue-change rest "High Priority": not offered; a file that has it says what Generate does.
+  // k) Venue-change rest "High Priority": gone (#58), as Generate always kept it as Mandatory.
   p = await freshPage();
-  check('"High Priority" for the venue-change rest can\'t be picked any more (Generate keeps it as Mandatory)',
-    p.doc.getElementById('venueRestModePriority').disabled && !p.doc.getElementById('venueRestModeMandatory').disabled);
+  check('"High Priority" for the venue-change rest can\'t be picked (Generate always keeps it as Mandatory)',
+    p.doc.getElementById('venueRestModePriority').disabled && p.doc.getElementById('venueRestModeMandatory').checked
+    && p.win.getComputedStyle(p.doc.getElementById('venueRestModeWrap')).display === 'none');
   const hp = sc.readFixture('sample-default');
   hp.setupFields.venueRestMandatory = false;
   await sc.loadFile(p, sc.snapshotOf(hp));
   p.doc.getElementById('tab-setup').click();
   await tick(250);
-  check('A file saved with High Priority: still sent as before, shown ticked, and the line says Generate keeps it as Mandatory',
-    p.fn.buildSolverConfig().setupFields.venueRestMandatory === false && p.doc.getElementById('venueRestModePriority').checked
-    && /2 empty slots when changing venue \(the setup says High Priority: Generate keeps it as Mandatory\)/.test(p.lineEl('games')), p.lineEl('games'));
+  check('A file saved with High Priority loads as Mandatory: sent as Mandatory, and the line has no High Priority',
+    p.fn.buildSolverConfig().setupFields.venueRestMandatory === true && !p.doc.getElementById('venueRestModePriority').checked
+    && /2 empty slots when changing venue/.test(p.lineEl('games')) && !/High Priority/.test(p.lineEl('games')), p.lineEl('games'));
   p.win.close();
 
   // l) Groups moved on the Groups tab: back on Setup, 2 Teams' line shows them.
@@ -441,7 +456,9 @@ async function testWhatCouldGoWrong() {
     && p.fn.mainVenueOrder().join(' › ') === 'U18 BOYS › U18 GIRLS › U16 BOYS › U16 GIRLS › U14 BOYS › U14 GIRLS › U12 MIXED', p.fn.mainVenueOrder().join(' › '));
   check('6 Rules shows the three orders, read-only', p.doc.querySelectorAll('#whoGoesFirst tr').length === 3
     && !p.doc.querySelector('#whoGoesFirst input, #whoGoesFirst select'));
-  check('…and the main-venue group game, read-only', /Every team plays at least 1 group game at Blanes: always on, Mandatory/.test(p.doc.getElementById('mainVenueGroupRule').textContent));
+  check('…and what the main-venue group game\'s choice does (Mandatory by default)',
+    /^Mandatory: every team plays at least 1 group game at Blanes\. While it is Mandatory, Blanes can’t be blocked/.test(p.doc.getElementById('mainVenueGroupRule').textContent),
+    p.doc.getElementById('mainVenueGroupRule').textContent);
 
   // o) The help window's group sizes are the page's real groups.
   p.doc.getElementById('algoBtn').click();
@@ -450,14 +467,14 @@ async function testWhatCouldGoWrong() {
     /7 teams → 2 groups \(3 \+ 4\)/.test(help) && /9 teams → 3 groups \(3 \+ 3 \+ 3\) — Generate stops/.test(help)
     && /11 teams → 4 groups \(3 \+ 3 \+ 3 \+ 2\) — Generate stops/.test(help) && /12 teams → 4 groups \(3 \+ 3 \+ 3 \+ 3\)(?! —)/.test(help));
   const helpNow = () => { p.doc.getElementById('algoBtn').click(); return p.doc.getElementById('algoModalBody').textContent; };
-  p.doc.getElementById('venueRestModePriority').checked = true;
-  p.doc.getElementById('venueRestModeMandatory').checked = false;
-  const helpHP = helpNow();
   await p.click(p.doc.getElementById('ruleVenueRest'));
   const helpOff = helpNow();
-  check('Help: the venue-change rest says what High Priority and OFF really do',
-    /Hard constraint/.test(help) && /keeps this rest as Mandatory anyway \(it has no High Priority version\)/.test(helpHP)
-    && /there is no rest at all between games at two different venues/.test(helpOff));
+  await p.click(p.doc.getElementById('ruleRest'));
+  const helpBothOff = helpNow();
+  check('Help: the venue-change rest says what ON and OFF really do (#58: OFF still keeps the same-venue rest)',
+    /Hard constraint \(Mandatory\)/.test(help) && !/High Priority version/.test(help)
+    && /a change of venue still keeps the same-venue rest \(Rule 6\)/.test(helpOff)
+    && /there is no rest at all between games at two different venues/.test(helpBothOff));
   p.win.close();
   for (const n of [7, 9, 11, 12, 13, 17]) {
     p = await freshPage();
@@ -500,6 +517,48 @@ async function testKeptSetupRoundTrip() {
       same && q.fn.setupKey() === key && !('sched' in kept) && !warned && p.errors.length === 0 && q.errors.length === 0,
       !same ? firstDiff(teamsSorted(sent), teamsSorted(back)) : sc.canon(back) === sc.canon(sent)
         ? 'identical' : 'identical but for the order of the teams in a division, as Load JSON gives it');
+    q.win.close();
+  }
+
+  // The event settings of #58 come back too: they are part of the setup
+  // Generate sends, so a reload's "Follow it" must bring them back exactly.
+  const defaults = await freshPage();
+  const defaultSettings = JSON.stringify(defaults.fn.eventSettings());
+  defaults.win.close();
+  const flip = async (pg, id) => { pg.doc.getElementById(id).click(); await tick(30); };
+  const changes = [
+    { name: 'lunch off, the group game at the main venue High Priority, a bus of 40 seats',
+      set: async (pg) => {
+        await flip(pg, 'lunchBreak');
+        await flip(pg, 'mainVenueGroupGamePriority');
+        const bus = pg.doc.getElementById('busCapacity');
+        bus.value = '40';
+        bus.dispatchEvent(new pg.win.Event('input', { bubbles: true }));
+        bus.dispatchEvent(new pg.win.Event('change', { bubbles: true }));
+        await tick(30);
+      },
+      sentOk: (sf) => sf.lunchBreak === false && sf.mainVenueGroupGame === 'high-priority' && sf.busSeats === 40 },
+    { name: 'no main venue, shuttles off',
+      set: async (pg) => { await flip(pg, 'noMainVenue'); await flip(pg, 'shuttlesOn'); },
+      sentOk: (sf) => sf.noMainVenue === true },
+  ];
+  for (const v of changes) {
+    const p = await freshPage();
+    await v.set(p);
+    const sent = plain(p.fn.buildSolverConfig());
+    const key = p.fn.setupKey();
+    const settings = JSON.stringify(p.fn.eventSettings());
+    const kept = JSON.parse(JSON.stringify(p.fn.keptSnapshot()));
+    p.win.close();
+    const q = await freshPage();
+    q.fn.restoreKeptSetup(kept);
+    await tick(60);
+    const back = plain(q.fn.buildSolverConfig());
+    const same = sc.canon(teamsSorted(back)) === sc.canon(teamsSorted(sent));
+    check('The event settings come back with the kept setup (#58): ' + v.name,
+      v.sentOk(sent.setupFields || {}) && settings !== defaultSettings && same && q.fn.setupKey() === key &&
+        JSON.stringify(q.fn.eventSettings()) === settings && p.errors.length === 0 && q.errors.length === 0,
+      !same ? firstDiff(teamsSorted(sent), teamsSorted(back)) : JSON.stringify(q.fn.eventSettings()));
     q.win.close();
   }
 

@@ -342,7 +342,11 @@
      "end": "17:30"
     }
    ],
-   "finalTimes": "17:30"
+   "finalTimes": "17:30",
+   "busSeats": 55,
+   "noMainVenue": false,
+   "mainVenueGroupGame": "mandatory",
+   "lunchBreak": true
   },
   "venueRules": [
    {

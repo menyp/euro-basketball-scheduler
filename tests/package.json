@@ -4,8 +4,9 @@
   "private": true,
   "description": "Automated smoke tests for the scheduler (test infrastructure only — not part of the app)",
   "scripts": {
-    "test": "node unit-tests.js && node smoke-test.js && node flow-tests.js && node setup-layout-tests.js",
+    "test": "node unit-tests.js && node smoke-test.js && node flow-tests.js && node setup-layout-tests.js && node event-settings-tests.js",
     "test:setup": "node setup-layout-tests.js",
+    "test:settings": "node event-settings-tests.js",
     "test:unit": "node unit-tests.js",
     "test:smoke": "node smoke-test.js",
     "test:flow": "node flow-tests.js",
