@@ -14,6 +14,9 @@
  *   2. Every value Generate sends shows in some area's closed line: each is
  *      changed in turn, and the line of its area must change with it.
  *   3. "What could the user get wrong here?": one check per answer.
+ *   4. A Generate kept for a reload (#151) brings back the setup it was
+ *      started with: for every setup, the kept copy restored in a fresh page
+ *      sends the same request and has the same fingerprint.
  * The frozen backup scheduler's own test (unit-tests.js, FROZEN_BACKUP_NAMES)
  * is not touched by this story.
  *
@@ -487,11 +490,66 @@ async function testWhatCouldGoWrong() {
   }
 }
 
+// ── 4. A kept Generate brings back its setup (#151) ─────────────────────────
+// The page keeps each running Generate in the browser's storage with the
+// setup it was started with (Save JSON's copy, without the schedule). After
+// a reload, "Follow it" and "Show the schedule" put that setup back: it must
+// be exactly the one Generate sent, or the schedule would not match it.
+async function testKeptSetupRoundTrip() {
+  section('4. A Generate kept for a reload brings back the setup it was started with (#151)');
+  // Load JSON lists a division's teams in group order; the solver gets the
+  // groups on their own, and the fingerprint takes teams in name order.
+  const teamsSorted = (cfg) => { const c = plain(cfg); (c.divisions || []).forEach((d) => { d.teams = (d.teams || []).slice().sort(); }); return c; };
+  for (const c of sc.cases()) {
+    const p = await freshPage();
+    await c.load(p);
+    const sent = plain(p.fn.buildSolverConfig());
+    const key = p.fn.setupKey();
+    const kept = JSON.parse(JSON.stringify(p.fn.keptSnapshot()));   // as the browser's storage keeps it
+    p.win.close();
+    const q = await freshPage();   // after a reload: the built-in sample, then the kept setup
+    q.fn.restoreKeptSetup(kept);
+    await tick(60);
+    const back = plain(q.fn.buildSolverConfig());
+    const same = sc.canon(teamsSorted(back)) === sc.canon(teamsSorted(sent));
+    const warned = /could not be brought back/.test(q.doc.getElementById('toast-stack').textContent);
+    check(c.name + ': the restored setup sends the same request, with the same fingerprint',
+      same && q.fn.setupKey() === key && !('sched' in kept) && !warned && p.errors.length === 0 && q.errors.length === 0,
+      !same ? firstDiff(teamsSorted(sent), teamsSorted(back)) : sc.canon(back) === sc.canon(sent)
+        ? 'identical' : 'identical but for the order of the teams in a division, as Load JSON gives it');
+    q.win.close();
+  }
+
+  // A default venue rule the organiser deleted stays deleted (#52): the kept
+  // run also keeps the divisions already given their default rule.
+  const p = await freshPage();
+  const u18 = (cfg) => (cfg.venueRules || []).filter((r) => r.divName === 'U18 BOYS');
+  const hadDefault = u18(plain(p.fn.buildSolverConfig())).length === 1;
+  const idx = plain(p.fn.buildSolverConfig()).venueRules.findIndex((r) => r.divName === 'U18 BOYS');
+  const del = p.doc.querySelector('#venueRulesList .vr-del[data-idx="' + idx + '"]');
+  if (del) await p.click(del);
+  const sent = plain(p.fn.buildSolverConfig());
+  const kept = JSON.parse(JSON.stringify(p.fn.keptSnapshot()));
+  const done = p.fn.venueDefaultsDone();
+  p.win.close();
+  const q = await freshPage();
+  q.fn.restoreKeptSetup(kept, done);
+  await tick(60);
+  const back = plain(q.fn.buildSolverConfig());
+  check('A deleted default venue rule stays deleted when the setup comes back',
+    hadDefault && !!del && u18(sent).length === 0 && u18(back).length === 0 &&
+    sc.canon(teamsSorted(back)) === sc.canon(teamsSorted(sent)) && done.indexOf('U18 BOYS') >= 0 &&
+    q.fn.venueDefaultsDone().indexOf('U18 BOYS') >= 0 && q.errors.length === 0,
+    firstDiff(teamsSorted(sent), teamsSorted(back)) || done.join(', '));
+  q.win.close();
+}
+
 (async function main() {
   console.log('Setup in six areas (#140)');
   await testGenerateUnchanged();
   await testEveryKeyInALine();
   await testWhatCouldGoWrong();
+  await testKeptSetupRoundTrip();
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 }()).catch((e) => { console.error(e); process.exit(1); });
