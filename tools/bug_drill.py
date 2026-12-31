@@ -829,6 +829,10 @@ BUGS = [
      [('  var DEFAULT_BUS_SEATS = 55;\n',
        '  var DEFAULT_BUS_SEATS = 50;\n')],
      ['event-settings-page']),
+    ('EP54', 'Load JSON and a reload\'s "Follow it" bring lunch back on', 'index.html',
+     [("        setChecked('lunchBreak', sf.lunchBreak !== false);\n", '')], ['page-setup']),
+    ('EP55', 'Load JSON and a reload\'s "Follow it" forget "No main venue"', 'index.html',
+     [("        setChecked('noMainVenue', sf.noMainVenue === true);\n", '')], ['page-setup']),
 
     # ── Event settings, the engine side (#141) ──
     ('ES1', 'The solver ignores "no main venue"', 'scheduler.py',

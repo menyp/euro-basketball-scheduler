@@ -520,6 +520,48 @@ async function testKeptSetupRoundTrip() {
     q.win.close();
   }
 
+  // The event settings of #58 come back too: they are part of the setup
+  // Generate sends, so a reload's "Follow it" must bring them back exactly.
+  const defaults = await freshPage();
+  const defaultSettings = JSON.stringify(defaults.fn.eventSettings());
+  defaults.win.close();
+  const flip = async (pg, id) => { pg.doc.getElementById(id).click(); await tick(30); };
+  const changes = [
+    { name: 'lunch off, the group game at the main venue High Priority, a bus of 40 seats',
+      set: async (pg) => {
+        await flip(pg, 'lunchBreak');
+        await flip(pg, 'mainVenueGroupGamePriority');
+        const bus = pg.doc.getElementById('busCapacity');
+        bus.value = '40';
+        bus.dispatchEvent(new pg.win.Event('input', { bubbles: true }));
+        bus.dispatchEvent(new pg.win.Event('change', { bubbles: true }));
+        await tick(30);
+      },
+      sentOk: (sf) => sf.lunchBreak === false && sf.mainVenueGroupGame === 'high-priority' && sf.busSeats === 40 },
+    { name: 'no main venue, shuttles off',
+      set: async (pg) => { await flip(pg, 'noMainVenue'); await flip(pg, 'shuttlesOn'); },
+      sentOk: (sf) => sf.noMainVenue === true },
+  ];
+  for (const v of changes) {
+    const p = await freshPage();
+    await v.set(p);
+    const sent = plain(p.fn.buildSolverConfig());
+    const key = p.fn.setupKey();
+    const settings = JSON.stringify(p.fn.eventSettings());
+    const kept = JSON.parse(JSON.stringify(p.fn.keptSnapshot()));
+    p.win.close();
+    const q = await freshPage();
+    q.fn.restoreKeptSetup(kept);
+    await tick(60);
+    const back = plain(q.fn.buildSolverConfig());
+    const same = sc.canon(teamsSorted(back)) === sc.canon(teamsSorted(sent));
+    check('The event settings come back with the kept setup (#58): ' + v.name,
+      v.sentOk(sent.setupFields || {}) && settings !== defaultSettings && same && q.fn.setupKey() === key &&
+        JSON.stringify(q.fn.eventSettings()) === settings && p.errors.length === 0 && q.errors.length === 0,
+      !same ? firstDiff(teamsSorted(sent), teamsSorted(back)) : JSON.stringify(q.fn.eventSettings()));
+    q.win.close();
+  }
+
   // A default venue rule the organiser deleted stays deleted (#52): the kept
   // run also keeps the divisions already given their default rule.
   const p = await freshPage();
