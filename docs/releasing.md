@@ -25,6 +25,8 @@ The full emergency steps, including what to do during a tournament, are in [emer
 
 Actions tab → **Release to Hugging Face Space** → **Run workflow**. Enter the tag of the version you want live (to undo, the one before the bad release). It is a dry run unless you untick **dry_run**.
 
+When the Space has rebuilt, reload the app's page and check that the footer shows that version. A page still open from the other version can fail to Generate until it is reloaded.
+
 ## Where the version shows
 
 - The page footer ("Version …"). A copy that was not released shows "Version dev".
