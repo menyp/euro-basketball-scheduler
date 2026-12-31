@@ -1001,15 +1001,15 @@ async function pageZeroE() {
   p.doc.getElementById('genBtn').click();
   await acceptDialogs(p, 400);
   await until(() => /best so far found at 26s/.test(genText()), 4000);
-  check('On Setup the Generate button shows the progress, so the bar stays hidden',
-    !barShown() && /OPTIMIZING SCHEDULE/.test(genText()));
+  // The Generate button is on the Groups tab, so Setup shows the bar too (#151).
+  check('On Setup the bar shows that Generate runs', barShown() && /OPTIMIZING SCHEDULE/.test(genText()));
 
-  // 1. On any other tab, the bar shows that Generate runs.
-  const shownOn = ['groups', 'schedule', 'standings', 'bracket'].filter((t) => {
+  // 1. On every tab, the bar shows that Generate runs.
+  const shownOn = ['setup', 'groups', 'schedule', 'standings', 'bracket'].filter((t) => {
     p.doc.getElementById('tab-' + t).click();
     return barShown();
   });
-  check('Every other tab shows the bar', shownOn.length === 4, shownOn.join(', '));
+  check('Every tab shows the bar, Setup included', shownOn.length === 5, shownOn.join(', '));
   await tick(1100);
   check('It shows the same progress as the Generate button',
     /^⏳ Generating · \d+s · Step 1 of 2: group games · best so far found at 26s$/.test(barText()), barText());
@@ -1025,7 +1025,7 @@ async function pageZeroE() {
   p.fetchRoutes['/api/progress'] = () => ({ active: true, control: ctl });
   await until(() => /best so far found at 26s$/.test(barText()), 5000);
   p.doc.getElementById('tab-setup').click();
-  check('Back on Setup the bar hides again', !barShown());
+  check('Back on Setup the bar still shows', barShown());
   p.doc.getElementById('tab-schedule').click();
   // 2. Changes made now are not in this schedule.
   check('The bar says changes made now are not in this schedule, and to keep the page open',
@@ -1253,6 +1253,9 @@ async function pageZeroI() {
   check('… and follows that Generate, without starting another', fn().followedRun() === start.run &&
     !!p.doc.getElementById('_cancelGenBtn') && !p.requests.some((r) => r.url === '/api/generate') &&
     p.fetches.some((f) => f.url === '/api/progress' && f.query === 'run=' + start.run));
+  await until(() => p.doc.getElementById('solveBar').style.display !== 'none', 2500);
+  check('… and the progress bar shows it on Setup, where a reload opens the page',
+    activeTab(p) === 'page-setup' && p.doc.getElementById('solveBar').style.display !== 'none');
   check('A question withdrawn before the reload is not announced again', toastsSaying(p, /A better schedule turned up/) === 0);
   base.withdrawn = 2;
   await until(() => toastsSaying(p, /A better schedule turned up/) === 1, 3000);

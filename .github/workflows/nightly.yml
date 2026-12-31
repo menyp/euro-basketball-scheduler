@@ -52,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       # 7 parts since 30 December 2026: with 266 planted bugs a part of 4
-      # needed more than 45 minutes (#60); with 321, the longest part of 6
+      # needed more than 45 minutes (#60); with 322, the longest part of 6
       # would take about 38 minutes, of 7 about 32 (#151).
       matrix:
         part: [1, 2, 3, 4, 5, 6, 7]

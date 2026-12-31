@@ -6016,9 +6016,9 @@ U18 GIRLS: DUVBO IK (SWE), LNCA 2 (MEX), FALCONS (SWI), SANFELIUNEC (ESP), PHD H
   function _renderSolveBar() {
     var bar = document.getElementById('solveBar');
     if (!bar) return;
-    var setupTab = document.getElementById('tab-setup');
-    var onSetup = !!(setupTab && setupTab.classList.contains('active'));
-    bar.style.display = _solveUi && !onSetup ? '' : 'none';
+    // Every tab shows the bar, Setup included: the Generate button is on the
+    // Groups tab, and a reload opens the page on Setup (#151).
+    bar.style.display = _solveUi ? '' : 'none';
     var notify = document.getElementById('solveBarNotify');
     if (notify) {
       notify.style.display = window.Notification ? '' : 'none';

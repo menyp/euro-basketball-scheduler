@@ -517,8 +517,8 @@ BUGS = [
      [("      kind: c && !c.error && Array.isArray(c.rules) ? 'checked' : 'failed',",
        "      kind: c && Array.isArray(c.rules || []) ? 'checked' : 'failed',")], ['page-unit']),
     # Progress you can see (#54): the bar on every tab, the browser tab's title, pop-ups.
-    ('PB1', 'The progress bar never shows on the other tabs', 'index.html',
-     [("bar.style.display = _solveUi && !onSetup ? '' : 'none';", "bar.style.display = 'none';")], ['page-flow']),
+    ('PB1', 'The progress bar never shows', 'index.html',
+     [("bar.style.display = _solveUi ? '' : 'none';", "bar.style.display = 'none';")], ['page-flow']),
     ('PB2', 'The browser tab title does not say an answer is needed', 'index.html',
      [("(_solveUi.asking ? '❓ Your answer is needed'", "(false ? '❓ Your answer is needed'")], ['page-flow']),
     ('PB3', 'Closing the page during Generate does not ask first', 'index.html',
@@ -540,6 +540,10 @@ BUGS = [
      [("    solveUiOutcome('none');\n", '')], ['page-flow']),
     ('PB10', 'Between the solver steps the bar shows no progress', 'index.html',
      [('step: _solveControlText || _solveProgressText,', 'step: _solveControlText,')], ['page-flow']),
+    ('PB11', 'Setup hides the progress bar, where a reload opens the page', 'index.html',
+     [("bar.style.display = _solveUi ? '' : 'none';",
+       "bar.style.display = _solveUi && !document.getElementById('tab-setup').classList.contains('active') ? '' : 'none';")],
+     ['page-jobs']),
     # The opponent picker and "At most" games per team (#113).
     ('AM1', 'The opponent picker lets a team at "At most" be picked', 'index.html',
      [('      return n !== null && n >= gpt.max;', '      return false;')], ['page-flow']),
